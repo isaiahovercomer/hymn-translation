@@ -582,7 +582,7 @@
       'trans.matchedCount': '{ok}/{total} on meter',
       'trans.elapsedSec': '{sec} s',
       'trans.repairRounds': '{n} meter repairs',
-      'trans.rejectedHitsNote': '{n} lines still contain previously rejected wording — mark and revise again if needed.',
+      'trans.rejectedHitsNote': 'Line(s) still containing previously rejected wording: {n} — mark and revise again if needed.',
       'trans.disclaimer': 'This is a working draft. Matching syllable or character counts does not guarantee meaning, stress, or rhyme—always review and sing through it.',
       'trans.colSource': 'Source',
       'trans.colDraft': 'Draft',

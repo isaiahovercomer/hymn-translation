@@ -111,8 +111,9 @@
     else if (typeof raw === 'string') list = raw.split(/[,\s]+/);
     else if (raw != null) list = [raw];
     return list
-      .map(v => String(v).trim())
-      .filter(Boolean)
+      .map(v => Number(v))
+      .filter(n => Number.isInteger(n) && n >= 0)
+      .map(n => String(n + 1))
       .join(isEnglish() ? ', ' : '、');
   }
 
