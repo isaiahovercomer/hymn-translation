@@ -3,9 +3,48 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="主恢復詩歌翻譯：詩歌初譯工具、中英搜尋、詩歌目錄、韻腳檢索與恢復本經文。">
+  <meta name="description" content="貼上中文或英文詩歌，參考語料庫產生字數、音節相符的初譯；另有中英搜尋、韻腳檢索與恢復本經文。">
   <title>主恢復詩歌翻譯</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%239b3a26'/%3E%3Ctext x='16' y='23' font-size='21' text-anchor='middle' fill='%23f5efe3' font-family='serif'%3E%E8%A9%A9%3C/text%3E%3C/svg%3E">
+  <link rel="canonical" href="https://isaiahovercomer.github.io/hymn-translation/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1f1a15" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="詩歌翻譯">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="主恢復詩歌翻譯">
+  <meta property="og:title" content="主恢復詩歌翻譯">
+  <meta property="og:description" content="貼上中文或英文詩歌，參考語料庫產生字數、音節相符的初譯；另有中英搜尋、韻腳檢索與恢復本經文。">
+  <meta property="og:url" content="https://isaiahovercomer.github.io/hymn-translation/">
+  <meta property="og:image" content="https://isaiahovercomer.github.io/hymn-translation/icons/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="主恢復詩歌翻譯：詩歌初譯、中英搜尋、韻腳檢索與恢復本經文">
+  <meta property="og:locale" content="zh_TW">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="主恢復詩歌翻譯">
+  <meta name="twitter:description" content="貼上中文或英文詩歌，參考語料庫產生字數、音節相符的初譯；另有中英搜尋、韻腳檢索與恢復本經文。">
+  <meta name="twitter:image" content="https://isaiahovercomer.github.io/hymn-translation/icons/og-image.png">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('hymn-theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+          var c = t === 'dark' ? '#1f1a15' : '#f5efe3';
+          var metas = document.querySelectorAll('meta[name="theme-color"]');
+          for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', c);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -25,8 +64,14 @@
         <a href="#/rhyme" data-nav="rhyme">韻腳</a>
         <a href="#/bible" data-nav="bible">恢復本</a>
         <a href="#/counter" data-nav="counter">字數／音節</a>
+        <a href="#/guide" data-nav="guide">使用教學</a>
         <a href="#/about" data-nav="about">關於</a>
       </nav>
+      <div class="theme-switcher" id="theme-switcher" role="group" aria-label="主題">
+        <button type="button" class="theme-btn" data-theme-value="system" aria-pressed="false" title="跟隨系統">系統</button>
+        <button type="button" class="theme-btn" data-theme-value="light" aria-pressed="false" title="淺色（紙墨）">淺</button>
+        <button type="button" class="theme-btn" data-theme-value="dark" aria-pressed="false" title="深色（夜墨）">深</button>
+      </div>
     </div>
   </header>
 

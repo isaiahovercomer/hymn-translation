@@ -14,6 +14,23 @@
 - **恢復本經文 (`#/bible`)**：支援書卷章節選擇、中英文經節縮寫跳轉（如 `約3:16`、`約三16`、`Rom 8:28`）與單卷書內關鍵詞搜尋。
 - **翻譯手冊 (`#/handbook`)**：線上閱讀四份詩歌翻譯參考手冊並附目錄導覽。
 - **字數／音節計算器 (`#/counter`)**：即時計算中文字數與英文估算音節，支援旋律音符數比對與英文例外音節自訂。
+- **使用教學 (`#/guide`)**：完整說明初譯流程、搜尋運算子、韻腳查詢、經文跳轉、字數計算、主題切換、後台與加入主畫面步驟。
+
+## PWA 與離線支援
+
+- 網站提供 `manifest.webmanifest` 與 `sw.js`（Service Worker，範圍 `./`），可從手機（iOS Safari／Android Chrome）或電腦版 Chrome／Edge 安裝到主畫面。
+- App Shell 與核心語料於安裝時預先快取；其餘 `data/*.json` 採 stale-while-revalidate 執行期快取，看過的頁面與資料在離線時仍可查閱。
+- 跨來源請求與 `POST /api/translate` 不會被快取；離線時初譯頁會顯示提示，仍可使用「只複製提示詞」。
+- 發佈新版本時，`scripts/bump_version.py` 會同步更新 `version.json`、`CHANGELOG.md` 與 `sw.js` 的 `VERSION`，前端偵測到新版本會提示重新整理。
+
+## 主題切換
+
+- 頁首提供「系統／淺（紙墨）／深（夜墨）」三段式切換，以 `<html data-theme>` 控制並記憶於 `localStorage`（`hymn-theme`），且在載入 CSS 前即先套用以避免畫面閃爍。
+
+## 圖示與分享預覽
+
+- 使用 `favicon.svg`、`favicon.ico`、`icons/favicon-*.png`、`icons/apple-touch-icon.png` 與 `icons/icon-*.png`／`maskable-512.png`。
+- `<head>` 包含 Open Graph（`og:*`）與 Twitter Card（`twitter:*`）中繼標籤，指向 `icons/og-image.png`（1200×630）。
 
 ## 搜尋運算子
 

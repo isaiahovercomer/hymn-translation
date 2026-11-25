@@ -45,6 +45,7 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     version_path = repo_root / "version.json"
     changelog_path = repo_root / "CHANGELOG.md"
+    sw_path = repo_root / "sw.js"
 
     version_data = json.loads(version_path.read_text(encoding="utf-8"))
     new_version = bump(str(version_data.get("version", "")), part)
@@ -56,6 +57,17 @@ def main() -> int:
         json.dumps(version_data, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+
+    if sw_path.exists():
+        sw_text = sw_path.read_text(encoding="utf-8")
+        new_sw_text, count = re.subn(
+            r"(const\s+VERSION\s*=\s*['\"])([^'\"]+)(['\"];?)",
+            rf"\g<1>{new_version}\g<3>",
+            sw_text,
+            count=1,
+        )
+        if count:
+            sw_path.write_text(new_sw_text, encoding="utf-8")
 
     if changelog_path.exists():
         lines = changelog_path.read_text(encoding="utf-8").splitlines()

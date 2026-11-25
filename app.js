@@ -1112,7 +1112,7 @@
       <section class="home-hero">
         <p class="hero-kicker">詩歌初譯</p>
         <h1>把一首詩歌，譯成可唱的初稿</h1>
-        <p class="hero-intro">貼上一首詩歌（中文或英文），自動判斷翻譯方向，參考語料庫產生可唱的初譯稿；每行字數／音節盡量與原文相同，或依你輸入的音符數。</p>
+        <p class="hero-intro">貼上一首詩歌（中文或英文），自動判斷翻譯方向，參考語料庫產生可唱的初譯稿；每行字數／音節盡量與原文相同，或依你輸入的音符數。<a class="guide-intro-link" href="#/guide">使用教學</a></p>
       </section>
 
       <section class="card tool-card">
@@ -1138,6 +1138,8 @@
 
         <p class="tool-hint" id="trans-hint">貼上詩歌後，會自動偵測方向與行數。</p>
         <div class="source-preview" id="source-preview" hidden></div>
+
+        <div class="notice-box offline-notice" id="offline-notice" role="status" hidden>離線時無法產生初譯，可用「只複製提示詞」</div>
 
         <div class="tool-actions">
           <button type="button" class="btn btn-primary" id="generate-btn">產生初譯</button>
@@ -1221,9 +1223,19 @@
     dirSel.addEventListener('change', refresh);
     countsInput.addEventListener('input', refresh);
 
+    function syncOfflineNotice() {
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const notice = document.getElementById('offline-notice');
+      if (notice) notice.hidden = !offline;
+      if (!state.busy) {
+        generateBtn.disabled = offline;
+      }
+    }
+
     function setBusy(busy) {
       state.busy = busy;
-      generateBtn.disabled = busy;
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      generateBtn.disabled = busy || offline;
       promptBtn.disabled = busy;
       dirSel.disabled = busy;
     }
@@ -1274,6 +1286,11 @@
 
     generateBtn.addEventListener('click', async () => {
       if (state.busy) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        status.textContent = '離線時無法產生初譯，可用「只複製提示詞」';
+        syncOfflineNotice();
+        return;
+      }
       const text = ta.value.trim();
       if (!text) {
         status.textContent = '請先貼上詩歌原文。';
@@ -1378,6 +1395,7 @@
     });
 
     refresh();
+    syncOfflineNotice();
   }
 
   function hymnTitleMatches(parsed, hymns) {
@@ -2702,6 +2720,142 @@
     update();
   }
 
+  function renderGuide() {
+    setTitle('使用教學');
+    setActiveNav('guide');
+    const sections = [
+      { id: 'guide-translate', label: '詩歌初譯' },
+      { id: 'guide-search', label: '搜尋' },
+      { id: 'guide-hymns', label: '詩歌目錄與詩歌頁' },
+      { id: 'guide-rhyme', label: '韻腳' },
+      { id: 'guide-bible', label: '恢復本經文' },
+      { id: 'guide-counter', label: '字數／音節計算器' },
+      { id: 'guide-theme', label: '主題' },
+      { id: 'guide-admin', label: '後台' },
+      { id: 'guide-pwa', label: '加到手機主畫面' },
+      { id: 'guide-version', label: '版本與更新' }
+    ];
+    const tocHtml = sections
+      .map(s => `<li><button type="button" class="guide-toc-btn" data-scroll="${esc(s.id)}">${esc(s.label)}</button></li>`)
+      .join('');
+
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">使用教學</p>
+        <h1>主恢復詩歌翻譯站使用指南</h1>
+        <p class="hero-intro">本頁說明初譯工具、語料搜尋、韻腳檢索、恢復本經文、字數音節計算與安裝到主畫面的操作方式。</p>
+      </section>
+
+      <nav class="guide-toc" aria-label="教學目錄">
+        <p class="guide-toc-title">目錄</p>
+        <ul class="guide-toc-list">${tocHtml}</ul>
+      </nav>
+
+      <section class="card guide-section" id="guide-translate">
+        <h2>詩歌初譯</h2>
+        <ol>
+          <li><strong>貼上原文</strong>：在首頁輸入框貼上中文或英文詩歌，以<strong>空行分隔各節</strong>。下方會即時顯示逐行原文與每行的中文字數或英文音節數。</li>
+          <li><strong>自動判斷方向</strong>：預設為「自動判斷」，會依原文語言決定「英譯中」或「中譯英」；若原文混有中英文，也可手動切換方向。</li>
+          <li><strong>每行音符數（選填）</strong>：若旋律的音符數與原文不同，可在「每行音符數」欄位以逗號分隔輸入（例如 <code>8,6,8,6</code>），數量必須與原文的<strong>非空行數相同</strong>；留空則沿用原文音節或字數。</li>
+          <li><strong>產生初譯</strong>：按下「產生初譯」後，系統會先檢索站內語料庫，再呼叫語言模型生成初稿，大約需要 <strong>10–60 秒</strong>。</li>
+          <li><strong>核對「目標／實際」與修改</strong>：結果表會並排顯示原文、譯文、目標字數／音節與實際計數；若不符會以底色與「字數不符」標示。每一行譯文都可<strong>直接點選修改</strong>，系統會即時重新計算字數或音節。</li>
+          <li><strong>複製結果</strong>：下方提供「複製初譯」（僅譯文，保留空行分節）與「複製對照」（原文與譯文並列）按鈕。</li>
+          <li><strong>查看參考資料</strong>：展開「參考資料」可看到本次系統參考的語料庫相似句與 Isaiah 定稿範例，方便自行斟酌用詞。</li>
+          <li><strong>只複製提示詞</strong>：若想貼到其他 AI 工具使用，或在離線狀態下整理素材，可按「只複製提示詞」，取得包含語料參考的完整提示詞。</li>
+          <li><strong>使用限制與提醒</strong>：為維持服務穩定，初譯功能設有每人每分鐘與每日次數上限。此處產出僅為<strong>初譯草稿</strong>，仍須人工校譯、核對真理用詞並實際試唱。</li>
+        </ol>
+      </section>
+
+      <section class="card guide-section" id="guide-search">
+        <h2>搜尋</h2>
+        <p>在<a href="#/search">搜尋頁</a>可跨全站詩歌逐行查找中英文用詞，標題相符的詩歌也會列在上方。</p>
+        <h3>查詢語法</h3>
+        <ul>
+          <li><strong>交集（同時包含）</strong>：以空格、<code>AND</code> 或 <code>+</code> 連接，例如 <code>恩典 平安</code>、<code>grace AND peace</code>。</li>
+          <li><strong>聯集（包含任一）</strong>：使用 <code>OR</code> 或 <code>|</code>，例如 <code>恩典 OR 慈愛</code>、<code>joy | praise</code>。</li>
+          <li><strong>排除</strong>：在詞前加 <code>-</code> 或 <code>NOT</code>，例如 <code>恩典 -平安</code>、<code>Lord NOT king</code>。</li>
+          <li><strong>完整詞組</strong>：用英文雙引號 <code>"..."</code> 或中文引號 <code>「...」</code> 包住，例如 <code>"living water"</code>、<code>「生命活水」</code>。</li>
+          <li><strong>英文整字與字首比對</strong>：英文不加 <code>*</code> 時採<strong>整字比對</strong>（查 <code>grace</code> 不會命中 <code>gracious</code>）；加上 <code>*</code> 可做字首查詢（例如 <code>grac*</code> 可同時找到 <code>grace</code>、<code>gracious</code>）。</li>
+        </ul>
+        <h3>進階篩選與跳轉</h3>
+        <ul>
+          <li>可搭配篩選<strong>中文字數</strong>（輸入單一數字如 <code>7</code>，或區間如 <code>7-9</code>）、<strong>英文音節</strong>、<strong>對齊來源</strong>與<strong>翻譯方向</strong>。</li>
+          <li>點選搜尋結果的詩歌連結，會直接跳到該首詩歌頁並<strong>反白該行</strong>。</li>
+        </ul>
+      </section>
+
+      <section class="card guide-section" id="guide-hymns">
+        <h2>詩歌目錄與詩歌頁</h2>
+        <ul>
+          <li>在<a href="#/hymns">詩歌目錄</a>可依分類、編號、關鍵字與翻譯方向快速篩選詩歌。</li>
+          <li>進入詩歌頁後，會顯示中英逐節對照、每行字數與英文音節、翻譯方向標記，以及可展開閱讀的<strong>翻譯註解</strong>。</li>
+          <li>頁首附有 <strong>hymnal.net</strong> 原站連結，方便查聽曲調與核對原文。</li>
+        </ul>
+      </section>
+
+      <section class="card guide-section" id="guide-rhyme">
+        <h2>韻腳</h2>
+        <ol>
+          <li><strong>主恢復詩歌常用韻腳</strong>：在<a href="#/rhyme">韻腳頁</a>先依韻部瀏覽或搜尋，字旁的數字代表該字在主恢復詩歌本裏作為韻腳出現的次數，顏色越深表示越常用。</li>
+          <li><strong>一般韻腳檢索</strong>：若需要更多押韻候選字詞，切換至「一般韻腳檢索」，可直接輸入字詞按「查韻腳」，或依<strong>介音、韻母、聲調、聲母、字數、雙押</strong>條件篩選。</li>
+          <li><strong>外部工具</strong>：如需更進階的多重條件查詢，頁內也提供連結可前往「韻腳大師」。</li>
+        </ol>
+      </section>
+
+      <section class="card guide-section" id="guide-bible">
+        <h2>恢復本經文</h2>
+        <ul>
+          <li>在<a href="#/bible">恢復本頁</a>可從下拉選單選擇書卷與章節，並排閱讀中英文恢復本經文。</li>
+          <li><strong>快速跳轉</strong>：在跳轉欄輸入經節縮寫即可直達並反白該節，支援中英文格式，例如 <code>約3:16</code>、<code>約三16</code>、<code>John 3:16</code>、<code>Jn 3:16-18</code>、<code>羅8</code>、<code>Rom 8:28</code>。</li>
+          <li><strong>卷內搜尋</strong>：可在目前書卷內以關鍵字查找相關經節。</li>
+        </ul>
+      </section>
+
+      <section class="card guide-section" id="guide-counter">
+        <h2>字數／音節計算器</h2>
+        <ul>
+          <li>在<a href="#/counter">字數／音節頁</a>貼上中文或英文歌詞，即可逐行計算。</li>
+          <li>中文僅計算<strong>漢字</strong>（自動忽略標點與空白）；英文音節為自動估算，若個別字詞唸法不同，可在例外欄位以 <code>word=N</code> 格式自訂（例如 <code>hour=1</code>、<code>fire=2</code>）。</li>
+          <li>可同時輸入每行旋律音符數，系統會自動比對並標示不符的行。</li>
+        </ul>
+      </section>
+
+      <section class="card guide-section" id="guide-theme">
+        <h2>主題</h2>
+        <p>頁首右側提供三段式主題切換：<strong>系統</strong>（跟隨裝置外觀）、<strong>淺</strong>（紙墨淺色）、<strong>深</strong>（夜墨深色）。切換後偏好會記在目前瀏覽器裏，下次開啟自動套用。</p>
+      </section>
+
+      <section class="card guide-section" id="guide-admin">
+        <h2>後台</h2>
+        <p>Isaiah 定稿譯文與翻譯手冊目前收錄在後台，需使用 Isaiah 的 Gmail 以一次性驗證碼登入；一般使用者不會看到後台內容，公開網站則完整提供詩歌初譯、語料搜尋、目錄、韻腳、經文與計算工具。</p>
+      </section>
+
+      <section class="card guide-section" id="guide-pwa">
+        <h2>加到手機主畫面</h2>
+        <p>本站支援漸進式網頁應用程式（PWA），可像一般 App 一樣加入主畫面全螢幕使用：</p>
+        <ul>
+          <li><strong>iPhone／iPad（Safari）</strong>：請務必用 Safari 開啟本站 → 點底部「分享」按鈕 → 選「加入主畫面」→ 點「新增」。</li>
+          <li><strong>Android（Chrome）</strong>：點右上角選單 → 選「安裝應用程式」或「加到主畫面」；若網址列直接出現安裝提示，也可直接點「安裝」。</li>
+          <li><strong>電腦版 Chrome／Edge</strong>：點網址列右側的安裝圖示，依指示安裝即可。</li>
+        </ul>
+        <p class="muted small">離線說明：曾瀏覽過的頁面與已載入的語料在離線時仍可查閱；但「產生初譯」需要連線至雲端服務，離線時可改用「只複製提示詞」。</p>
+      </section>
+
+      <section class="card guide-section" id="guide-version">
+        <h2>版本與更新</h2>
+        <p>頁尾會顯示目前版本號，點選可進入<a href="#/changelog">更新紀錄頁</a>查看歷次異動。當網站發佈新版本時，畫面右下角會出現「網站已更新到新版本」提示，點選「重新整理」即可套用最新版。</p>
+      </section>
+    `;
+
+    const tocButtons = appEl.querySelectorAll('.guide-toc-btn[data-scroll]');
+    for (const btn of tocButtons) {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.scroll);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }
+
   async function renderAbout() {
     setTitle('關於');
     setActiveNav('about');
@@ -2838,6 +2992,8 @@
       renderBible();
     } else if (normalized === '/counter') {
       renderCounter();
+    } else if (normalized === '/guide') {
+      renderGuide();
     } else if (normalized === '/about') {
       renderAbout();
     } else if (normalized === '/changelog') {
@@ -2854,9 +3010,144 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  const THEME_STORAGE_KEY = 'hymn-theme';
+
+  function updateThemeColorMeta(mode) {
+    const metas = document.querySelectorAll('meta[name="theme-color"]');
+    if (!metas.length) return;
+    if (mode === 'light') {
+      for (const m of metas) m.setAttribute('content', '#f5efe3');
+    } else if (mode === 'dark') {
+      for (const m of metas) m.setAttribute('content', '#1f1a15');
+    } else {
+      for (const m of metas) {
+        const media = m.getAttribute('media') || '';
+        m.setAttribute('content', media.includes('dark') ? '#1f1a15' : '#f5efe3');
+      }
+    }
+  }
+
+  function applyTheme(mode, persist) {
+    const normalized = (mode === 'light' || mode === 'dark') ? mode : 'system';
+    if (normalized === 'system') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', normalized);
+    }
+    updateThemeColorMeta(normalized);
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, normalized);
+      } catch (_) {}
+    }
+    const switcher = document.getElementById('theme-switcher');
+    if (switcher) {
+      const buttons = switcher.querySelectorAll('.theme-btn[data-theme-value]');
+      for (const btn of buttons) {
+        const active = btn.dataset.themeValue === normalized;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    }
+  }
+
+  function initThemeSwitcher() {
+    let saved = 'system';
+    try {
+      const v = localStorage.getItem(THEME_STORAGE_KEY);
+      if (v === 'light' || v === 'dark' || v === 'system') saved = v;
+    } catch (_) {}
+    applyTheme(saved, false);
+
+    const switcher = document.getElementById('theme-switcher');
+    if (!switcher) return;
+    switcher.addEventListener('click', (e) => {
+      const btn = e.target.closest('.theme-btn[data-theme-value]');
+      if (!btn) return;
+      applyTheme(btn.dataset.themeValue, true);
+    });
+  }
+
+  function initOfflineWatcher() {
+    function onConnectivityChange() {
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const notice = document.getElementById('offline-notice');
+      if (notice) notice.hidden = !offline;
+      const genBtn = document.getElementById('generate-btn');
+      if (genBtn) genBtn.disabled = offline;
+    }
+    window.addEventListener('online', onConnectivityChange);
+    window.addEventListener('offline', onConnectivityChange);
+  }
+
+  function showUpdateToast(waitingWorker) {
+    if (document.getElementById('sw-update-toast')) return;
+    const toast = document.createElement('div');
+    toast.id = 'sw-update-toast';
+    toast.className = 'update-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
+    toast.innerHTML = `
+      <span>網站已更新到新版本</span>
+      <span class="update-toast-actions">
+        <button type="button" class="btn btn-primary" id="sw-reload-btn">重新整理</button>
+        <button type="button" class="btn" id="sw-dismiss-btn">稍後</button>
+      </span>
+    `;
+    document.body.appendChild(toast);
+
+    const reloadBtn = document.getElementById('sw-reload-btn');
+    const dismissBtn = document.getElementById('sw-dismiss-btn');
+    if (reloadBtn) {
+      reloadBtn.addEventListener('click', () => {
+        if (waitingWorker) {
+          try { waitingWorker.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+        }
+        window.location.reload();
+      });
+    }
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', () => {
+        toast.remove();
+      });
+    }
+  }
+
+  function initServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    window.addEventListener('load', () => {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.register('sw.js', { scope: './' })
+        .then((reg) => {
+          if (reg.waiting && hadController) {
+            showUpdateToast(reg.waiting);
+          }
+          reg.addEventListener('updatefound', () => {
+            const worker = reg.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', () => {
+              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                showUpdateToast(worker);
+              }
+            });
+          });
+        })
+        .catch(() => {});
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) {
+          showUpdateToast(null);
+        }
+      });
+    });
+  }
+
   window.addEventListener('hashchange', route);
   window.addEventListener('DOMContentLoaded', () => {
+    initThemeSwitcher();
+    initOfflineWatcher();
     initFooterVersion();
     route();
   });
+  initServiceWorker();
 })();
