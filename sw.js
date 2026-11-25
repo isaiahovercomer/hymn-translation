@@ -1,4 +1,4 @@
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 const SHELL_CACHE = `hymn-v${VERSION}`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
