@@ -53,7 +53,7 @@ python3 scripts/build_data.py
 if [[ -n "$(git status --porcelain data)" ]]; then
   N=$(python3 -c 'import json;print(json.load(open("data/meta.json"))["counts"]["annotations"])')
   NEW_VERSION=$(python3 scripts/bump_version.py patch "資料自動更新（註解 ${N} 筆）")
-  git add -A data version.json CHANGELOG.md
+  git add -A data version.json CHANGELOG.md sw.js
   git commit -q -m "v${NEW_VERSION} 資料自動更新"
   git push -q origin main
   echo "已推送（v${NEW_VERSION}）；GitHub Pages 約 1–2 分鐘後更新"
