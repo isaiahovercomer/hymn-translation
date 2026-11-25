@@ -1146,7 +1146,7 @@
 
       <div class="section-ornament"><span>其他工具</span></div>
       <div class="quick-grid">
-        <a class="quick-card" href="#/search"><h3>逐行搜尋</h3><p>用中英關鍵詞、字數與音節條件，找到詩歌中的對應行。</p></a>
+        <a class="quick-card" href="#/search"><h3>搜尋</h3><p>用關鍵詞（可交集、聯集、排除）與字數、音節條件，找到詩歌中的對應行。</p></a>
         <a class="quick-card" href="#/hymns"><h3>詩歌目錄</h3><p>依分類瀏覽中英詩歌，查看逐行對照與註解。</p></a>
         <a class="quick-card" href="#/rhyme"><h3>韻腳檢索</h3><p>查主恢復詩歌常用韻腳，或一般華語韻腳。</p></a>
         <a class="quick-card" href="#/bible"><h3>恢復本經文</h3><p>查考恢復本聖經，對照英文經文。</p></a>
@@ -1422,7 +1422,7 @@
 
     appEl.innerHTML = `
       <section class="home-hero">
-        <p class="hero-kicker">逐行搜尋</p>
+        <p class="hero-kicker">搜尋</p>
         <h1>在詩歌裏尋找一句話</h1>
         <p class="hero-intro">同時搜尋中文與英文詩歌行，支援交集、聯集、排除、完整詞組與英文字首查詢。</p>
       </section>
@@ -2708,7 +2708,7 @@
       <section class="home-hero">
         <p class="hero-kicker">關於本站</p>
         <h1>為詩歌翻譯留下一個工作臺</h1>
-        <p class="hero-intro">本站整理主恢復詩歌的中英對照、翻譯註解、逐行搜尋與韻腳資料，並提供詩歌初譯工具，供翻譯研究與服事參考。</p>
+        <p class="hero-intro">本站整理主恢復詩歌的中英對照、翻譯註解、搜尋與韻腳資料，並提供詩歌初譯工具，供翻譯研究與服事參考。</p>
       </section>
 
       <section class="card">
@@ -2786,7 +2786,7 @@
       <section class="home-hero">
         <p class="hero-kicker">已移至後台</p>
         <h1>此區已移到後台</h1>
-        <p class="hero-intro">以賽亞書譯文與翻譯手冊的編輯、審閱與發布，現在都在後台進行。公開網站只保留詩歌、經文、搜尋、韻腳與初譯工具。</p>
+        <p class="hero-intro">Isaiah 定稿譯文與翻譯手冊現在放在後台（需登入）。公開網站只保留詩歌、經文、搜尋、韻腳與初譯工具。</p>
       </section>
       <section class="card">
         <div class="tool-actions">
@@ -2810,7 +2810,7 @@
       <section class="card">
         <div class="tool-actions">
           <a class="btn btn-primary" href="#/">回到首頁</a>
-          <a class="btn btn-secondary" href="#/search">逐行搜尋</a>
+          <a class="btn btn-secondary" href="#/search">搜尋</a>
         </div>
       </section>
     `;
