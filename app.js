@@ -321,6 +321,141 @@
     return secondary && secondary !== primary ? secondary : '';
   }
 
+  function formatBasisLineLabel(sRaw, nRaw) {
+    const s = String(sRaw == null ? '' : sRaw).trim();
+    const n = String(nRaw == null ? '' : nRaw).trim();
+    const isChorus = /^[cC]/.test(s);
+    if (isEnglish()) {
+      if (isChorus) return n ? `chorus, line ${n}` : 'chorus';
+      if (s && n) return `stanza ${s}, line ${n}`;
+      if (s) return `stanza ${s}`;
+      return n ? `line ${n}` : '';
+    }
+    if (isChorus) return n ? `副歌第${n}行` : '副歌';
+    if (s && n) return `第${s}節第${n}行`;
+    if (s) return `第${s}節`;
+    return n ? `第${n}行` : '';
+  }
+
+  function formatBasisHymnTitle(meta, key) {
+    if (!meta) return key || '';
+    const enTitle = meta.en_title || meta.zh_title || key || '';
+    const zhTitle = meta.zh_title || meta.en_title || key || '';
+    const enId = meta.en_id || '';
+    const zhId = meta.zh_id || '';
+    const enLabel = [enTitle, enId].filter(Boolean).join(' ');
+    const zhLabel = [zhTitle, zhId].filter(Boolean).join(' ');
+    const primary = isEnglish() ? enLabel : zhLabel;
+    const secondary = isEnglish() ? zhLabel : enLabel;
+    if (secondary && secondary !== primary) return `${primary} · ${secondary}`;
+    return primary || key || '';
+  }
+
+  function formatBasisHymnLabel(meta, key, s, n, fallback) {
+    const line = formatBasisLineLabel(s, n);
+    if (meta) {
+      const label = [formatBasisHymnTitle(meta, key), line].filter(Boolean).join(' · ');
+      return label || fallback || '';
+    }
+    if (fallback) return fallback;
+    return [key, line].filter(Boolean).join(' · ');
+  }
+
+  function parseHymnBasisLink(link) {
+    const m = String(link || '').match(/^#\/hymn\/([^?]+)(?:\?(.*))?$/);
+    if (!m) return null;
+    let key = m[1];
+    try { key = decodeURIComponent(key); } catch (_) {}
+    const params = new URLSearchParams(m[2] || '');
+    return { key, s: params.get('s') || '', l: params.get('l') || '' };
+  }
+
+  function parseVerseBasisLink(link) {
+    const m = String(link || '').match(/^#\/bible\/([^/]+)\/(\d+)(?:\?(.*))?$/);
+    if (!m) return null;
+    let book = m[1];
+    try { book = decodeURIComponent(book); } catch (_) {}
+    const params = new URLSearchParams(m[3] || '');
+    return { book, chapter: m[2], verse: params.get('v') || '' };
+  }
+
+  function findBibleBookByKey(books, key) {
+    const k = String(key || '');
+    for (const book of (Array.isArray(books) ? books : [])) {
+      if (book && book.b === k) return book;
+    }
+    return null;
+  }
+
+  function formatBasisVerseLabel(item, parsed, book, fallback) {
+    const raw = String(item && item.ref || '').trim();
+    const chapter = parsed && parsed.chapter ? parsed.chapter : '';
+    const verse = parsed && parsed.verse ? parsed.verse : '';
+    const bookKey = parsed && parsed.book ? parsed.book : '';
+    if (!isEnglish()) {
+      if (raw && /[\u3400-\u4dbf\u4e00-\u9fff]/.test(raw)) return raw;
+      const name = book ? (book.zhFull || book.zh || bookKey) : bookKey;
+      const ref = [name, verse ? `${chapter}:${verse}` : chapter].filter(Boolean).join(' ');
+      return ref || fallback || '';
+    }
+    const name = book ? (book.en || book.b || bookKey) : bookKey;
+    const ref = [name, verse ? `${chapter}:${verse}` : chapter].filter(Boolean).join(' ');
+    return ref || fallback || '';
+  }
+
+  async function resolveBasisDisplay(item) {
+    const fallbackRef = String(item && item.ref || '').trim();
+    const rawContext = String(item && item.context || '');
+    const link = String(item && item.link || '');
+    const type = String(item && item.type || '');
+    let ref = fallbackRef;
+    let context = rawContext;
+
+    if (type === 'hymn' || link.startsWith('#/hymn/')) {
+      const parsed = parseHymnBasisLink(link);
+      if (!parsed) return { ref, context };
+      let meta = null;
+      try {
+        const hymns = await loadHymns();
+        meta = hymns && hymns.byKey ? hymns.byKey.get(parsed.key) : null;
+      } catch (_) {}
+      ref = formatBasisHymnLabel(meta, parsed.key, parsed.s, parsed.l, fallbackRef);
+      if (parsed.s && parsed.l) {
+        try {
+          const hymnData = await fetchJson(`data/hymn/${encodeURIComponent(parsed.key)}.json`);
+          const stanzas = hymnData && Array.isArray(hymnData.stanzas) ? hymnData.stanzas : [];
+          const stanza = stanzas.find(st => String(st.s) === String(parsed.s));
+          if (stanza) {
+            const enArr = Array.isArray(stanza.en) ? stanza.en : [];
+            const zhArr = Array.isArray(stanza.zh) ? stanza.zh : [];
+            const idx = Number(parsed.l) - 1;
+            const parts = [];
+            for (let k = idx - 1; k <= idx + 1; k++) {
+              if (k < 0) continue;
+              const enLine = enArr[k] ? String(enArr[k]).trim() : '';
+              const zhLine = zhArr[k] ? String(zhArr[k]).trim() : '';
+              const [first, second] = parallelPair(zhLine, enLine);
+              if (first) parts.push(first);
+              if (second && second !== first) parts.push(second);
+            }
+            if (parts.length) context = parts.join(' / ');
+          }
+        } catch (_) {}
+      }
+      return { ref, context };
+    }
+
+    if (type === 'verse' || link.startsWith('#/bible/')) {
+      const parsed = parseVerseBasisLink(link);
+      if (!parsed) return { ref, context };
+      let books = [];
+      try { books = await loadBooks(); } catch (_) {}
+      const book = findBibleBookByKey(books, parsed.book);
+      ref = formatBasisVerseLabel(item, parsed, book, fallbackRef);
+    }
+    return { ref, context };
+  }
+
   const ANN_KIND_ORDER = ['terms', 'verbs', 'clauses', 'rhetoric', 'additions_omissions', 'scripture', 'rhyme'];
 
   const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g;
@@ -1418,6 +1553,8 @@
     onBusySync: null
   };
 
+  let resultRenderSeq = 0;
+
   function saveRoundsSession() {
     if (!transSession.rounds.length) return;
     try {
@@ -1478,6 +1615,7 @@
   let basisTooltipCloseTimer = null;
   let basisTooltipPinned = false;
   let basisGlobalListenersBound = false;
+  let basisOpenToken = 0;
 
   function clearBasisCloseTimer() {
     if (basisTooltipCloseTimer) {
@@ -1488,6 +1626,7 @@
 
   function closeBasisTooltip() {
     clearBasisCloseTimer();
+    basisOpenToken++;
     basisTooltipPinned = false;
     basisTooltipAnchor = null;
     if (basisTooltipEl) {
@@ -1567,10 +1706,11 @@
     basisTooltipEl.style.top = `${Math.round(top)}px`;
   }
 
-  function openBasisTooltip(anchor, spanData, pinned) {
+  async function openBasisTooltip(anchor, spanData, pinned) {
     if (transSession.markMode) return;
     if (!anchor || !spanData) return;
     clearBasisCloseTimer();
+    const token = ++basisOpenToken;
     const tip = ensureBasisTooltipDom();
     basisTooltipAnchor = anchor;
     basisTooltipPinned = Boolean(pinned);
@@ -1597,63 +1737,76 @@
       msg.className = 'basis-self-msg';
       msg.textContent = t('basis.selfMsg');
       tip.appendChild(msg);
-    } else {
-      const listEl = document.createElement('div');
-      listEl.className = 'basis-items';
-      for (const item of basisList) {
-        if (!item) continue;
-        const card = document.createElement('div');
-        card.className = 'basis-item';
-
-        const metaRow = document.createElement('div');
-        metaRow.className = 'basis-item-meta';
-        const typeTag = document.createElement('span');
-        typeTag.className = item.type === 'verse' ? 'basis-type-tag basis-type-verse' : 'basis-type-tag basis-type-hymn';
-        typeTag.textContent = item.type === 'verse' ? t('basis.typeVerse') : t('basis.typeHymn');
-        metaRow.appendChild(typeTag);
-        if (item.ref) {
-          const refEl = document.createElement('span');
-          refEl.className = 'basis-item-ref';
-          refEl.textContent = String(item.ref);
-          metaRow.appendChild(refEl);
-        }
-        card.appendChild(metaRow);
-
-        const zhNode = item.zh ? (() => {
-          const el = document.createElement('div');
-          el.className = 'basis-item-zh';
-          el.textContent = String(item.zh);
-          return el;
-        })() : null;
-        const enNode = item.en ? (() => {
-          const el = document.createElement('div');
-          el.className = 'basis-item-en';
-          el.textContent = String(item.en);
-          return el;
-        })() : null;
-        for (const node of parallelPair(zhNode, enNode)) {
-          if (node) card.appendChild(node);
-        }
-        if (item.context) {
-          const ctxEl = document.createElement('div');
-          ctxEl.className = 'basis-item-context';
-          ctxEl.textContent = String(item.context);
-          card.appendChild(ctxEl);
-        }
-        if (typeof item.link === 'string' && item.link.startsWith('#/')) {
-          const linkEl = document.createElement('a');
-          linkEl.className = 'basis-item-link';
-          linkEl.href = item.link;
-          linkEl.textContent = t('basis.goSource');
-          linkEl.addEventListener('click', () => {
-            closeBasisTooltip();
-          });
-          card.appendChild(linkEl);
-        }
-        listEl.appendChild(card);
-      }
-      tip.appendChild(listEl);
+      tip.hidden = false;
+      positionBasisTooltip(anchor);
+      return;
     }
+
+    const displays = await Promise.all(basisList.map(item => (
+      item ? resolveBasisDisplay(item).catch(() => null) : Promise.resolve(null)
+    )));
+    if (token !== basisOpenToken || basisTooltipAnchor !== anchor) return;
+
+    const listEl = document.createElement('div');
+    listEl.className = 'basis-items';
+    for (let i = 0; i < basisList.length; i++) {
+      const item = basisList[i];
+      if (!item) continue;
+      const display = displays[i] || {};
+      const card = document.createElement('div');
+      card.className = 'basis-item';
+
+      const metaRow = document.createElement('div');
+      metaRow.className = 'basis-item-meta';
+      const isVerse = item.type === 'verse' || String(item.link || '').startsWith('#/bible/');
+      const typeTag = document.createElement('span');
+      typeTag.className = isVerse ? 'basis-type-tag basis-type-verse' : 'basis-type-tag basis-type-hymn';
+      typeTag.textContent = isVerse ? t('basis.typeVerse') : t('basis.typeHymn');
+      metaRow.appendChild(typeTag);
+      const refText = display.ref || item.ref;
+      if (refText) {
+        const refEl = document.createElement('span');
+        refEl.className = 'basis-item-ref';
+        refEl.textContent = String(refText);
+        metaRow.appendChild(refEl);
+      }
+      card.appendChild(metaRow);
+
+      const zhNode = item.zh ? (() => {
+        const el = document.createElement('div');
+        el.className = 'basis-item-zh';
+        el.textContent = String(item.zh);
+        return el;
+      })() : null;
+      const enNode = item.en ? (() => {
+        const el = document.createElement('div');
+        el.className = 'basis-item-en';
+        el.textContent = String(item.en);
+        return el;
+      })() : null;
+      for (const node of parallelPair(zhNode, enNode)) {
+        if (node) card.appendChild(node);
+      }
+      const contextText = display.context != null ? display.context : item.context;
+      if (contextText) {
+        const ctxEl = document.createElement('div');
+        ctxEl.className = 'basis-item-context';
+        ctxEl.textContent = String(contextText);
+        card.appendChild(ctxEl);
+      }
+      if (typeof item.link === 'string' && item.link.startsWith('#/')) {
+        const linkEl = document.createElement('a');
+        linkEl.className = 'basis-item-link';
+        linkEl.href = item.link;
+        linkEl.textContent = t('basis.goSource');
+        linkEl.addEventListener('click', () => {
+          closeBasisTooltip();
+        });
+        card.appendChild(linkEl);
+      }
+      listEl.appendChild(card);
+    }
+    tip.appendChild(listEl);
 
     tip.hidden = false;
     positionBasisTooltip(anchor);
@@ -2230,7 +2383,7 @@
   function renderActiveRound() {
     const active = transSession.rounds[transSession.activeIdx];
     if (!active) return;
-    renderTranslationResultInternal(active.result, active.meta || {}, {
+    return renderTranslationResultInternal(active.result, active.meta || {}, {
       roundIndex: transSession.activeIdx,
       totalRounds: transSession.rounds.length,
       marks: active.marks || []
@@ -2255,13 +2408,19 @@
     });
   }
 
-  function renderTranslationResultInternal(result, meta, roundCtx) {
+  async function renderTranslationResultInternal(result, meta, roundCtx) {
     closeBasisTooltip();
     hideMarkFloatBtn();
     ensureMarkSelectionListeners();
 
     const box = document.getElementById('trans-result');
     if (!box) return;
+    const seq = ++resultRenderSeq;
+    let hymns = null;
+    try { hymns = await loadHymns(); } catch (_) {}
+    try { await loadBooks(); } catch (_) {}
+    if (seq !== resultRenderSeq) return;
+    if (!box.isConnected || document.getElementById('trans-result') !== box) return;
     const lines = Array.isArray(result.lines) ? result.lines : [];
     const dir = result.direction || meta.direction || 'en->zh';
     const starts = resultStanzaStarts(result, meta.stanzaStarts);
@@ -2382,17 +2541,20 @@
     if (meta.refs && meta.refs.length) {
       html += '<ul class="ref-list">';
       for (const ref of meta.refs) {
-        const refHref = ref.h
+        const hKey = String(ref.h || '').trim();
+        const refMeta = hymns && hymns.byKey ? hymns.byKey.get(hKey) : null;
+        const refLabel = formatBasisHymnLabel(refMeta, hKey, ref.s, ref.n, ref.hymn || hKey);
+        const refHref = hKey
           ? (ref.s != null && ref.n != null
-            ? `#/hymn/${esc(ref.h)}?s=${esc(ref.s)}&l=${esc(ref.n)}`
-            : `#/hymn/${esc(ref.h)}`)
+            ? `#/hymn/${esc(hKey)}?s=${esc(ref.s)}&l=${esc(ref.n)}`
+            : `#/hymn/${esc(hKey)}`)
           : '';
         const zhDiv = `<div class="ref-zh">${esc(ref.zh || '')}</div>`;
         const enDiv = `<div class="ref-en">${esc(ref.en || '')}</div>`;
         const [firstRef, secondRef] = parallelPair(zhDiv, enDiv);
         html += '<li class="ref-item">';
         html += firstRef + secondRef;
-        html += `<div class="ref-meta">${refHref ? `<a href="${refHref}">${esc(ref.hymn || ref.h)}</a>` : esc(ref.hymn || '')}</div>`;
+        html += `<div class="ref-meta">${refHref ? `<a href="${refHref}">${esc(refLabel)}</a>` : esc(refLabel)}</div>`;
         html += '</li>';
       }
       html += '</ul>';
@@ -2602,7 +2764,8 @@
   const homeDraftState = {
     text: '',
     url: '',
-    direction: 'auto',
+    direction: '',
+    directionChosen: false,
     counts: '',
     extractedTitle: '',
     shotIncludeSrc: false
@@ -2690,6 +2853,9 @@
     const urlStatus = document.getElementById('hymn-url-status');
     const ta = document.getElementById('hymn-text');
     const dirSel = document.getElementById('trans-direction');
+    dirSel.value = (homeDraftState.directionChosen && homeDraftState.direction)
+      ? homeDraftState.direction
+      : (isEnglish() ? 'zh->en' : 'auto');
     const countsInput = document.getElementById('note-counts');
     const hint = document.getElementById('trans-hint');
     const preview = document.getElementById('source-preview');
@@ -2714,6 +2880,43 @@
       return dirSel.value === 'auto' ? detectDirection(ta.value) : dirSel.value;
     }
 
+    function isWrongDirectionMismatch(text) {
+      return isEnglish() && dirSel.value === 'zh->en' && detectDirection(text) === 'en->zh';
+    }
+
+    function renderWrongDirectionHint() {
+      hint.classList.remove('error-text');
+      hint.textContent = '';
+      hint.appendChild(document.createTextNode(t('home.hintWrongDir') + ' '));
+      const addSwitch = (value, labelKey) => {
+        const a = document.createElement('a');
+        a.href = '#/';
+        a.className = 'guide-intro-link';
+        a.setAttribute('role', 'button');
+        a.textContent = t(labelKey);
+        a.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          dirSel.value = value;
+          homeDraftState.direction = value;
+          homeDraftState.directionChosen = true;
+          refresh();
+          dirSel.focus();
+        });
+        return a;
+      };
+      hint.appendChild(addSwitch('auto', 'home.hintWrongDirAuto'));
+      hint.appendChild(document.createTextNode(' · '));
+      hint.appendChild(addSwitch('en->zh', 'home.hintWrongDirEnZh'));
+    }
+
+    function guardWrongDirection(text) {
+      if (!isWrongDirectionMismatch(text)) return false;
+      renderWrongDirectionHint();
+      status.textContent = t('home.hintWrongDir');
+      dirSel.focus();
+      return true;
+    }
+
     function refresh() {
       const text = ta.value;
       homeDraftState.text = text;
@@ -2729,25 +2932,29 @@
       const dir = dirSel.value === 'auto' ? detected : dirSel.value;
       const counts = parseCountsInput(countsInput.value);
 
-      const sep = isEnglish() ? ' · ' : '｜';
-      let msg = '';
-      if (!text.trim()) {
-        msg = t('home.hintEmpty');
+      if (isWrongDirectionMismatch(text)) {
+        renderWrongDirectionHint();
       } else {
-        msg = dirSel.value === 'auto'
-          ? t('home.hintDetected', { dir: directionLabel(detected), count: content.length })
-          : t('home.hintSelected', { dir: directionLabel(dirSel.value), count: content.length });
-        if (counts.error) msg += sep + counts.error;
-        else if (counts.values) {
-          msg += sep + (counts.values.length === content.length
-            ? t('home.hintCountsMatch', { count: counts.values.length })
-            : t('home.hintCountsMismatch', { count: counts.values.length, lines: content.length }));
+        const sep = isEnglish() ? ' · ' : '｜';
+        let msg = '';
+        if (!text.trim()) {
+          msg = t('home.hintEmpty');
+        } else {
+          msg = dirSel.value === 'auto'
+            ? t('home.hintDetected', { dir: directionLabel(detected), count: content.length })
+            : t('home.hintSelected', { dir: directionLabel(dirSel.value), count: content.length });
+          if (counts.error) msg += sep + counts.error;
+          else if (counts.values) {
+            msg += sep + (counts.values.length === content.length
+              ? t('home.hintCountsMatch', { count: counts.values.length })
+              : t('home.hintCountsMismatch', { count: counts.values.length, lines: content.length }));
+          }
         }
+        hint.innerHTML = esc(msg)
+          .replace(/偵測：([^，]+)/, '偵測：<strong>$1</strong>')
+          .replace(/Detected: ([^·]+)/, 'Detected: <strong>$1</strong>');
+        hint.classList.toggle('error-text', Boolean(counts.error));
       }
-      hint.innerHTML = esc(msg)
-        .replace(/偵測：([^，]+)/, '偵測：<strong>$1</strong>')
-        .replace(/Detected: ([^·]+)/, 'Detected: <strong>$1</strong>');
-      hint.classList.toggle('error-text', Boolean(counts.error));
 
       if (!content.length) {
         preview.hidden = true;
@@ -2778,7 +2985,11 @@
       urlStatus.classList.remove('is-error');
       urlStatus.textContent = t('home.urlDetected');
     });
-    dirSel.addEventListener('change', refresh);
+    dirSel.addEventListener('change', () => {
+      homeDraftState.directionChosen = true;
+      homeDraftState.direction = dirSel.value;
+      refresh();
+    });
     countsInput.addEventListener('input', refresh);
 
     async function handleUrlExtract() {
@@ -2913,6 +3124,7 @@
         status.textContent = t('home.errCountsMismatch', { counts: counts.values.length, lines: content.length });
         return null;
       }
+      if (guardWrongDirection(text)) return null;
       const dir = currentDirection();
       if (!dir) {
         status.textContent = t('home.errNoDir');
@@ -2966,6 +3178,7 @@
         countsInput.focus();
         return;
       }
+      if (guardWrongDirection(text)) return;
 
       setBusy(true);
       state.stanzaStarts = stanzaStartsFromText(text);
@@ -3102,7 +3315,7 @@
 
         const elapsed = ((Date.now() - started) / 1000).toFixed(1);
         status.textContent = t('home.statusDone', { round: transSession.activeIdx + 1, lines: data.lines.length, sec: elapsed });
-        renderActiveRound();
+        await renderActiveRound();
         const resultEl = document.getElementById('trans-result');
         if (resultEl) resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (err) {
@@ -3138,7 +3351,7 @@
       }
       ta.value = homeDraftState.text || transSession.sourceText || '';
       urlInput.value = homeDraftState.url || '';
-      if (homeDraftState.direction) dirSel.value = homeDraftState.direction;
+      if (homeDraftState.directionChosen && homeDraftState.direction) dirSel.value = homeDraftState.direction;
       if (homeDraftState.counts) {
         countsInput.value = homeDraftState.counts;
       } else if (Array.isArray(transSession.counts) && transSession.counts.length) {
@@ -3157,7 +3370,7 @@
     } else {
       if (homeDraftState.text) ta.value = homeDraftState.text;
       if (homeDraftState.url) urlInput.value = homeDraftState.url;
-      if (homeDraftState.direction) dirSel.value = homeDraftState.direction;
+      if (homeDraftState.directionChosen && homeDraftState.direction) dirSel.value = homeDraftState.direction;
       if (homeDraftState.counts) countsInput.value = homeDraftState.counts;
       if (homeDraftState.extractedTitle) state.extractedTitle = homeDraftState.extractedTitle;
       refresh();
