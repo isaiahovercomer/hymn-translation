@@ -84,6 +84,15 @@
       <button type="button" class="nav-toggle" id="nav-toggle" aria-controls="site-nav" aria-expanded="false">選單</button>
       <nav class="site-nav" id="site-nav" aria-label="主導覽">
         <a class="nav-top-link" href="#/" data-nav="home">翻譯</a>
+        <a class="nav-top-link nav-mine-link" href="#/mine" data-nav="mine">我的詩歌翻譯</a>
+        <div class="nav-group" data-nav-group="community">
+          <button type="button" class="nav-group-btn" id="nav-group-community" aria-haspopup="true" aria-expanded="false" aria-controls="nav-panel-community">交流 <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <div class="nav-dropdown" id="nav-panel-community" role="menu">
+            <a class="nav-dropdown-item" href="#/public" data-nav="public" role="menuitem">正在翻譯的詩歌</a>
+            <a class="nav-dropdown-item" href="#/forum" data-nav="forum" role="menuitem">討論區</a>
+            <a class="nav-dropdown-item" href="#/inbox" data-nav="inbox" role="menuitem"><span class="nav-label">站內信</span><span class="unread-badge" id="nav-unread" hidden></span></a>
+          </div>
+        </div>
         <div class="nav-group" data-nav-group="lookup">
           <button type="button" class="nav-group-btn" id="nav-group-lookup" aria-haspopup="true" aria-expanded="false" aria-controls="nav-panel-lookup">查詢 <span class="nav-caret" aria-hidden="true">▾</span></button>
           <div class="nav-dropdown" id="nav-panel-lookup" role="menu">
@@ -111,6 +120,7 @@
         </div>
       </nav>
       <div class="header-controls">
+        <div class="account-chip" id="account-chip"></div>
         <div class="lang-switcher" id="language-switcher" role="group" aria-label="語言切換">
           <button type="button" class="lang-btn" data-lang-value="zh-Hant" aria-pressed="false">中文</button>
           <button type="button" class="lang-btn" data-lang-value="en" aria-pressed="false">EN</button>
@@ -145,6 +155,7 @@
   <script src="config.js"></script>
   <script src="md.js"></script>
   <script src="i18n.js"></script>
+  <script src="account.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

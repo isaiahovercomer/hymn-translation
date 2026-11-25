@@ -20,6 +20,8 @@
   const CONFIG = window.HYMN_CONFIG || {};
   const API_BASE = CONFIG.API_BASE || 'https://hymn-translation-api.isaiah-overcomer.workers.dev';
   const ADMIN_URL = CONFIG.ADMIN_URL || (API_BASE + '/admin/');
+  const SUBMIT_EMAIL = String(CONFIG.SUBMIT_EMAIL || '').trim();
+  const ACC = window.HymnAccount;
   const appEl = document.getElementById('app');
   const navEl = document.getElementById('site-nav');
 
@@ -95,6 +97,114 @@
     } catch (_) {
       return String(isoStr);
     }
+  }
+
+  function formatLocalTime(isoStr) {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return String(isoStr);
+      return new Intl.DateTimeFormat(isEnglish() ? 'en-US' : 'zh-Hant-TW', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(d);
+    } catch (_) {
+      return String(isoStr);
+    }
+  }
+
+  function envelopeSvg() {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 7l10 7 10-7"/></svg>';
+  }
+
+  function openModal(opts) {
+    const o = opts || {};
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'hymn-modal-backdrop';
+    const modal = document.createElement('div');
+    modal.className = 'hymn-modal' + (o.wide ? ' hymn-modal-wide' : '');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const titleId = 'modal-title-' + Math.random().toString(36).slice(2, 8);
+    modal.setAttribute('aria-labelledby', titleId);
+
+    const head = document.createElement('div');
+    head.className = 'hymn-modal-head';
+    const h2 = document.createElement('h2');
+    h2.id = titleId;
+    h2.textContent = String(o.title || '');
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn btn-secondary btn-sm';
+    closeBtn.textContent = t('common.close');
+    head.appendChild(h2);
+    head.appendChild(closeBtn);
+    modal.appendChild(head);
+
+    const body = document.createElement('div');
+    body.className = 'hymn-modal-body';
+    if (o.bodyEl) body.appendChild(o.bodyEl);
+    else if (o.bodyHtml) body.innerHTML = o.bodyHtml;
+    modal.appendChild(body);
+
+    let actionsEl = null;
+    if (Array.isArray(o.actions) && o.actions.length) {
+      actionsEl = document.createElement('div');
+      actionsEl.className = 'hymn-modal-actions';
+      for (const act of o.actions) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = act.className || 'btn btn-secondary';
+        b.textContent = act.label || '';
+        if (act.id) b.id = act.id;
+        b.addEventListener('click', () => {
+          if (typeof act.onClick === 'function') act.onClick(api);
+        });
+        actionsEl.appendChild(b);
+      }
+      modal.appendChild(actionsEl);
+    }
+
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+
+    let closed = false;
+    function onKey(ev) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        close();
+      }
+    }
+    function close() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('keydown', onKey);
+      backdrop.remove();
+      if (typeof o.onClose === 'function') {
+        try { o.onClose(); } catch (_) {}
+      }
+      if (prevFocus && document.contains(prevFocus)) {
+        try { prevFocus.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
+    closeBtn.addEventListener('click', close);
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) close();
+    });
+    document.addEventListener('keydown', onKey);
+
+    const api = { close, el: modal, body, actionsEl };
+    const focusable = modal.querySelector('input, textarea, select, button:not(:first-child)');
+    if (focusable) {
+      try { focusable.focus({ preventScroll: true }); } catch (_) {}
+    } else {
+      closeBtn.focus();
+    }
+    return api;
   }
 
   function localizedField(value) {
@@ -1021,6 +1131,10 @@
     return 0;
   }
 
+  function outputCountForLine(line, direction) {
+    return direction === 'en->zh' ? countCjk(line) : countEnglishSyllables(line);
+  }
+
   function buildBigrams(norm) {
     const out = new Set();
     if (!norm) return out;
@@ -1573,11 +1687,32 @@
     rounds: [],
     activeIdx: 0,
     markMode: false,
+    editMode: false,
+    // Working (possibly unsaved) manual edits for the latest round: { lineIdx: text }
+    draftEdits: {},
+    // Current project association: { client_id, cloud_id, cloud_version, title, status, is_public, hymn_no, title_zh, title_en, version }
+    project: null,
+    loadSeq: 0,
     onRetranslate: null,
     onBusySync: null
   };
 
   let resultRenderSeq = 0;
+
+  function serializeRounds(rounds, withCandidates) {
+    return (rounds || []).map(r => ({
+      round: r.round,
+      result: r.result,
+      meta: Object.assign({
+        direction: r.meta && r.meta.direction || '',
+        title: r.meta && r.meta.title || '',
+        refs: r.meta && Array.isArray(r.meta.refs) ? r.meta.refs : [],
+        stanzaStarts: r.meta && Array.isArray(r.meta.stanzaStarts) ? r.meta.stanzaStarts : []
+      }, withCandidates ? { candidates: r.meta && Array.isArray(r.meta.candidates) ? r.meta.candidates : [] } : {}),
+      marks: Array.isArray(r.marks) ? r.marks : [],
+      edits: r.edits && typeof r.edits === 'object' ? r.edits : {}
+    }));
+  }
 
   function saveRoundsSession() {
     if (!transSession.rounds.length) return;
@@ -1588,18 +1723,9 @@
         counts: transSession.counts,
         title: transSession.title || '',
         activeIdx: transSession.activeIdx,
-        rounds: transSession.rounds.map(r => ({
-          round: r.round,
-          result: r.result,
-          meta: {
-            direction: r.meta && r.meta.direction || '',
-            title: r.meta && r.meta.title || '',
-            refs: r.meta && Array.isArray(r.meta.refs) ? r.meta.refs : [],
-            stanzaStarts: r.meta && Array.isArray(r.meta.stanzaStarts) ? r.meta.stanzaStarts : [],
-            candidates: r.meta && Array.isArray(r.meta.candidates) ? r.meta.candidates : []
-          },
-          marks: Array.isArray(r.marks) ? r.marks : []
-        }))
+        project: transSession.project || null,
+        draftEdits: transSession.draftEdits || {},
+        rounds: serializeRounds(transSession.rounds, true)
       };
       sessionStorage.setItem(ROUNDS_STORAGE_KEY, JSON.stringify(payload));
     } catch (_) {}
@@ -1630,6 +1756,403 @@
       }
     }
     return out;
+  }
+
+  /* Inline manual editing & LCS diff helpers (v2.0.0 Feature 1) */
+  function computeLcsMatchedB(aTokens, bTokens) {
+    const m = aTokens.length;
+    const n = bTokens.length;
+    const matched = new Array(n).fill(false);
+    if (!m || !n) return matched;
+    if (m * n > 160000) {
+      // Prefix/suffix fallback for very long lines
+      let p = 0;
+      while (p < m && p < n && aTokens[p] === bTokens[p]) { matched[p] = true; p++; }
+      let s = 0;
+      while (s < (m - p) && s < (n - p) && aTokens[m - 1 - s] === bTokens[n - 1 - s]) {
+        matched[n - 1 - s] = true;
+        s++;
+      }
+      return matched;
+    }
+    const stride = n + 1;
+    const dp = new Uint16Array((m + 1) * stride);
+    for (let i = m - 1; i >= 0; i--) {
+      const row = i * stride;
+      const nextRow = (i + 1) * stride;
+      const ai = aTokens[i];
+      for (let j = n - 1; j >= 0; j--) {
+        if (ai === bTokens[j]) {
+          dp[row + j] = dp[nextRow + j + 1] + 1;
+        } else {
+          const down = dp[nextRow + j];
+          const right = dp[row + j + 1];
+          dp[row + j] = down >= right ? down : right;
+        }
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (aTokens[i] === bTokens[j]) {
+        matched[j] = true;
+        i++;
+        j++;
+      } else if (dp[(i + 1) * stride + j] >= dp[i * stride + j + 1]) {
+        i++;
+      } else {
+        j++;
+      }
+    }
+    return matched;
+  }
+
+  function computeEditSpans(aiText, userText, dir) {
+    const a = String(aiText == null ? '' : aiText);
+    const b = String(userText == null ? '' : userText);
+    if (!b || a === b) return [];
+
+    if (dir === 'en->zh') {
+      const aChars = Array.from(a);
+      const bUnits = [];
+      let pos = 0;
+      for (const ch of Array.from(b)) {
+        bUnits.push({ ch, start: pos, end: pos + ch.length });
+        pos += ch.length;
+      }
+      const matched = computeLcsMatchedB(aChars, bUnits.map(u => u.ch));
+      const spans = [];
+      for (let k = 0; k < bUnits.length; k++) {
+        if (matched[k]) continue;
+        const u = bUnits[k];
+        if (spans.length && spans[spans.length - 1].end === u.start) {
+          spans[spans.length - 1].end = u.end;
+        } else {
+          spans.push({ start: u.start, end: u.end });
+        }
+      }
+      return spans;
+    }
+
+    // Word-level LCS for English / other targets
+    const tokRe = /[A-Za-z0-9'’]+|\s+|[^\sA-Za-z0-9'’]+/g;
+    const tokenize = (str) => {
+      const all = [];
+      const words = [];
+      let m;
+      tokRe.lastIndex = 0;
+      while ((m = tokRe.exec(str)) !== null) {
+        const isSpace = /^\s+$/.test(m[0]);
+        const item = { text: m[0], start: m.index, end: m.index + m[0].length, isSpace, wordIdx: -1 };
+        if (!isSpace) {
+          item.wordIdx = words.length;
+          words.push(m[0]);
+        }
+        all.push(item);
+      }
+      return { all, words };
+    };
+    const aTok = tokenize(a);
+    const bTok = tokenize(b);
+    const matchedWords = computeLcsMatchedB(aTok.words, bTok.words);
+    const spans = [];
+    for (let k = 0; k < bTok.all.length; k++) {
+      const item = bTok.all[k];
+      if (item.isSpace) continue;
+      if (matchedWords[item.wordIdx]) continue;
+      if (spans.length) {
+        const prev = spans[spans.length - 1];
+        const between = b.slice(prev.end, item.start);
+        if (/^\s*$/.test(between)) {
+          prev.end = item.end;
+          continue;
+        }
+      }
+      spans.push({ start: item.start, end: item.end });
+    }
+    return spans;
+  }
+
+  function getEffectiveLineText(round, lineObj, lineIdx, includeDraft) {
+    const key = String(lineIdx);
+    if (includeDraft && transSession.draftEdits && Object.prototype.hasOwnProperty.call(transSession.draftEdits, key)) {
+      return String(transSession.draftEdits[key]);
+    }
+    if (round && round.edits && round.edits[key] && typeof round.edits[key].text === 'string') {
+      return String(round.edits[key].text);
+    }
+    return String(lineObj && lineObj.out != null ? lineObj.out : '');
+  }
+
+  function getSavedLineText(round, lineObj, lineIdx) {
+    const key = String(lineIdx);
+    if (round && round.edits && round.edits[key] && typeof round.edits[key].text === 'string') {
+      return String(round.edits[key].text);
+    }
+    return String(lineObj && lineObj.out != null ? lineObj.out : '');
+  }
+
+  function hasUnsavedEdits() {
+    if (!transSession.rounds.length || !transSession.draftEdits) return false;
+    const keys = Object.keys(transSession.draftEdits);
+    if (!keys.length) return false;
+    const latest = transSession.rounds[transSession.rounds.length - 1];
+    const lines = (latest && latest.result && Array.isArray(latest.result.lines)) ? latest.result.lines : [];
+    for (const k of keys) {
+      const idx = Number(k);
+      const lineObj = lines.find((l, i) => (Number.isFinite(Number(l.i)) ? Number(l.i) : i) === idx);
+      const saved = getSavedLineText(latest, lineObj, idx);
+      if (String(transSession.draftEdits[k]) !== saved) return true;
+    }
+    return false;
+  }
+
+  function buildRoundEditsMap(round, dir, includeDraft) {
+    const out = {};
+    const lines = (round && round.result && Array.isArray(round.result.lines)) ? round.result.lines : [];
+    lines.forEach((line, idx) => {
+      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+      const aiText = String(line.out || '');
+      const eff = getEffectiveLineText(round, line, lineIdx, includeDraft);
+      if (eff !== aiText) {
+        out[String(lineIdx)] = {
+          text: eff,
+          spans: computeEditSpans(aiText, eff, dir)
+        };
+      }
+    });
+    return out;
+  }
+
+  function deriveProjectTitle(sourceText, explicitTitle, proj) {
+    if (proj && proj.title && String(proj.title).trim()) return String(proj.title).trim();
+    if (proj && proj.title_zh && String(proj.title_zh).trim()) return String(proj.title_zh).trim();
+    if (proj && proj.title_en && String(proj.title_en).trim()) return String(proj.title_en).trim();
+    if (explicitTitle && String(explicitTitle).trim()) return String(explicitTitle).trim();
+    const lines = translationContentLines(sourceText || '');
+    if (lines.length) return truncateStr(lines[0], 60);
+    return t('mine.untitled');
+  }
+
+  function buildProjectDataSnapshot() {
+    return {
+      sourceText: transSession.sourceText,
+      direction: transSession.direction,
+      counts: transSession.counts,
+      title: transSession.title || '',
+      rounds: serializeRounds(transSession.rounds, false),
+      activeIdx: transSession.activeIdx
+    };
+  }
+
+  function buildDraftTextForResult(result, meta, editsMap) {
+    const lines = Array.isArray(result && result.lines) ? result.lines : [];
+    const starts = resultStanzaStarts(result, meta && meta.stanzaStarts);
+    const parts = [];
+    lines.forEach((line, idx) => {
+      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+      if (starts.has(lineIdx) && idx !== 0) parts.push('');
+      const edited = editsMap && editsMap[String(lineIdx)] && typeof editsMap[String(lineIdx)].text === 'string'
+        ? editsMap[String(lineIdx)].text
+        : String(line.out || '');
+      parts.push(edited);
+    });
+    return parts.join('\n');
+  }
+
+  function buildParallelTextForResult(result, meta, editsMap) {
+    const lines = Array.isArray(result && result.lines) ? result.lines : [];
+    const dir = (result && result.direction) || (meta && meta.direction) || 'en->zh';
+    const starts = resultStanzaStarts(result, meta && meta.stanzaStarts);
+    const parts = [];
+    lines.forEach((line, idx) => {
+      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+      if (starts.has(lineIdx) && idx !== 0) parts.push('');
+      const outText = editsMap && editsMap[String(lineIdx)] && typeof editsMap[String(lineIdx)].text === 'string'
+        ? editsMap[String(lineIdx)].text
+        : String(line.out || '');
+      const srcText = String(line.src || '');
+      const zhLine = dir === 'en->zh' ? outText : srcText;
+      const enLine = dir === 'en->zh' ? srcText : outText;
+      const [first, second] = parallelPair(zhLine, enLine);
+      parts.push(first);
+      parts.push(second);
+    });
+    return parts.join('\n');
+  }
+
+  async function handleSubmitToTGBR(project, data) {
+    const p = project || {};
+    const d = data || {};
+    const rounds = Array.isArray(d.rounds) ? d.rounds : [];
+    const latest = rounds.length ? rounds[rounds.length - 1] : null;
+    const title = deriveProjectTitle(d.sourceText, p.title || d.title, p);
+    const dir = p.direction || d.direction || (latest && latest.result && latest.result.direction) || '';
+    const user = ACC ? ACC.getUser() : null;
+    const translator = user ? ACC.displayName(user) : '';
+
+    const metaLines = [];
+    if (p.hymn_no) metaLines.push(`${t('submit.metaHymnNo')}：${p.hymn_no}`);
+    if (p.title_zh) metaLines.push(`${t('submit.metaTitleZh')}：${p.title_zh}`);
+    if (p.title_en) metaLines.push(`${t('submit.metaTitleEn')}：${p.title_en}`);
+    if (!p.title_zh && !p.title_en && title) metaLines.push(`${t('submit.metaTitleZh')}：${title}`);
+    if (dir) metaLines.push(`${t('submit.metaDirection')}：${directionLabel(dir)}`);
+    if (translator) metaLines.push(`${t('submit.metaTranslator')}：${translator}`);
+
+    const parallelText = latest && latest.result
+      ? buildParallelTextForResult(latest.result, latest.meta || {}, latest.edits || {})
+      : String(d.sourceText || '');
+
+    const fullBody = (metaLines.length ? metaLines.join('\n') + '\n\n' : '') + parallelText;
+    const subject = `${t('submit.subjectPrefix')}${title}`;
+    const toAddr = SUBMIT_EMAIL ? encodeURIComponent(SUBMIT_EMAIL) : '';
+    const ccParam = 'cc=' + encodeURIComponent('isaiah.overcomer@gmail.com');
+    const subjParam = 'subject=' + encodeURIComponent(subject);
+    const fullMailto = `mailto:${toAddr}?${ccParam}&${subjParam}&body=${encodeURIComponent(fullBody)}`;
+
+    if (fullMailto.length > 1800) {
+      await copyToClipboard(fullBody);
+      const shortMailto = `mailto:${toAddr}?${ccParam}&${subjParam}&body=${encodeURIComponent(t('submit.shortBody'))}`;
+      showBriefToast(SUBMIT_EMAIL ? t('submit.copiedToast') : t('submit.copiedAndBlankToast'));
+      window.location.href = shortMailto;
+    } else {
+      if (!SUBMIT_EMAIL) showBriefToast(t('submit.emailBlankHint'));
+      window.location.href = fullMailto;
+    }
+  }
+
+  async function saveCurrentProjectVersion(note, opts) {
+    if (!ACC) return null;
+    const o = opts || {};
+    if (o.commitEdits !== false && transSession.rounds.length) {
+      const latest = transSession.rounds[transSession.rounds.length - 1];
+      const dir = (latest.result && latest.result.direction) || transSession.direction || 'en->zh';
+      latest.edits = buildRoundEditsMap(latest, dir, true);
+      transSession.draftEdits = {};
+    }
+    const proj = transSession.project || {};
+    const title = deriveProjectTitle(transSession.sourceText, transSession.title, proj);
+    const data = buildProjectDataSnapshot();
+    const saveOpts = {
+      client_id: proj.client_id || undefined,
+      cloud_id: proj.cloud_id || undefined,
+      cloud_version: proj.cloud_version != null ? proj.cloud_version : undefined,
+      title,
+      direction: transSession.direction || '',
+      data,
+      note: note || '',
+      is_public: proj.is_public,
+      hymn_no: proj.hymn_no,
+      title_zh: proj.title_zh,
+      title_en: proj.title_en,
+      onConflict: async (currentVersion) => {
+        if (window.confirm(t('trans.conflictPrompt', { v: currentVersion }))) return 'overwrite';
+        if (window.confirm(t('trans.conflictReloadPrompt', { v: currentVersion }))) return 'reload';
+        return 'cancel';
+      }
+    };
+
+    let res;
+    try {
+      res = await ACC.saveProjectVersion(saveOpts);
+    } catch (err) {
+      if (err && err.code === 'local_full') {
+        showBriefToast(t('trans.localFull'));
+      } else {
+        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+      }
+      throw err;
+    }
+
+    if (res.reload && res.cloud_id) {
+      try {
+        const fresh = await ACC.getCloud(res.cloud_id);
+        if (fresh && fresh.data) {
+          loadProjectIntoHome(fresh, fresh.data, true);
+          showBriefToast(t('trans.conflictReloaded'));
+        }
+      } catch (err) {
+        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+      }
+      return res;
+    }
+    if (res.cancelled) return res;
+
+    transSession.project = Object.assign({}, proj, {
+      client_id: res.client_id,
+      cloud_id: res.cloud_id || proj.cloud_id || null,
+      cloud_version: res.cloudVersion != null ? res.cloudVersion : proj.cloud_version,
+      version: res.version,
+      title,
+      direction: transSession.direction || proj.direction || '',
+      status: proj.status || 'draft'
+    });
+    saveRoundsSession();
+
+    if (!o.silent) {
+      if (res.cloudError) {
+        showBriefToast(t('trans.savedLocalCloudWarn', { n: res.localVersion || res.version }));
+      } else {
+        showBriefToast(t('trans.savedVersion', { n: res.version }));
+      }
+    }
+    if (res.warning === 'pruned') {
+      setTimeout(() => showBriefToast(t('trans.quotaPruned')), 1600);
+    } else if (res.warning === 'near_quota' || res.warning === 'near_count') {
+      setTimeout(() => showBriefToast(t('trans.quotaNear')), 1600);
+    }
+    return res;
+  }
+
+  function loadProjectIntoHome(proj, data, isCloud) {
+    const p = proj || {};
+    const d = data || {};
+    const rounds = Array.isArray(d.rounds) ? d.rounds.map((r, i) => ({
+      round: r.round || (i + 1),
+      result: r.result,
+      meta: r.meta || {},
+      marks: Array.isArray(r.marks) ? r.marks : [],
+      edits: r.edits && typeof r.edits === 'object' ? r.edits : {}
+    })) : [];
+
+    transSession.sourceText = String(d.sourceText || '');
+    transSession.direction = String(d.direction || p.direction || '');
+    transSession.counts = Array.isArray(d.counts) ? d.counts : null;
+    transSession.title = String(p.title || d.title || '');
+    transSession.rounds = rounds;
+    transSession.activeIdx = rounds.length
+      ? Math.max(0, Math.min(rounds.length - 1, Number(d.activeIdx != null ? d.activeIdx : rounds.length - 1)))
+      : 0;
+    transSession.markMode = false;
+    transSession.editMode = false;
+    transSession.draftEdits = {};
+    transSession.project = {
+      client_id: p.client_id || (isCloud ? (ACC && ACC.findLocalByCloudId(p.id) && ACC.findLocalByCloudId(p.id).client_id) || (ACC ? ACC.uuid() : '') : ''),
+      cloud_id: isCloud ? (p.id || p.cloud_id || null) : (p.cloud_id || null),
+      cloud_version: isCloud ? (Number(p.version) || 1) : (p.cloud_version || null),
+      version: Number(p.version) || 1,
+      title: p.title || d.title || '',
+      direction: p.direction || d.direction || '',
+      status: p.status || 'draft',
+      is_public: Boolean(p.is_public),
+      hymn_no: p.hymn_no || '',
+      title_zh: p.title_zh || '',
+      title_en: p.title_en || ''
+    };
+    transSession.loadSeq++;
+
+    homeDraftState.text = transSession.sourceText;
+    homeDraftState.url = '';
+    homeDraftState.direction = transSession.direction || (isEnglish() ? 'zh->en' : 'auto');
+    homeDraftState.directionChosen = Boolean(transSession.direction);
+    homeDraftState.counts = Array.isArray(transSession.counts) ? transSession.counts.join(',') : '';
+    homeDraftState.extractedTitle = transSession.title;
+
+    if (rounds.length) {
+      saveRoundsSession();
+    } else {
+      try { sessionStorage.removeItem(ROUNDS_STORAGE_KEY); } catch (_) {}
+    }
   }
 
   /* Basis tooltip (Task 3) */
@@ -1902,52 +2425,79 @@
       return;
     }
 
-    const spanMatches = findNonOverlappingMatches(s, spansForLine || [], sp => sp.span.tgt_span);
-    if (!spanMatches.length) {
+    const editSpans = Array.isArray(opts.userEditSpans)
+      ? opts.userEditSpans.filter(sp => sp && sp.end > sp.start && sp.start >= 0 && sp.end <= s.length)
+      : [];
+
+    const basisMatches = opts.noBasis
+      ? []
+      : findNonOverlappingMatches(s, spansForLine || [], sp => sp.span.tgt_span);
+
+    // Combine edit spans (priority) with non-overlapping basis spans
+    const combined = [];
+    for (const ep of editSpans) {
+      combined.push({ kind: 'edit', start: ep.start, end: ep.end });
+    }
+    for (const bm of basisMatches) {
+      const overlapsEdit = editSpans.some(ep => bm.start < ep.end && bm.end > ep.start);
+      if (!overlapsEdit) {
+        combined.push({ kind: 'basis', start: bm.start, end: bm.end, item: bm.item });
+      }
+    }
+    combined.sort((a, b) => a.start - b.start);
+
+    if (!combined.length) {
       container.appendChild(document.createTextNode(s));
       return;
     }
 
     let cursor = 0;
-    for (const m of spanMatches) {
+    for (const m of combined) {
       if (m.start > cursor) {
         container.appendChild(document.createTextNode(s.slice(cursor, m.start)));
       }
-      const spObj = m.item.span;
-      const basisList = Array.isArray(spObj.basis) ? spObj.basis : [];
-      const isSelf = Boolean(spObj.self) || !basisList.length;
-      const el = document.createElement('span');
-      el.className = isSelf ? 'basis-span basis-self' : 'basis-span';
-      el.tabIndex = 0;
-      el.dataset.spanIdx = String(m.item.globalIdx);
-      el.textContent = s.slice(m.start, m.end);
+      if (m.kind === 'edit') {
+        const el = document.createElement('span');
+        el.className = 'user-edit';
+        el.textContent = s.slice(m.start, m.end);
+        container.appendChild(el);
+      } else {
+        const spObj = m.item.span;
+        const basisList = Array.isArray(spObj.basis) ? spObj.basis : [];
+        const isSelf = Boolean(spObj.self) || !basisList.length;
+        const el = document.createElement('span');
+        el.className = isSelf ? 'basis-span basis-self' : 'basis-span';
+        el.tabIndex = 0;
+        el.dataset.spanIdx = String(m.item.globalIdx);
+        el.textContent = s.slice(m.start, m.end);
 
-      el.addEventListener('mouseenter', () => {
-        if (!transSession.markMode) openBasisTooltip(el, spObj, false);
-      });
-      el.addEventListener('mouseleave', () => {
-        scheduleBasisTooltipClose();
-      });
-      el.addEventListener('focus', () => {
-        if (!transSession.markMode) openBasisTooltip(el, spObj, true);
-      });
-      el.addEventListener('click', (ev) => {
-        if (transSession.markMode) return;
-        ev.stopPropagation();
-        if (basisTooltipAnchor === el && basisTooltipEl && !basisTooltipEl.hidden && basisTooltipPinned) {
-          closeBasisTooltip();
-        } else {
-          openBasisTooltip(el, spObj, true);
-        }
-      });
-      el.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          if (transSession.markMode) return;
-          ev.preventDefault();
-          openBasisTooltip(el, spObj, true);
-        }
-      });
-      container.appendChild(el);
+        el.addEventListener('mouseenter', () => {
+          if (!transSession.markMode && !transSession.editMode) openBasisTooltip(el, spObj, false);
+        });
+        el.addEventListener('mouseleave', () => {
+          scheduleBasisTooltipClose();
+        });
+        el.addEventListener('focus', () => {
+          if (!transSession.markMode && !transSession.editMode) openBasisTooltip(el, spObj, true);
+        });
+        el.addEventListener('click', (ev) => {
+          if (transSession.markMode || transSession.editMode) return;
+          ev.stopPropagation();
+          if (basisTooltipAnchor === el && basisTooltipEl && !basisTooltipEl.hidden && basisTooltipPinned) {
+            closeBasisTooltip();
+          } else {
+            openBasisTooltip(el, spObj, true);
+          }
+        });
+        el.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            if (transSession.markMode || transSession.editMode) return;
+            ev.preventDefault();
+            openBasisTooltip(el, spObj, true);
+          }
+        });
+        container.appendChild(el);
+      }
       cursor = m.end;
     }
     if (cursor < s.length) {
@@ -2192,6 +2742,8 @@
 
     const lines = result.lines;
     const starts = resultStanzaStarts(result, meta.stanzaStarts);
+    const useActiveDraft = !opts.result && activeRound && transSession.activeIdx === transSession.rounds.length - 1;
+    const editsOverride = opts.edits || (activeRound && activeRound.edits) || {};
     const stanzas = [];
     let curStanza = [];
     lines.forEach((line, idx) => {
@@ -2200,9 +2752,14 @@
         stanzas.push(curStanza);
         curStanza = [];
       }
+      const outText = opts.result
+        ? (editsOverride[String(lineIdx)] && typeof editsOverride[String(lineIdx)].text === 'string'
+          ? editsOverride[String(lineIdx)].text
+          : String(line.out || ''))
+        : getEffectiveLineText(activeRound, line, lineIdx, useActiveDraft);
       curStanza.push({
         src: String(line.src || '').trim(),
-        out: String(line.out || '').trim()
+        out: String(outText || '').trim()
       });
     });
     if (curStanza.length) stanzas.push(curStanza);
@@ -2409,7 +2966,8 @@
     return renderTranslationResultInternal(active.result, active.meta || {}, {
       roundIndex: transSession.activeIdx,
       totalRounds: transSession.rounds.length,
-      marks: active.marks || []
+      marks: active.marks || [],
+      edits: active.edits || {}
     });
   }
 
@@ -2419,15 +2977,19 @@
       round: 1,
       result,
       meta: m,
-      marks: []
+      marks: [],
+      edits: {}
     };
     transSession.rounds = [roundEntry];
     transSession.activeIdx = 0;
     transSession.markMode = false;
+    transSession.editMode = false;
+    transSession.draftEdits = {};
     renderTranslationResultInternal(result, m, {
       roundIndex: 0,
       totalRounds: 1,
-      marks: []
+      marks: [],
+      edits: {}
     });
   }
 
@@ -2447,15 +3009,30 @@
     const lines = Array.isArray(result.lines) ? result.lines : [];
     const dir = result.direction || meta.direction || 'en->zh';
     const starts = resultStanzaStarts(result, meta.stanzaStarts);
-    const totalTarget = lines.reduce((sum, l) => sum + (Number(l.target) || 0), 0);
-    const totalGot = lines.reduce((sum, l) => sum + (Number(l.got) || 0), 0);
-    const okCount = lines.filter(l => l.ok !== false).length;
 
     const roundIndex = roundCtx ? roundCtx.roundIndex : 0;
     const totalRounds = roundCtx ? roundCtx.totalRounds : 1;
     const isLatestRound = roundIndex === totalRounds - 1;
+    const activeRound = transSession.rounds[roundIndex] || { result, meta, marks: [], edits: (roundCtx && roundCtx.edits) || {} };
     const marks = (roundCtx && Array.isArray(roundCtx.marks)) ? roundCtx.marks : [];
-    const effectiveMarkMode = isLatestRound && transSession.markMode;
+    const effectiveMarkMode = isLatestRound && transSession.markMode && !transSession.editMode;
+    const effectiveEditMode = isLatestRound && transSession.editMode;
+
+    const lineStates = lines.map((line, idx) => {
+      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+      const aiText = String(line.out || '');
+      const effText = getEffectiveLineText(activeRound, line, lineIdx, isLatestRound);
+      const isEdited = effText !== aiText;
+      const target = Number(line.target) || 0;
+      const got = isEdited ? outputCountForLine(effText, dir) : (Number(line.got) || outputCountForLine(effText, dir));
+      const ok = isEdited ? (target > 0 ? got === target : true) : (line.ok !== false && target === got);
+      const editSpans = isEdited ? computeEditSpans(aiText, effText, dir) : [];
+      return { line, idx, lineIdx, aiText, effText, isEdited, target, got, ok, editSpans };
+    });
+
+    const totalTarget = lineStates.reduce((sum, ls) => sum + ls.target, 0);
+    const totalGot = lineStates.reduce((sum, ls) => sum + ls.got, 0);
+    const okCount = lineStates.filter(ls => ls.ok).length;
 
     const allSpans = Array.isArray(result.spans) ? result.spans : [];
     const spansByLine = new Map();
@@ -2484,25 +3061,36 @@
     html += '<div class="result-summary">';
     html += directionBadge(dir);
     html += `<span class="badge badge-round">${esc(t('trans.roundBadge', { n: roundIndex + 1 }))}</span>`;
+    if (transSession.project && transSession.project.version) {
+      html += `<span class="badge">${esc(t('mine.versionBadge', { n: transSession.project.version }))}</span>`;
+    }
     if (result.model) html += `<span>${esc(t('trans.model', { model: result.model }))}</span>`;
     html += `<span>${esc(t('trans.linesCount', { n: lines.length }))}</span>`;
-    html += `<span>${esc(t('trans.targetActual', { target: fmtNum(totalTarget), got: fmtNum(totalGot) }))}</span>`;
-    html += `<span>${esc(t('trans.matchedCount', { ok: fmtNum(okCount), total: fmtNum(lines.length) }))}</span>`;
+    html += `<span id="res-target-actual">${esc(t('trans.targetActual', { target: fmtNum(totalTarget), got: fmtNum(totalGot) }))}</span>`;
+    html += `<span id="res-matched-count">${esc(t('trans.matchedCount', { ok: fmtNum(okCount), total: fmtNum(lines.length) }))}</span>`;
     if (typeof result.elapsed_ms === 'number') html += `<span>${esc(t('trans.elapsedSec', { sec: (result.elapsed_ms / 1000).toFixed(1) }))}</span>`;
     if (typeof result.repair_rounds === 'number' && result.repair_rounds > 0) {
       html += `<span>${esc(t('trans.repairRounds', { n: fmtNum(result.repair_rounds) }))}</span>`;
     }
     html += '</div>';
 
+    if (result.kept_edits && typeof result.kept_edits === 'object' && Number(result.kept_edits.total) > 0) {
+      html += `<div class="kept-edits-status" role="status">${esc(t('trans.keptEdits', {
+        kept: fmtNum(Number(result.kept_edits.kept) || 0),
+        total: fmtNum(Number(result.kept_edits.total) || 0)
+      }))}</div>`;
+    }
+
     const strategy = typeof result.strategy === 'string' ? result.strategy : '';
     const attempts = Math.max(0, Math.round(Number(result.attempts) || 0));
+    const pluralS = attempts === 1 ? '' : 's';
     const reasons = Array.isArray(result.regen_reasons) ? result.regen_reasons : [];
     const reasonText = reasons.map((r) => (r === 'rhyme' ? t('trans.reasonRhyme') : r === 'rejected' ? t('trans.reasonRejected') : '')).filter(Boolean).join(t('trans.reasonSep'));
     if ((strategy === 'holistic' || strategy === 'initial') && attempts > 0) {
-      html += `<div class="trans-strategy-status" role="status"><span>${esc(t('trans.regenNoBetter', { n: fmtNum(attempts) }))}${reasonText ? esc(t('trans.reasonWrap', { r: reasonText })) : ''}</span></div>`;
+      html += `<div class="trans-strategy-status" role="status"><span>${esc(t('trans.regenNoBetter', { n: fmtNum(attempts), s: pluralS }))}${reasonText ? esc(t('trans.reasonWrap', { r: reasonText })) : ''}</span></div>`;
     }
     if (strategy === 'stanza' || strategy === 'hymn') {
-      html += `<div class="trans-strategy-status" role="status"><span>${esc(t(strategy === 'hymn' ? 'trans.strategyHymn' : 'trans.strategyStanza', { n: fmtNum(attempts) }))}${reasonText ? esc(t('trans.reasonWrap', { r: reasonText })) : ''}</span></div>`;
+      html += `<div class="trans-strategy-status" role="status"><span>${esc(t(strategy === 'hymn' ? 'trans.strategyHymn' : 'trans.strategyStanza', { n: fmtNum(attempts), s: pluralS }))}${reasonText ? esc(t('trans.reasonWrap', { r: reasonText })) : ''}</span></div>`;
     }
     if (strategy === 'line_patch') {
       const patched = formatPatchedLines(result.patched_lines);
@@ -2533,22 +3121,19 @@
 
     html += `<p class="draft-disclaimer">${esc(t('trans.disclaimer'))}</p>`;
 
-    html += `<div class="trans-table${effectiveMarkMode ? ' mark-mode' : ''}" id="trans-table">`;
+    html += `<div class="trans-table${effectiveMarkMode ? ' mark-mode' : ''}${effectiveEditMode ? ' edit-mode' : ''}" id="trans-table">`;
     html += `<div class="trans-head"><div>${esc(col1Label)}</div><div>${esc(col2Label)}</div><div>${esc(t('trans.colTarget'))}</div><div>${esc(t('trans.colActual'))}</div></div>`;
 
     const sortedStarts = Array.from(starts).sort((a, b) => a - b);
-    lines.forEach((line, idx) => {
-      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+    lineStates.forEach((ls) => {
+      const { line, idx, lineIdx, target, got, ok } = ls;
       if (starts.has(lineIdx) && idx !== 0) {
         const sPos = sortedStarts.indexOf(lineIdx);
         const stanzaNum = sPos >= 0 ? sPos + 2 : 2;
         html += `<div class="stanza-break"><span>${esc(formatStanzaLabel(stanzaNum))}</span></div>`;
       }
-      const target = Number(line.target) || 0;
-      const got = Number(line.got) || 0;
-      const ok = line.ok !== false && target === got;
       const srcCell = `<div class="trans-src">${esc(line.src || '')}</div>`;
-      const outCell = `<div class="trans-out"><div class="out-display" data-line-idx="${esc(lineIdx)}" data-row-idx="${idx}"></div></div>`;
+      const outCell = `<div class="trans-out"><div class="out-display" data-line-idx="${esc(lineIdx)}" data-row-idx="${idx}"${effectiveEditMode ? ' tabindex="0" role="textbox"' : ''}></div></div>`;
       html += `<div class="trans-row${ok ? '' : ' mismatch'}" data-line-idx="${esc(lineIdx)}" data-row-idx="${idx}" data-direction="${esc(dir)}" data-target="${target}">`;
       html += outFirst ? (outCell + srcCell) : (srcCell + outCell);
       html += `<div class="trans-target" data-label="${esc(t('trans.colTarget'))}">${target || '—'}</div>`;
@@ -2557,6 +3142,12 @@
     });
     html += '</div>';
 
+    html += `<div class="color-legend" aria-label="Color legend">`;
+    html += `<span class="legend-item"><span class="legend-swatch legend-swatch-basis">${esc(t('trans.legendBasis'))}</span></span>`;
+    html += `<span class="legend-item"><span class="legend-swatch legend-swatch-self">${esc(t('trans.legendSelf'))}</span></span>`;
+    html += `<span class="legend-item"><span class="legend-swatch legend-swatch-reject">${esc(t('trans.legendReject'))}</span></span>`;
+    html += `<span class="legend-item"><span class="legend-swatch legend-swatch-edit">${esc(t('trans.legendEdit'))}</span></span>`;
+    html += '</div>';
     html += `<p class="basis-legend">${esc(t('trans.basisLegend'))}</p>`;
 
     if (result.rhyme) {
@@ -2572,8 +3163,13 @@
       html += '</div>';
     }
 
+    const loggedIn = Boolean(ACC && ACC.isLoggedIn());
+    const isPublic = Boolean(transSession.project && transSession.project.is_public);
+
     html += '<div class="retrans-panel" id="retrans-panel">';
     html += '<div class="retrans-controls">';
+    html += `<button type="button" class="btn btn-secondary${effectiveEditMode ? ' active' : ''}" id="toggle-edit-mode" aria-pressed="${effectiveEditMode ? 'true' : 'false'}"${isLatestRound ? '' : ' disabled'}>${esc(effectiveEditMode ? t('trans.editDoneBtn') : t('trans.editBtn'))}</button>`;
+    html += `<button type="button" class="btn btn-secondary" id="save-edits-btn"${isLatestRound ? '' : ' disabled'}>${esc(t('trans.saveEditsBtn'))}</button>`;
     html += `<button type="button" class="btn btn-secondary${effectiveMarkMode ? ' active' : ''}" id="toggle-mark-mode" aria-pressed="${effectiveMarkMode ? 'true' : 'false'}"${isLatestRound ? '' : ' disabled'}>${esc(t('trans.markBtn'))}</button>`;
     html += `<button type="button" class="btn btn-primary" id="retranslate-btn"${isLatestRound ? '' : ' disabled'}>${esc(t('trans.retranslateBtn'))}</button>`;
     html += `<div class="rounds-bar" id="rounds-bar" role="group" aria-label="${esc(t('trans.roundsAria'))}">`;
@@ -2582,14 +3178,25 @@
     }
     html += '</div>';
     html += '</div>';
+    html += `<div class="public-toggle-wrap" style="margin-top:0.55rem">`;
+    html += `<label class="public-toggle-label${loggedIn ? '' : ' disabled'}"><input type="checkbox" id="result-public-toggle"${isPublic ? ' checked' : ''}${loggedIn ? '' : ' disabled'}> ${esc(t('trans.publicToggle'))}</label>`;
+    if (!loggedIn) html += `<span class="muted small">（${esc(t('trans.publicLoginHint'))}）</span>`;
+    html += '</div>';
+    if (effectiveEditMode) {
+      html += `<p class="retrans-hint">${esc(t('trans.editHint'))}</p>`;
+    }
     html += `<p class="retrans-hint">${esc(t('trans.retransHint'))}</p>`;
     html += '</div>';
 
+    const isFinal = Boolean(transSession.project && transSession.project.status === 'final');
     html += '<div class="result-actions">';
     html += `<button type="button" class="btn btn-primary" id="copy-draft">${esc(t('trans.copyDraft'))}</button>`;
     html += `<button type="button" class="btn btn-secondary" id="copy-compare">${esc(t('trans.copyCompare'))}</button>`;
     html += `<button type="button" class="btn btn-secondary" id="shot-btn">${esc(t('trans.shotBtn'))}</button>`;
     html += `<label class="shot-compare-label"><input type="checkbox" id="shot-include-src"> ${esc(t('trans.shotIncludeSrc'))}</label>`;
+    if (isFinal) {
+      html += `<button type="button" class="btn btn-submit-tgbr" id="result-submit-tgbr">${esc(t('submit.btn'))}</button>`;
+    }
     html += '</div>';
 
     html += `<details class="refs-details"><summary>${esc(t('trans.refsSummary'))}</summary>`;
@@ -2640,22 +3247,48 @@
 
     box.innerHTML = html;
 
+    function updateSummaryCountsLive() {
+      let sumGot = 0;
+      let sumOk = 0;
+      for (const ls of lineStates) {
+        sumGot += ls.got;
+        if (ls.ok) sumOk++;
+      }
+      const taEl = document.getElementById('res-target-actual');
+      if (taEl) taEl.textContent = t('trans.targetActual', { target: fmtNum(totalTarget), got: fmtNum(sumGot) });
+      const okEl = document.getElementById('res-matched-count');
+      if (okEl) okEl.textContent = t('trans.matchedCount', { ok: fmtNum(sumOk), total: fmtNum(lineStates.length) });
+    }
 
-    const displays = box.querySelectorAll('.out-display');
-    displays.forEach((disp) => {
-      const rowIdx = Number(disp.dataset.rowIdx);
-      const lineIdx = Number(disp.dataset.lineIdx);
-      const lineObj = lines[rowIdx];
-      if (!lineObj) return;
+    function updateRowMeterLive(rowEl, ls, nextText) {
+      const clean = String(nextText || '').replace(/[\r\n]+/g, ' ');
+      ls.effText = clean;
+      ls.isEdited = clean !== ls.aiText;
+      ls.got = outputCountForLine(clean, dir);
+      ls.ok = ls.target > 0 ? ls.got === ls.target : true;
+      ls.editSpans = ls.isEdited ? computeEditSpans(ls.aiText, clean, dir) : [];
+      if (rowEl) {
+        rowEl.classList.toggle('mismatch', !ls.ok);
+        const gotCell = rowEl.querySelector('.trans-got');
+        if (gotCell) {
+          gotCell.innerHTML = `<span class="got-num">${ls.got || '—'}</span>${ls.ok ? `<span class="ok-mark" title="${esc(t('trans.okTitle'))}">○</span>` : `<span class="mismatch-badge">${esc(t('trans.mismatchBadge'))}</span>`}`;
+        }
+      }
+      updateSummaryCountsLive();
+    }
+
+    function renderSingleDisplay(disp, ls) {
       renderOutDisplayContent(
         disp,
-        lineObj.out || '',
-        lineIdx,
-        spansByLine.get(lineIdx) || [],
-        marksByLine.get(lineIdx) || [],
+        ls.effText,
+        ls.lineIdx,
+        spansByLine.get(ls.lineIdx) || [],
+        marksByLine.get(ls.lineIdx) || [],
         {
           markMode: effectiveMarkMode,
           readOnlyMarks: !isLatestRound,
+          userEditSpans: ls.editSpans,
+          noBasis: effectiveEditMode,
           onRemoveMark: (lIdx, txt) => {
             const cur = transSession.rounds[transSession.activeIdx];
             if (!cur || !Array.isArray(cur.marks)) return;
@@ -2665,16 +3298,174 @@
           }
         }
       );
+    }
+
+    function enterLineEdit(disp, ls) {
+      if (!effectiveEditMode || !disp) return;
+      if (disp.contentEditable === 'true') return;
+      closeBasisTooltip();
+      disp.contentEditable = 'true';
+      disp.textContent = ls.effText;
+      disp.focus();
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(disp);
+        range.collapse(false);
+        const sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      } catch (_) {}
+    }
+
+    const displays = box.querySelectorAll('.out-display');
+    displays.forEach((disp) => {
+      const rowIdx = Number(disp.dataset.rowIdx);
+      const ls = lineStates[rowIdx];
+      if (!ls) return;
+      renderSingleDisplay(disp, ls);
+
+      if (effectiveEditMode) {
+        const rowEl = disp.closest('.trans-row');
+        disp.addEventListener('click', () => enterLineEdit(disp, ls));
+        disp.addEventListener('keydown', (ev) => {
+          if (disp.contentEditable !== 'true' && (ev.key === 'Enter' || ev.key === ' ')) {
+            ev.preventDefault();
+            enterLineEdit(disp, ls);
+            return;
+          }
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            disp.blur();
+          } else if (ev.key === 'Escape') {
+            ev.preventDefault();
+            disp.blur();
+          }
+        });
+        disp.addEventListener('paste', (ev) => {
+          ev.preventDefault();
+          const clip = ev.clipboardData || window.clipboardData;
+          const plain = (clip ? clip.getData('text/plain') : '').replace(/[\r\n]+/g, ' ');
+          try {
+            if (typeof document.execCommand === 'function') {
+              document.execCommand('insertText', false, plain);
+              return;
+            }
+          } catch (_) {}
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount) {
+            const range = sel.getRangeAt(0);
+            range.deleteContents();
+            range.insertNode(document.createTextNode(plain));
+            range.collapse(false);
+          } else {
+            disp.textContent = (disp.textContent || '') + plain;
+          }
+          disp.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        disp.addEventListener('input', () => {
+          const raw = disp.textContent || '';
+          const clean = raw.replace(/[\r\n]+/g, ' ');
+          if (clean !== raw) disp.textContent = clean;
+          const key = String(ls.lineIdx);
+          const savedText = getSavedLineText(activeRound, ls.line, ls.lineIdx);
+          if (clean === savedText) {
+            delete transSession.draftEdits[key];
+          } else {
+            transSession.draftEdits[key] = clean;
+          }
+          updateRowMeterLive(rowEl, ls, clean);
+        });
+        disp.addEventListener('blur', () => {
+          if (disp.contentEditable !== 'true') return;
+          disp.contentEditable = 'false';
+          const clean = (disp.textContent || '').replace(/[\r\n]+/g, ' ');
+          const key = String(ls.lineIdx);
+          const savedText = getSavedLineText(activeRound, ls.line, ls.lineIdx);
+          if (clean === savedText) {
+            delete transSession.draftEdits[key];
+          } else {
+            transSession.draftEdits[key] = clean;
+          }
+          updateRowMeterLive(rowEl, ls, clean);
+          renderSingleDisplay(disp, ls);
+          saveRoundsSession();
+        });
+      }
     });
+
+    const toggleEditBtn = document.getElementById('toggle-edit-mode');
+    if (toggleEditBtn) {
+      toggleEditBtn.addEventListener('click', () => {
+        if (!isLatestRound) return;
+        transSession.editMode = !transSession.editMode;
+        if (transSession.editMode) {
+          transSession.markMode = false;
+          closeBasisTooltip();
+          hideMarkFloatBtn();
+        }
+        renderActiveRound();
+      });
+    }
+
+    const saveEditsBtn = document.getElementById('save-edits-btn');
+    if (saveEditsBtn) {
+      saveEditsBtn.addEventListener('click', async () => {
+        if (!isLatestRound) return;
+        saveEditsBtn.disabled = true;
+        try {
+          await saveCurrentProjectVersion(t('trans.saveEditsBtn'));
+          renderActiveRound();
+        } catch (_) {
+        } finally {
+          if (saveEditsBtn.isConnected) saveEditsBtn.disabled = false;
+        }
+      });
+    }
 
     const toggleMarkBtn = document.getElementById('toggle-mark-mode');
     if (toggleMarkBtn) {
       toggleMarkBtn.addEventListener('click', () => {
         if (!isLatestRound) return;
         transSession.markMode = !transSession.markMode;
-        if (transSession.markMode) closeBasisTooltip();
-        else hideMarkFloatBtn();
+        if (transSession.markMode) {
+          transSession.editMode = false;
+          closeBasisTooltip();
+        } else {
+          hideMarkFloatBtn();
+        }
         renderActiveRound();
+      });
+    }
+
+    const publicToggle = document.getElementById('result-public-toggle');
+    if (publicToggle && loggedIn) {
+      publicToggle.addEventListener('change', async () => {
+        const nextPublic = Boolean(publicToggle.checked);
+        if (!transSession.project) {
+          transSession.project = {
+            client_id: ACC.uuid(),
+            title: deriveProjectTitle(transSession.sourceText, transSession.title, null),
+            direction: transSession.direction || dir,
+            status: 'draft',
+            is_public: nextPublic
+          };
+        } else {
+          transSession.project.is_public = nextPublic;
+        }
+        saveRoundsSession();
+        if (transSession.project.cloud_id) {
+          try {
+            await ACC.patchCloudMeta(transSession.project.cloud_id, { is_public: nextPublic });
+            if (transSession.project.client_id) ACC.updateLocalMeta(transSession.project.client_id, { is_public: nextPublic });
+            showBriefToast(nextPublic ? t('mine.publicOn') : t('mine.publicOff'));
+          } catch (err) {
+            publicToggle.checked = !nextPublic;
+            transSession.project.is_public = !nextPublic;
+            showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+          }
+        }
       });
     }
 
@@ -2682,6 +3473,7 @@
     if (retransBtn) {
       retransBtn.addEventListener('click', () => {
         if (!isLatestRound) return;
+        if (hasUnsavedEdits() && !window.confirm(t('trans.unsavedWarn'))) return;
         if (typeof transSession.onRetranslate === 'function') {
           transSession.onRetranslate();
         }
@@ -2695,6 +3487,7 @@
         transSession.activeIdx = nextIdx;
         if (nextIdx !== transSession.rounds.length - 1) {
           transSession.markMode = false;
+          transSession.editMode = false;
         }
         saveRoundsSession();
         renderActiveRound();
@@ -2704,13 +3497,8 @@
     const copyDraft = document.getElementById('copy-draft');
     if (copyDraft) {
       copyDraft.addEventListener('click', async () => {
-        const parts = [];
-        lines.forEach((line, idx) => {
-          const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
-          if (starts.has(lineIdx) && idx !== 0) parts.push('');
-          parts.push(String(line.out || ''));
-        });
-        const ok = await copyToClipboard(parts.join('\n'));
+        const curEdits = buildRoundEditsMap(activeRound, dir, isLatestRound);
+        const ok = await copyToClipboard(buildDraftTextForResult(result, meta, curEdits));
         showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
       });
     }
@@ -2718,18 +3506,20 @@
     const copyCompare = document.getElementById('copy-compare');
     if (copyCompare) {
       copyCompare.addEventListener('click', async () => {
-        const parts = [];
-        lines.forEach((line, idx) => {
-          const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
-          if (starts.has(lineIdx) && idx !== 0) parts.push('');
-          const zhLine = dir === 'en->zh' ? String(line.out || '') : String(line.src || '');
-          const enLine = dir === 'en->zh' ? String(line.src || '') : String(line.out || '');
-          const [first, second] = parallelPair(zhLine, enLine);
-          parts.push(first);
-          parts.push(second);
-        });
-        const ok = await copyToClipboard(parts.join('\n'));
+        const curEdits = buildRoundEditsMap(activeRound, dir, isLatestRound);
+        const ok = await copyToClipboard(buildParallelTextForResult(result, meta, curEdits));
         showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
+      });
+    }
+
+    const submitTgbrBtn = document.getElementById('result-submit-tgbr');
+    if (submitTgbrBtn) {
+      submitTgbrBtn.addEventListener('click', () => {
+        const snap = buildProjectDataSnapshot();
+        if (snap.rounds.length) {
+          snap.rounds[snap.rounds.length - 1].edits = buildRoundEditsMap(activeRound, dir, isLatestRound);
+        }
+        handleSubmitToTGBR(transSession.project || {}, snap);
       });
     }
 
@@ -2788,6 +3578,42 @@
     }
   };
 
+  window.__hymnEdit = {
+    async enter(lineIdx) {
+      if (!transSession.rounds.length) return false;
+      transSession.activeIdx = transSession.rounds.length - 1;
+      transSession.markMode = false;
+      transSession.editMode = true;
+      await renderActiveRound();
+      const disp = document.querySelector(`.out-display[data-line-idx="${lineIdx}"]`);
+      if (disp) {
+        disp.click();
+        return true;
+      }
+      return false;
+    },
+    setText(lineIdx, text) {
+      if (!transSession.rounds.length) return false;
+      const clean = String(text == null ? '' : text).replace(/[\r\n]+/g, ' ');
+      transSession.draftEdits[String(lineIdx)] = clean;
+      const disp = document.querySelector(`.out-display[data-line-idx="${lineIdx}"]`);
+      if (disp && transSession.editMode) {
+        disp.textContent = clean;
+        disp.dispatchEvent(new Event('input', { bubbles: true }));
+        disp.blur();
+      } else {
+        renderActiveRound();
+      }
+      saveRoundsSession();
+      return true;
+    },
+    async save() {
+      const res = await saveCurrentProjectVersion(t('trans.saveEditsBtn'));
+      await renderActiveRound();
+      return res;
+    }
+  };
+
   const STANZA_LABEL_LINE_RE = /^\s*([一二三四五六七八九十]+[、.．]|\d+[.、．]?|副歌|Chorus|Refrain)\s*$/i;
 
   function parseHttpUrl(raw) {
@@ -2838,12 +3664,69 @@
     if (shotCb) homeDraftState.shotIncludeSrc = Boolean(shotCb.checked);
   }
 
+  function renderLocalBannerHtml() {
+    if (!ACC || ACC.isLoggedIn() || ACC.isBannerDismissed() || !ACC.listLocal().length) return '';
+    return `
+      <div class="local-banner" id="local-only-banner" role="status">
+        <span>${esc(t('banner.localOnly'))}</span>
+        <span class="local-banner-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-banner-login="1">${esc(t('auth.signIn'))}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-banner-dismiss="1">${esc(t('banner.dismiss'))}</button>
+        </span>
+      </div>
+    `;
+  }
+
+  function bindLocalBanner(root) {
+    if (!root) return;
+    const banner = root.querySelector('#local-only-banner');
+    if (!banner) return;
+    const dismissBtn = banner.querySelector('[data-banner-dismiss]');
+    if (dismissBtn) {
+      dismissBtn.addEventListener('click', () => {
+        if (ACC) ACC.dismissBanner();
+        banner.remove();
+      });
+    }
+    const loginBtn = banner.querySelector('[data-banner-login]');
+    if (loginBtn) {
+      loginBtn.addEventListener('click', () => {
+        openLoginMenuOrModal();
+      });
+    }
+  }
+
+  function clearHomeWorkspace() {
+    transSession.sourceText = '';
+    transSession.direction = '';
+    transSession.counts = null;
+    transSession.title = '';
+    transSession.rounds = [];
+    transSession.activeIdx = 0;
+    transSession.markMode = false;
+    transSession.editMode = false;
+    transSession.draftEdits = {};
+    transSession.project = null;
+    transSession.loadSeq++;
+
+    homeDraftState.text = '';
+    homeDraftState.url = '';
+    homeDraftState.direction = '';
+    homeDraftState.directionChosen = false;
+    homeDraftState.counts = '';
+    homeDraftState.extractedTitle = '';
+    homeDraftState.shotIncludeSrc = false;
+
+    try { sessionStorage.removeItem(ROUNDS_STORAGE_KEY); } catch (_) {}
+  }
+
   function renderHome() {
     setTitle(t('home.pageTitle'));
     setActiveNav('home');
     const dirOptionsHtml = isEnglish()
       ? `<option value="auto">${esc(t('dir.auto'))}</option><option value="zh->en">${esc(t('dir.zhEn'))}</option><option value="en->zh">${esc(t('dir.enZh'))}</option>`
       : `<option value="auto">${esc(t('dir.auto'))}</option><option value="en->zh">${esc(t('dir.enZh'))}</option><option value="zh->en">${esc(t('dir.zhEn'))}</option>`;
+    const pendingJobs = ACC ? ACC.listPendingJobs() : [];
     appEl.innerHTML = `
       <section class="home-hero home-hero-art">
         <div class="hero-seal-wrap">
@@ -2854,6 +3737,11 @@
         <div class="hero-brush-rule" aria-hidden="true"></div>
         <p class="hero-intro">${t('home.heroIntroHtml')}</p>
       </section>
+
+      ${renderLocalBannerHtml()}
+      <div class="pending-job-bar" id="pending-job-bar" role="status"${pendingJobs.length ? '' : ' hidden'}>
+        <span class="spinner"></span><span>${esc(t('home.jobStillRunning'))}</span>
+      </div>
 
       <section class="card tool-card">
         <div class="tool-field">
@@ -2886,6 +3774,7 @@
 
         <div class="tool-actions">
           <button type="button" class="btn btn-primary" id="generate-btn">${esc(t('home.generateBtn'))}</button>
+          <button type="button" class="btn btn-secondary" id="start-over-btn">${esc(t('home.startOverBtn'))}</button>
         </div>
         <div class="gen-status" id="gen-status" role="status"></div>
         <div id="trans-result"></div>
@@ -2893,6 +3782,8 @@
 
       <div class="section-ornament"><span>${esc(t('home.otherTools'))}</span></div>
       <div class="quick-grid">
+        <a class="quick-card" href="#/mine"><h3>${esc(t('home.quickMineTitle'))}</h3><p>${esc(t('home.quickMineDesc'))}</p></a>
+        <a class="quick-card" href="#/public"><h3>${esc(t('home.quickPublicTitle'))}</h3><p>${esc(t('home.quickPublicDesc'))}</p></a>
         <a class="quick-card" href="#/search"><h3>${esc(t('home.quickSearchTitle'))}</h3><p>${esc(t('home.quickSearchDesc'))}</p></a>
         <a class="quick-card" href="#/hymns"><h3>${esc(t('home.quickHymnsTitle'))}</h3><p>${esc(t('home.quickHymnsDesc'))}</p></a>
         <a class="quick-card" href="#/rhyme"><h3>${esc(t('home.quickRhymeTitle'))}</h3><p>${esc(t('home.quickRhymeDesc'))}</p></a>
@@ -2904,6 +3795,7 @@
         <div class="corpus-stats-body"><p class="muted small">${esc(t('home.statsLoading'))}</p></div>
       </section>
     `;
+    bindLocalBanner(appEl);
     hydrateCorpusStats(document.getElementById('corpus-stats'));
 
     const urlInput = document.getElementById('hymn-url');
@@ -2920,6 +3812,7 @@
     const status = document.getElementById('gen-status');
     const resultBox = document.getElementById('trans-result');
     const generateBtn = document.getElementById('generate-btn');
+    const startOverBtn = document.getElementById('start-over-btn');
 
     const state = {
       refs: [],
@@ -3235,56 +4128,129 @@
 
         if (isRetranslate && transSession.rounds.length) {
           const curRound = transSession.rounds[transSession.activeIdx] || transSession.rounds[transSession.rounds.length - 1];
+          const curDir = (curRound.result && curRound.result.direction) || dir;
           const prevLines = (curRound.result && Array.isArray(curRound.result.lines))
-            ? curRound.result.lines.map(l => String(l.out || ''))
+            ? curRound.result.lines.map((l, idx) => {
+              const li = Number.isFinite(Number(l.i)) ? Number(l.i) : idx;
+              return getEffectiveLineText(curRound, l, li, true);
+            })
             : [];
           const marked = Array.isArray(curRound.marks)
             ? curRound.marks.map(m => ({ i: m.i, text: m.text }))
             : [];
           const rejected = collectRejectedTexts(transSession.rounds);
+          const editsMap = buildRoundEditsMap(curRound, curDir, true);
+          const editedList = Object.keys(editsMap).map(k => ({
+            i: Number(k),
+            text: editsMap[k].text,
+            spans: editsMap[k].spans
+          }));
           payload.retranslate = {
             round: transSession.rounds.length + 1,
             previous: prevLines,
             marked,
             rejected
           };
+          if (editedList.length) payload.retranslate.edited = editedList;
         }
 
-        abort = new AbortController();
-        state.abort = abort;
-        const timeoutId = setTimeout(() => abort.abort(), 150000);
+        const roundTitle = state.extractedTitle || (isRetranslate ? (transSession.title || '') : '');
+        const isSameSource = isRetranslate || (transSession.project && transSession.sourceText.trim() === text);
+        if (!isSameSource) {
+          transSession.project = {
+            client_id: ACC ? ACC.uuid() : '',
+            cloud_id: null,
+            cloud_version: null,
+            version: 0,
+            title: deriveProjectTitle(text, roundTitle, null),
+            direction: dir,
+            status: 'draft',
+            is_public: false
+          };
+        } else if (!transSession.project && ACC) {
+          transSession.project = {
+            client_id: ACC.uuid(),
+            cloud_id: null,
+            cloud_version: null,
+            version: 0,
+            title: deriveProjectTitle(text, roundTitle, null),
+            direction: dir,
+            status: 'draft',
+            is_public: false
+          };
+        }
+
         const actionLabel = isRetranslate ? t('home.actionRetranslating') : t('home.actionGenerating');
+        let usingJob = false;
         timer = setInterval(() => {
           const sec = Math.floor((Date.now() - started) / 1000);
-          status.innerHTML = `<span class="spinner"></span>${esc(t('home.statusWorking', { action: actionLabel, sec }))}`;
+          status.innerHTML = usingJob
+            ? `<span class="spinner"></span>${esc(t('home.jobQueued', { sec }))}`
+            : `<span class="spinner"></span>${esc(t('home.statusWorking', { action: actionLabel, sec }))}`;
         }, 1000);
         status.innerHTML = `<span class="spinner"></span>${esc(t('home.statusWorking', { action: actionLabel, sec: 0 }))}`;
 
-        const res = await fetch(`${API_BASE}/api/translate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: abort.signal
-        });
-        clearTimeout(timeoutId);
-
         let data = null;
-        try {
-          data = await res.json();
-        } catch (_) {
-          data = null;
+        let submittedJob = null;
+        if (ACC) {
+          submittedJob = await ACC.submitJob(payload);
         }
 
-        if (!res.ok) {
-          const msg = data && data.error ? data.error : t('home.errServiceUnavailable');
-          throw new Error(msg);
+        if (submittedJob && !submittedJob.fallback) {
+          usingJob = true;
+          const pendingRecord = {
+            job_id: submittedJob.job_id,
+            anon_key: submittedJob.anon_key,
+            user_id: submittedJob.user_id,
+            client_id: transSession.project ? transSession.project.client_id : '',
+            cloud_id: transSession.project ? transSession.project.cloud_id : null,
+            cloud_version: transSession.project ? transSession.project.cloud_version : null,
+            isRetranslate: Boolean(isRetranslate),
+            text,
+            direction: dir,
+            counts: counts.values || null,
+            title: roundTitle,
+            refs: builtRefs,
+            stanzaStarts: state.stanzaStarts,
+            candidates,
+            created_at: Date.now()
+          };
+          ACC.addPendingJob(pendingRecord);
+          status.innerHTML = `<span class="spinner"></span>${esc(t('home.jobQueued', { sec: Math.floor((Date.now() - started) / 1000) }))}`;
+          try {
+            data = await ACC.pollJob(pendingRecord, {
+              deadline: Date.now() + 5 * 60 * 1000
+            });
+          } finally {
+            ACC.removePendingJob(pendingRecord.job_id);
+          }
+        } else {
+          abort = new AbortController();
+          state.abort = abort;
+          const timeoutId = setTimeout(() => abort.abort(), 150000);
+          const res = await fetch(`${API_BASE}/api/translate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: abort.signal
+          });
+          clearTimeout(timeoutId);
+          try {
+            data = await res.json();
+          } catch (_) {
+            data = null;
+          }
+          if (!res.ok) {
+            const msg = data && data.error ? data.error : t('home.errServiceUnavailable');
+            throw new Error(msg);
+          }
         }
+
         if (!data || !Array.isArray(data.lines)) {
           throw new Error(t('home.errIncompleteResponse'));
         }
 
         state.result = data;
-        const roundTitle = state.extractedTitle || (isRetranslate ? (transSession.title || '') : '');
         const roundMeta = {
           direction: dir,
           title: roundTitle,
@@ -3299,10 +4265,13 @@
             round: nextNum,
             result: data,
             meta: roundMeta,
-            marks: []
+            marks: [],
+            edits: {}
           });
           transSession.activeIdx = transSession.rounds.length - 1;
           transSession.markMode = false;
+          transSession.editMode = false;
+          transSession.draftEdits = {};
         } else {
           transSession.sourceText = text;
           transSession.direction = dir;
@@ -3312,12 +4281,19 @@
             round: 1,
             result: data,
             meta: roundMeta,
-            marks: []
+            marks: [],
+            edits: {}
           }];
           transSession.activeIdx = 0;
           transSession.markMode = false;
+          transSession.editMode = false;
+          transSession.draftEdits = {};
         }
         saveRoundsSession();
+        saveCurrentProjectVersion(
+          isRetranslate ? t('trans.roundBadge', { n: transSession.rounds.length }) : t('home.generateBtn'),
+          { commitEdits: false, silent: true }
+        ).catch(() => {});
 
         const elapsed = ((Date.now() - started) / 1000).toFixed(1);
         status.textContent = t('home.statusDone', { round: transSession.activeIdx + 1, lines: data.lines.length, sec: elapsed });
@@ -3325,8 +4301,8 @@
         const resultEl = document.getElementById('trans-result');
         if (resultEl) resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (err) {
-        if (err && err.name === 'AbortError') {
-          status.textContent = t('home.statusTimeout');
+        if (err && (err.name === 'AbortError' || err.code === 'timeout')) {
+          status.textContent = err.code === 'timeout' ? t('home.jobTimeout') : t('home.statusTimeout');
         } else {
           const msg = err && err.message ? err.message : t('home.errServiceUnavailable');
           status.textContent = t('home.statusError', { msg });
@@ -3341,6 +4317,53 @@
     transSession.onRetranslate = () => executeTranslate(true);
     generateBtn.addEventListener('click', () => executeTranslate(false));
 
+    if (startOverBtn) {
+      startOverBtn.addEventListener('click', () => {
+        const hasAnything = Boolean(ta.value.trim() || transSession.rounds.length);
+        if (!hasAnything) {
+          clearHomeWorkspace();
+          renderHome();
+          return;
+        }
+        openModal({
+          title: t('home.startOverTitle'),
+          bodyHtml: `<p>${esc(t('home.startOverDesc'))}</p>`,
+          actions: [
+            {
+              label: t('home.startOverSave'),
+              className: 'btn btn-primary',
+              onClick: async (modal) => {
+                try {
+                  if (!transSession.sourceText) transSession.sourceText = ta.value.trim();
+                  if (!transSession.direction) transSession.direction = currentDirection();
+                  await saveCurrentProjectVersion(t('home.startOverSave'));
+                  modal.close();
+                  clearHomeWorkspace();
+                  renderHome();
+                  showBriefToast(t('home.startOverCleared'));
+                } catch (_) {}
+              }
+            },
+            {
+              label: t('home.startOverDiscard'),
+              className: 'btn btn-danger',
+              onClick: (modal) => {
+                modal.close();
+                clearHomeWorkspace();
+                renderHome();
+                showBriefToast(t('home.startOverCleared'));
+              }
+            },
+            {
+              label: t('common.cancel'),
+              className: 'btn btn-secondary',
+              onClick: (modal) => modal.close()
+            }
+          ]
+        });
+      });
+    }
+
     // Restore in-memory draft and/or prior rounds from sessionStorage when returning to home or switching language
     const saved = loadRoundsSession();
     const hasMemoryRounds = transSession.rounds.length > 0;
@@ -3352,6 +4375,9 @@
         transSession.rounds = saved.rounds;
         transSession.activeIdx = Math.max(0, Math.min(saved.rounds.length - 1, Number(saved.activeIdx) || 0));
         transSession.markMode = false;
+        transSession.editMode = false;
+        transSession.project = saved.project || null;
+        transSession.draftEdits = saved.draftEdits || {};
         const curMeta0 = saved.rounds[transSession.activeIdx].meta || {};
         transSession.title = saved.title || curMeta0.title || '';
       }
@@ -4971,18 +5997,2322 @@
     `;
   }
 
+  /* ============================================================
+   * v2.0.0 — Account chip, Auth, Import, Pending Jobs,
+   *          My Translations (#/mine), Public (#/public),
+   *          Messages (#/inbox), Forum (#/forum)
+   * ============================================================ */
+
+  let unreadCountVal = 0;
+  let unreadPollTimer = null;
+  let accountMenuOpen = false;
+  const activeResumedJobs = new Set();
+
+  function updateUnreadBadges(count) {
+    unreadCountVal = Math.max(0, Number(count) || 0);
+    const navBadge = document.getElementById('nav-unread');
+    if (navBadge) {
+      navBadge.textContent = unreadCountVal > 99 ? '99+' : String(unreadCountVal);
+      navBadge.hidden = unreadCountVal <= 0;
+    }
+    const chipBadge = document.getElementById('chip-unread');
+    if (chipBadge) {
+      chipBadge.textContent = unreadCountVal > 99 ? '99+' : String(unreadCountVal);
+      chipBadge.hidden = unreadCountVal <= 0;
+    }
+  }
+
+  async function refreshUnreadCount() {
+    if (!ACC || !ACC.isLoggedIn()) {
+      updateUnreadBadges(0);
+      return;
+    }
+    try {
+      const c = await ACC.messages.unreadCount();
+      updateUnreadBadges(c);
+    } catch (_) {}
+  }
+
+  function initUnreadPolling() {
+    if (unreadPollTimer) clearInterval(unreadPollTimer);
+    unreadPollTimer = setInterval(() => {
+      if (ACC && ACC.isLoggedIn() && !document.hidden) {
+        refreshUnreadCount();
+      }
+    }, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && ACC && ACC.isLoggedIn()) {
+        refreshUnreadCount();
+      }
+    });
+  }
+
+  function buildLoginPanelEl(returnHash) {
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '0.5rem';
+
+    const ret = ACC ? ACC.safeReturn(returnHash || location.hash || '#/mine') : '#/mine';
+    const gBtn = document.createElement('button');
+    gBtn.type = 'button';
+    gBtn.className = 'login-provider-btn provider-google';
+    gBtn.textContent = t('auth.signInGoogle');
+    gBtn.disabled = true;
+
+    const lBtn = document.createElement('button');
+    lBtn.type = 'button';
+    lBtn.className = 'login-provider-btn provider-line';
+    lBtn.textContent = t('auth.signInLine');
+    lBtn.disabled = true;
+
+    const note = document.createElement('p');
+    note.className = 'login-coming-soon';
+    note.textContent = t('common.loading');
+
+    wrap.appendChild(gBtn);
+    wrap.appendChild(lBtn);
+    wrap.appendChild(note);
+
+    if (ACC) {
+      ACC.authConfig().then((cfg) => {
+        const gOk = Boolean(cfg && cfg.google);
+        const lOk = Boolean(cfg && cfg.line);
+        gBtn.disabled = !gOk;
+        lBtn.disabled = !lOk;
+        if (!gOk && !lOk) {
+          note.textContent = t('auth.comingSoon');
+          note.hidden = false;
+        } else {
+          note.hidden = true;
+        }
+      });
+    } else {
+      note.textContent = t('auth.comingSoon');
+    }
+
+    gBtn.addEventListener('click', () => {
+      if (!ACC || gBtn.disabled) return;
+      window.location.href = ACC.loginUrl('google', ret);
+    });
+    lBtn.addEventListener('click', () => {
+      if (!ACC || lBtn.disabled) return;
+      window.location.href = ACC.loginUrl('line', ret);
+    });
+    return wrap;
+  }
+
+  function openLoginMenuOrModal(returnHash) {
+    openModal({
+      title: t('auth.signIn'),
+      bodyEl: buildLoginPanelEl(returnHash || location.hash || '#/mine')
+    });
+  }
+
+  function closeAccountMenu() {
+    accountMenuOpen = false;
+    const menu = document.getElementById('account-menu');
+    if (menu) menu.remove();
+    const btn = document.getElementById('account-signin-btn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderAccountChip() {
+    const chip = document.getElementById('account-chip');
+    if (!chip) return;
+    closeAccountMenu();
+    chip.textContent = '';
+
+    if (ACC && ACC.isLoggedIn()) {
+      const user = ACC.getUser();
+      const name = ACC.displayName(user) || t('common.anonymous');
+      const initial = Array.from(name)[0] || 'U';
+
+      const userLink = document.createElement('a');
+      userLink.className = 'account-user-btn';
+      userLink.href = '#/mine';
+      userLink.title = name;
+      userLink.innerHTML = `<span class="account-avatar" aria-hidden="true">${esc(initial.toUpperCase())}</span><span class="account-name">${esc(name)}</span>`;
+
+      const unreadLink = document.createElement('a');
+      unreadLink.href = '#/inbox';
+      unreadLink.id = 'chip-unread';
+      unreadLink.className = 'unread-badge';
+      unreadLink.title = t('nav.inbox');
+      unreadLink.textContent = unreadCountVal > 99 ? '99+' : String(unreadCountVal);
+      unreadLink.hidden = unreadCountVal <= 0;
+
+      const outBtn = document.createElement('button');
+      outBtn.type = 'button';
+      outBtn.className = 'account-logout-btn';
+      outBtn.id = 'account-logout-btn';
+      outBtn.textContent = t('auth.signOut');
+      outBtn.addEventListener('click', async () => {
+        outBtn.disabled = true;
+        await ACC.logout();
+        updateUnreadBadges(0);
+        showBriefToast(t('auth.signedOut'));
+        route();
+      });
+
+      chip.appendChild(userLink);
+      chip.appendChild(unreadLink);
+      chip.appendChild(outBtn);
+    } else {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'account-signin-btn';
+      btn.id = 'account-signin-btn';
+      btn.setAttribute('aria-haspopup', 'true');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.textContent = t('auth.signIn');
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (accountMenuOpen) {
+          closeAccountMenu();
+          return;
+        }
+        closeAllNavMenus();
+        accountMenuOpen = true;
+        btn.setAttribute('aria-expanded', 'true');
+        const menu = document.createElement('div');
+        menu.id = 'account-menu';
+        menu.className = 'account-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', t('auth.menuAria'));
+        menu.appendChild(buildLoginPanelEl(location.hash || '#/mine'));
+        chip.appendChild(menu);
+      });
+      chip.appendChild(btn);
+    }
+  }
+
+  function openImportModal(onComplete) {
+    if (!ACC || !ACC.isLoggedIn()) return;
+    const localItems = ACC.listLocal();
+    if (!localItems.length) return;
+
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '0.75rem';
+
+    const intro = document.createElement('p');
+    intro.style.margin = '0';
+    intro.textContent = t('import.intro', { n: localItems.length });
+    wrap.appendChild(intro);
+
+    const listEl = document.createElement('div');
+    listEl.className = 'import-list';
+    localItems.forEach((p, idx) => {
+      const lbl = document.createElement('label');
+      lbl.className = 'import-item';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      cb.dataset.importIdx = String(idx);
+      const latestData = ACC.latestLocalData(p);
+      const title = deriveProjectTitle(latestData && latestData.sourceText, p.title, p);
+      const span = document.createElement('span');
+      span.innerHTML = `<strong>${esc(title)}</strong> <span class="muted small">(${esc(directionLabel(p.direction))} · ${esc(t('import.versionsCount', { n: (p.versions || []).length }))} · ${esc(formatLocalTime(p.updated_at))})</span>`;
+      lbl.appendChild(cb);
+      lbl.appendChild(span);
+      listEl.appendChild(lbl);
+    });
+    wrap.appendChild(listEl);
+
+    const dedupeNote = document.createElement('p');
+    dedupeNote.className = 'muted small';
+    dedupeNote.style.margin = '0';
+    dedupeNote.textContent = t('import.dedupeNote');
+    wrap.appendChild(dedupeNote);
+
+    const modeGroup = document.createElement('div');
+    modeGroup.className = 'import-radio-group';
+    modeGroup.innerHTML = `
+      <label><input type="radio" name="import-mode" value="skip" checked> <span>${esc(t('import.modeSkip'))}</span></label>
+      <label><input type="radio" name="import-mode" value="overwrite"> <span>${esc(t('import.modeOverwrite'))}</span></label>
+    `;
+    wrap.appendChild(modeGroup);
+
+    const copyGroup = document.createElement('div');
+    copyGroup.className = 'import-radio-group';
+    copyGroup.innerHTML = `
+      <label><input type="radio" name="import-local" value="keep" checked> <span>${esc(t('import.keepLocal'))}</span></label>
+      <label><input type="radio" name="import-local" value="clear"> <span>${esc(t('import.clearLocal'))}</span></label>
+    `;
+    wrap.appendChild(copyGroup);
+
+    const statusEl = document.createElement('div');
+    statusEl.className = 'muted small';
+    wrap.appendChild(statusEl);
+
+    const modal = openModal({
+      title: t('import.title'),
+      bodyEl: wrap,
+      actions: [
+        {
+          label: t('common.cancel'),
+          className: 'btn btn-secondary',
+          onClick: (m) => m.close()
+        },
+        {
+          id: 'import-start-btn',
+          label: t('import.startBtn'),
+          className: 'btn btn-primary',
+          onClick: async (m) => {
+            const checkedIdxs = Array.from(listEl.querySelectorAll('input[type="checkbox"]:checked'))
+              .map(el => Number(el.dataset.importIdx));
+            if (!checkedIdxs.length) {
+              statusEl.textContent = t('import.selectOne');
+              return;
+            }
+            const modeEl = modeGroup.querySelector('input[name="import-mode"]:checked');
+            const mode = modeEl ? modeEl.value : 'skip';
+            const localEl = copyGroup.querySelector('input[name="import-local"]:checked');
+            const clearLocal = Boolean(localEl && localEl.value === 'clear');
+
+            if (mode === 'overwrite' && !window.confirm(t('import.confirmOverwrite'))) {
+              return;
+            }
+
+            const startBtn = m.el.querySelector('#import-start-btn');
+            if (startBtn) startBtn.disabled = true;
+            statusEl.textContent = t('import.importing');
+
+            const selectedProjects = checkedIdxs.map(i => localItems[i]).filter(Boolean);
+            const payloadItems = selectedProjects.map(ACC.importItemFromLocal);
+
+            try {
+              const results = await ACC.importCloud(payloadItems, mode);
+              const byCid = new Map();
+              results.forEach(r => { if (r && r.client_id) byCid.set(r.client_id, r); });
+
+              const outcomeLabel = (oc) => {
+                if (oc === 'created') return t('import.outcomeCreated');
+                if (oc === 'duplicate') return t('import.outcomeDuplicate');
+                if (oc === 'conflict') return t('import.outcomeConflict');
+                if (oc === 'updated') return t('import.outcomeUpdated');
+                return String(oc || '');
+              };
+
+              const resWrap = document.createElement('div');
+              resWrap.innerHTML = `<p style="margin:0 0 0.5rem"><strong>${esc(t('import.doneTitle'))}</strong></p>`;
+              const ul = document.createElement('ul');
+              ul.className = 'import-result-list';
+
+              for (const proj of selectedProjects) {
+                const r = byCid.get(proj.client_id) || {};
+                const oc = r.outcome || '';
+                if (r.id && !clearLocal) {
+                  ACC.updateLocalMeta(proj.client_id, { cloud_id: r.id });
+                }
+                if (clearLocal && (oc === 'created' || oc === 'duplicate' || oc === 'updated')) {
+                  ACC.deleteLocal(proj.client_id);
+                }
+                const latestData = ACC.latestLocalData(proj);
+                const pTitle = deriveProjectTitle(latestData && latestData.sourceText, proj.title, proj);
+                const li = document.createElement('li');
+                li.innerHTML = `<span>${esc(pTitle)}</span><span class="badge">${esc(outcomeLabel(oc))}</span>`;
+                ul.appendChild(li);
+              }
+              resWrap.appendChild(ul);
+              m.body.textContent = '';
+              m.body.appendChild(resWrap);
+              if (m.actionsEl) {
+                m.actionsEl.textContent = '';
+                const doneBtn = document.createElement('button');
+                doneBtn.type = 'button';
+                doneBtn.className = 'btn btn-primary';
+                doneBtn.textContent = t('common.close');
+                doneBtn.addEventListener('click', () => m.close());
+                m.actionsEl.appendChild(doneBtn);
+              }
+              if (typeof onComplete === 'function') onComplete();
+            } catch (err) {
+              statusEl.textContent = t('common.error', { msg: err && err.message ? err.message : String(err) });
+              if (startBtn) startBtn.disabled = false;
+            }
+          }
+        }
+      ]
+    });
+    return modal;
+  }
+
+  async function renderAuthDone(queryParams) {
+    const code = queryParams.get('code') || '';
+    const ret = ACC ? ACC.safeReturn(queryParams.get('return')) : '#/mine';
+    try { history.replaceState(null, '', ret); } catch (_) {}
+
+    setTitle(t('auth.signIn'));
+    appEl.innerHTML = `<div class="loading">${esc(t('auth.exchanging'))}</div>`;
+
+    if (!ACC || !code) {
+      showError(t('auth.exchangeFailed'));
+      return;
+    }
+    try {
+      await ACC.exchangeCode(code);
+      try { await ACC.refreshMe(); } catch (_) {}
+      renderAccountChip();
+      refreshUnreadCount();
+      const name = ACC.displayName() || '';
+      if (name) showBriefToast(t('auth.signedInAs', { name }));
+      location.hash = ret;
+      route();
+      if (ACC.listLocal().length > 0) {
+        setTimeout(() => {
+          openImportModal(() => {
+            if (location.hash.startsWith('#/mine')) renderMine();
+          });
+        }, 250);
+      }
+    } catch (_) {
+      showError(t('auth.exchangeFailed'));
+    }
+  }
+
+  function updatePendingJobBarVisibility() {
+    const bar = document.getElementById('pending-job-bar');
+    if (!bar) return;
+    const has = Boolean(ACC && ACC.listPendingJobs().length > 0);
+    bar.hidden = !has;
+  }
+
+  function resumePendingJobs() {
+    if (!ACC) return;
+    const pending = ACC.listPendingJobs();
+    if (!pending.length) return;
+    updatePendingJobBarVisibility();
+
+    for (const job of pending) {
+      if (!job || !job.job_id || activeResumedJobs.has(job.job_id)) continue;
+      activeResumedJobs.add(job.job_id);
+      const remainingMs = Math.max(10000, (Number(job.created_at) || Date.now()) + 5 * 60 * 1000 - Date.now());
+      ACC.pollJob(job, { deadline: Date.now() + Math.min(remainingMs, 5 * 60 * 1000) })
+        .then(async (data) => {
+          ACC.removePendingJob(job.job_id);
+          activeResumedJobs.delete(job.job_id);
+          updatePendingJobBarVisibility();
+          if (!data || !Array.isArray(data.lines)) return;
+
+          const roundMeta = {
+            direction: job.direction || data.direction || 'en->zh',
+            title: job.title || '',
+            refs: Array.isArray(job.refs) ? job.refs : [],
+            stanzaStarts: Array.isArray(job.stanzaStarts) ? job.stanzaStarts : stanzaStartsFromText(job.text || ''),
+            candidates: Array.isArray(job.candidates) ? job.candidates : []
+          };
+
+          const existingLocal = job.client_id ? ACC.getLocal(job.client_id) : null;
+          const prevData = existingLocal ? ACC.latestLocalData(existingLocal) : null;
+          const baseRounds = (job.isRetranslate && prevData && Array.isArray(prevData.rounds))
+            ? prevData.rounds.slice()
+            : [];
+          baseRounds.push({
+            round: baseRounds.length + 1,
+            result: data,
+            meta: roundMeta,
+            marks: [],
+            edits: {}
+          });
+
+          const projTitle = deriveProjectTitle(job.text, job.title, existingLocal);
+          const snap = {
+            sourceText: job.text || '',
+            direction: roundMeta.direction,
+            counts: job.counts || null,
+            title: projTitle,
+            rounds: serializeRounds(baseRounds, false),
+            activeIdx: baseRounds.length - 1
+          };
+
+          let savedRes = null;
+          try {
+            savedRes = await ACC.saveProjectVersion({
+              client_id: job.client_id || undefined,
+              cloud_id: (existingLocal && existingLocal.cloud_id) || job.cloud_id || undefined,
+              cloud_version: (existingLocal && existingLocal.cloud_version) || job.cloud_version || undefined,
+              title: projTitle,
+              direction: roundMeta.direction,
+              data: snap,
+              note: job.isRetranslate ? t('trans.roundBadge', { n: baseRounds.length }) : t('home.generateBtn')
+            });
+          } catch (_) {}
+
+          showBriefToast(t('home.jobResumedDone', { title: projTitle }));
+
+          // If user is on home viewing this project or empty workspace, render it right away
+          const curPath = (location.hash || '#/').replace(/^#/, '').split('?')[0] || '/';
+          const isHome = curPath === '/' || curPath === '' || curPath === '/index.html';
+          const matchesCur = !transSession.project || !transSession.rounds.length ||
+            (job.client_id && transSession.project.client_id === job.client_id);
+          if (isHome && matchesCur) {
+            loadProjectIntoHome(
+              Object.assign({}, existingLocal || {}, {
+                client_id: (savedRes && savedRes.client_id) || job.client_id,
+                cloud_id: (savedRes && savedRes.cloud_id) || job.cloud_id || null,
+                cloud_version: (savedRes && savedRes.cloudVersion) || job.cloud_version || null,
+                version: (savedRes && savedRes.version) || 1,
+                title: projTitle,
+                direction: roundMeta.direction
+              }),
+              snap,
+              Boolean(savedRes && savedRes.cloud_id)
+            );
+            renderHome();
+          }
+        })
+        .catch((err) => {
+          ACC.removePendingJob(job.job_id);
+          activeResumedJobs.delete(job.job_id);
+          updatePendingJobBarVisibility();
+          if (err && err.code !== 'job_missing' && err.code !== 'cancelled') {
+            showBriefToast(t('home.jobResumedError', { msg: err.message || String(err) }));
+          }
+        });
+    }
+  }
+
+  /* ---------- Community shared modals & read-only renderer ---------- */
+
+  function openReportModal(kind, targetId) {
+    if (!ACC || !ACC.isLoggedIn()) {
+      openLoginMenuOrModal();
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <label for="report-reason" style="display:block;font-size:0.86rem;margin-bottom:0.35rem">${esc(t('report.reasonLabel'))}</label>
+      <textarea id="report-reason" maxlength="2000" placeholder="${esc(t('report.reasonPlaceholder'))}"></textarea>
+      <div class="error-text small" id="report-err" style="margin-top:0.35rem"></div>
+    `;
+    openModal({
+      title: t('report.title'),
+      bodyEl: wrap,
+      actions: [
+        { label: t('common.cancel'), className: 'btn btn-secondary', onClick: (m) => m.close() },
+        {
+          label: t('report.submitBtn'),
+          className: 'btn btn-primary',
+          onClick: async (m) => {
+            const taEl = m.el.querySelector('#report-reason');
+            const errEl = m.el.querySelector('#report-err');
+            const reason = (taEl ? taEl.value : '').trim();
+            if (!reason) {
+              if (errEl) errEl.textContent = t('report.emptyReason');
+              return;
+            }
+            try {
+              await ACC.report(kind, targetId, reason);
+              m.close();
+              showBriefToast(t('report.sent'));
+            } catch (err) {
+              if (errEl) errEl.textContent = t('common.error', { msg: err && err.message ? err.message : String(err) });
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  function openComposeMessageModal(opts) {
+    if (!ACC || !ACC.isLoggedIn()) {
+      openLoginMenuOrModal();
+      return;
+    }
+    const o = opts || {};
+    const name = String(o.nickname || t('common.anonymous'));
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      ${o.projectTitle ? `<p class="muted small" style="margin:0 0 0.45rem">${esc(t('inbox.relatedHymn', { title: o.projectTitle }))}</p>` : ''}
+      <label for="compose-msg-body" style="display:block;font-size:0.86rem;margin-bottom:0.35rem">${esc(t('inbox.bodyLabel'))}</label>
+      <textarea id="compose-msg-body" maxlength="4000" placeholder="${esc(t('inbox.bodyPlaceholder'))}"></textarea>
+      <div class="error-text small" id="compose-msg-err" style="margin-top:0.35rem"></div>
+    `;
+    openModal({
+      title: t('inbox.composeTitle', { name }),
+      bodyEl: wrap,
+      actions: [
+        { label: t('common.cancel'), className: 'btn btn-secondary', onClick: (m) => m.close() },
+        {
+          id: 'compose-send-btn',
+          label: t('inbox.sendBtn'),
+          className: 'btn btn-primary',
+          onClick: async (m) => {
+            const taEl = m.el.querySelector('#compose-msg-body');
+            const errEl = m.el.querySelector('#compose-msg-err');
+            const body = (taEl ? taEl.value : '').trim();
+            if (!body) {
+              if (errEl) errEl.textContent = t('inbox.emptyBody');
+              return;
+            }
+            const sendBtn = m.el.querySelector('#compose-send-btn');
+            if (sendBtn) sendBtn.disabled = true;
+            try {
+              const res = await ACC.messages.create(o.userId, o.projectId || null, body);
+              m.close();
+              showBriefToast(t('inbox.sent'));
+              if (res && res.id) {
+                location.hash = `#/inbox/${encodeURIComponent(res.id)}`;
+              }
+            } catch (err) {
+              if (errEl) errEl.textContent = t('common.error', { msg: err && err.message ? err.message : String(err) });
+              if (sendBtn) sendBtn.disabled = false;
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  function renderReadOnlyLinesEl(result, meta, editsMap) {
+    const container = document.createElement('div');
+    const lines = Array.isArray(result && result.lines) ? result.lines : [];
+    const dir = (result && result.direction) || (meta && meta.direction) || 'en->zh';
+    const starts = resultStanzaStarts(result || {}, meta && meta.stanzaStarts);
+    const sortedStarts = Array.from(starts).sort((a, b) => a - b);
+    const outFirst = isEnglish() ? (dir === 'zh->en') : (dir === 'en->zh');
+    const col1Label = outFirst ? t('trans.colDraft') : t('trans.colSource');
+    const col2Label = outFirst ? t('trans.colSource') : t('trans.colDraft');
+
+    const table = document.createElement('div');
+    table.className = 'trans-table';
+    const head = document.createElement('div');
+    head.className = 'trans-head';
+    head.innerHTML = `<div>${esc(col1Label)}</div><div>${esc(col2Label)}</div><div>${esc(t('trans.colTarget'))}</div><div>${esc(t('trans.colActual'))}</div>`;
+    table.appendChild(head);
+
+    lines.forEach((line, idx) => {
+      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+      if (starts.has(lineIdx) && idx !== 0) {
+        const sPos = sortedStarts.indexOf(lineIdx);
+        const stanzaNum = sPos >= 0 ? sPos + 2 : 2;
+        const br = document.createElement('div');
+        br.className = 'stanza-break';
+        br.innerHTML = `<span>${esc(formatStanzaLabel(stanzaNum))}</span>`;
+        table.appendChild(br);
+      }
+      const aiText = String(line.out || '');
+      const editObj = editsMap && editsMap[String(lineIdx)];
+      const effText = editObj && typeof editObj.text === 'string' ? editObj.text : aiText;
+      const isEdited = effText !== aiText;
+      const editSpans = isEdited ? (Array.isArray(editObj && editObj.spans) ? editObj.spans : computeEditSpans(aiText, effText, dir)) : [];
+      const target = Number(line.target) || 0;
+      const got = isEdited ? outputCountForLine(effText, dir) : (Number(line.got) || outputCountForLine(effText, dir));
+      const ok = isEdited ? (target > 0 ? got === target : true) : (line.ok !== false && target === got);
+
+      const row = document.createElement('div');
+      row.className = 'trans-row' + (ok ? '' : ' mismatch');
+
+      const srcCell = document.createElement('div');
+      srcCell.className = 'trans-src';
+      srcCell.textContent = String(line.src || '');
+
+      const outCell = document.createElement('div');
+      outCell.className = 'trans-out';
+      const disp = document.createElement('div');
+      disp.className = 'out-display';
+      renderOutDisplayContent(disp, effText, lineIdx, [], [], { userEditSpans: editSpans, noBasis: true });
+      outCell.appendChild(disp);
+
+      if (outFirst) {
+        row.appendChild(outCell);
+        row.appendChild(srcCell);
+      } else {
+        row.appendChild(srcCell);
+        row.appendChild(outCell);
+      }
+
+      const tgtCell = document.createElement('div');
+      tgtCell.className = 'trans-target';
+      tgtCell.dataset.label = t('trans.colTarget');
+      tgtCell.textContent = target ? String(target) : '—';
+      row.appendChild(tgtCell);
+
+      const gotCell = document.createElement('div');
+      gotCell.className = 'trans-got';
+      gotCell.dataset.label = t('trans.colActual');
+      gotCell.innerHTML = `<span class="got-num">${got || '—'}</span>${ok ? `<span class="ok-mark" title="${esc(t('trans.okTitle'))}">○</span>` : `<span class="mismatch-badge">${esc(t('trans.mismatchBadge'))}</span>`}`;
+      row.appendChild(gotCell);
+
+      table.appendChild(row);
+    });
+
+    container.appendChild(table);
+    return container;
+  }
+
+  async function shareOrCopyText(title, text) {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyToClipboard((title ? title + '\n\n' : '') + text);
+    showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
+  }
+
+  async function downloadProjectScreenshot(title, data) {
+    const rounds = Array.isArray(data && data.rounds) ? data.rounds : [];
+    const latest = rounds.length ? rounds[rounds.length - 1] : null;
+    if (!latest || !latest.result) {
+      showBriefToast(t('trans.shotNoResult'));
+      return;
+    }
+    try {
+      const blob = await renderTranslationCanvasBlob({
+        result: latest.result,
+        meta: latest.meta || { direction: data.direction },
+        edits: latest.edits || {},
+        title,
+        includeSource: true
+      });
+      const filename = formatShotFilename();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      showBriefToast(t('trans.shotFailed', { msg: err && err.message ? err.message : String(err) }));
+    }
+  }
+
+  /* ---------- Feature 3, 10, 11: My Translations (#/mine) ---------- */
+
+  async function renderMine() {
+    setTitle(t('mine.pageTitle'));
+    setActiveNav('mine');
+    const loggedIn = Boolean(ACC && ACC.isLoggedIn());
+    const localCount = ACC ? ACC.listLocal().length : 0;
+
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">${esc(t('mine.kicker'))}</p>
+        <h1>${esc(t('mine.heroTitle'))}</h1>
+        <p class="hero-intro">${esc(loggedIn ? t('mine.heroIntroCloud') : t('mine.heroIntroLocal'))}</p>
+      </section>
+      ${renderLocalBannerHtml()}
+      <div class="mine-toolbar">
+        <a class="btn btn-primary" href="#/">${esc(t('nav.translate'))}</a>
+        ${loggedIn && localCount > 0 ? `<button type="button" class="btn btn-secondary" id="mine-import-btn">${esc(t('import.btn'))} (${localCount})</button>` : ''}
+      </div>
+      <div id="mine-list"><div class="loading">${esc(t('common.loading'))}</div></div>
+      <div id="mine-profile"></div>
+    `;
+    bindLocalBanner(appEl);
+
+    const importBtn = document.getElementById('mine-import-btn');
+    if (importBtn) {
+      importBtn.addEventListener('click', () => {
+        openImportModal(() => renderMine());
+      });
+    }
+
+    const listBox = document.getElementById('mine-list');
+    let items = [];
+    try {
+      items = loggedIn ? await ACC.listCloud() : (ACC ? ACC.listLocal() : []);
+      items.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+    } catch (err) {
+      listBox.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
+      items = null;
+    }
+
+    if (items !== null) {
+      if (!items.length) {
+        listBox.innerHTML = `
+          <div class="empty-state">
+            <p>${esc(t('mine.empty'))}</p>
+            <p><a class="btn btn-primary" href="#/">${esc(t('mine.startTranslating'))}</a></p>
+          </div>
+        `;
+      } else {
+        const listEl = document.createElement('div');
+        listEl.className = 'project-list';
+
+        for (const item of items) {
+          const isCloud = loggedIn;
+          const id = isCloud ? item.id : item.client_id;
+          const localData = isCloud ? null : ACC.latestLocalData(item);
+          const fallbackTitle = deriveProjectTitle(localData && localData.sourceText, item.title, item);
+          const isFinal = item.status === 'final';
+          const verNum = Number(item.version) || (item.versions ? item.versions.length : 1);
+
+          const card = document.createElement('article');
+          card.className = 'project-card';
+
+          const head = document.createElement('div');
+          head.className = 'project-card-head';
+
+          const titleRow = document.createElement('div');
+          titleRow.className = 'project-title-row';
+          const titleInput = document.createElement('input');
+          titleInput.type = 'text';
+          titleInput.className = 'project-title-input';
+          titleInput.value = item.title || fallbackTitle;
+          titleInput.placeholder = t('mine.renamePlaceholder');
+          titleInput.setAttribute('aria-label', t('mine.renamePlaceholder'));
+          let savedTitle = titleInput.value;
+          async function commitRename() {
+            const next = titleInput.value.trim();
+            if (!next || next === savedTitle) {
+              titleInput.value = savedTitle;
+              return;
+            }
+            try {
+              if (isCloud) await ACC.patchCloudMeta(id, { title: next });
+              else ACC.updateLocalMeta(id, { title: next });
+              savedTitle = next;
+              item.title = next;
+              showBriefToast(t('mine.renameSaved'));
+            } catch (err) {
+              titleInput.value = savedTitle;
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+            }
+          }
+          titleInput.addEventListener('blur', commitRename);
+          titleInput.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); titleInput.blur(); }
+          });
+          titleRow.appendChild(titleInput);
+
+          const badges = document.createElement('div');
+          badges.className = 'project-badges';
+          badges.innerHTML = `
+            ${directionBadge(item.direction || '')}
+            <span class="badge">${esc(t('mine.versionBadge', { n: verNum }))}</span>
+            <span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span>
+          `;
+
+          head.appendChild(titleRow);
+          head.appendChild(badges);
+          card.appendChild(head);
+
+          const sub = document.createElement('div');
+          sub.className = 'project-submeta';
+          const subParts = [];
+          if (item.hymn_no) subParts.push(`<span>${esc(t('mine.hymnNoLabel'))}：<strong>${esc(item.hymn_no)}</strong></span>`);
+          if (item.title_zh) subParts.push(`<span>${esc(item.title_zh)}</span>`);
+          if (item.title_en) subParts.push(`<span>${esc(item.title_en)}</span>`);
+          subParts.push(`<span>${esc(t('mine.updatedAt', { time: formatLocalTime(item.updated_at) }))}</span>`);
+          sub.innerHTML = subParts.join('');
+          card.appendChild(sub);
+
+          // Public toggle
+          const pubWrap = document.createElement('div');
+          pubWrap.className = 'public-toggle-wrap';
+          const pubLbl = document.createElement('label');
+          pubLbl.className = 'public-toggle-label' + (isCloud ? '' : ' disabled');
+          const pubCb = document.createElement('input');
+          pubCb.type = 'checkbox';
+          pubCb.checked = Boolean(item.is_public);
+          pubCb.disabled = !isCloud;
+          pubLbl.appendChild(pubCb);
+          pubLbl.appendChild(document.createTextNode(' ' + t('trans.publicToggle')));
+          pubWrap.appendChild(pubLbl);
+          if (!isCloud) {
+            const hintSpan = document.createElement('span');
+            hintSpan.className = 'muted small';
+            hintSpan.textContent = `（${t('trans.publicLoginHint')}）`;
+            pubWrap.appendChild(hintSpan);
+          } else {
+            pubCb.addEventListener('change', async () => {
+              const nextPub = Boolean(pubCb.checked);
+              try {
+                await ACC.patchCloudMeta(id, { is_public: nextPub });
+                item.is_public = nextPub;
+                showBriefToast(nextPub ? t('mine.publicOn') : t('mine.publicOff'));
+              } catch (err) {
+                pubCb.checked = !nextPub;
+                showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+              }
+            });
+          }
+          card.appendChild(pubWrap);
+
+          // Expandable metadata editor
+          const metaEditor = document.createElement('div');
+          metaEditor.className = 'project-meta-editor';
+          metaEditor.hidden = true;
+          metaEditor.innerHTML = `
+            <label>${esc(t('mine.hymnNoLabel'))}<input type="text" data-meta="hymn_no" value="${esc(item.hymn_no || '')}" placeholder="${esc(t('mine.hymnNoPlaceholder'))}"></label>
+            <label>${esc(t('mine.titleZhLabel'))}<input type="text" data-meta="title_zh" value="${esc(item.title_zh || '')}"></label>
+            <label>${esc(t('mine.titleEnLabel'))}<input type="text" data-meta="title_en" value="${esc(item.title_en || '')}"></label>
+            <div class="project-meta-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-save-meta="1">${esc(t('common.save'))}</button>
+            </div>
+          `;
+          const saveMetaBtn = metaEditor.querySelector('[data-save-meta]');
+          saveMetaBtn.addEventListener('click', async () => {
+            const patch = {
+              hymn_no: metaEditor.querySelector('[data-meta="hymn_no"]').value.trim(),
+              title_zh: metaEditor.querySelector('[data-meta="title_zh"]').value.trim(),
+              title_en: metaEditor.querySelector('[data-meta="title_en"]').value.trim()
+            };
+            saveMetaBtn.disabled = true;
+            try {
+              if (isCloud) await ACC.patchCloudMeta(id, patch);
+              else ACC.updateLocalMeta(id, patch);
+              Object.assign(item, patch);
+              showBriefToast(t('mine.metaSaved'));
+              renderMine();
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+              saveMetaBtn.disabled = false;
+            }
+          });
+          card.appendChild(metaEditor);
+
+          async function resolveFullData() {
+            if (!isCloud) return ACC.latestLocalData(item);
+            if (item.data) return item.data;
+            const full = await ACC.getCloud(id);
+            if (full && full.data) item.data = full.data;
+            return full && full.data ? full.data : null;
+          }
+
+          const actions = document.createElement('div');
+          actions.className = 'project-actions';
+
+          const mkBtn = (label, cls, handler) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-sm ' + cls;
+            b.textContent = label;
+            b.addEventListener('click', () => handler(b));
+            return b;
+          };
+
+          actions.appendChild(mkBtn(t('mine.openBtn'), 'btn-primary', async (b) => {
+            b.disabled = true;
+            try {
+              const fullProj = isCloud ? await ACC.getCloud(id) : item;
+              const d = isCloud ? (fullProj && fullProj.data) : ACC.latestLocalData(item);
+              loadProjectIntoHome(fullProj || item, d || {}, isCloud);
+              location.hash = '#/';
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+              b.disabled = false;
+            }
+          }));
+
+          actions.appendChild(mkBtn(t('mine.versionsBtn'), 'btn-secondary', async () => {
+            openVersionsModal(item, isCloud);
+          }));
+
+          actions.appendChild(mkBtn(t('mine.metaBtn'), 'btn-secondary', () => {
+            metaEditor.hidden = !metaEditor.hidden;
+          }));
+
+          actions.appendChild(mkBtn(isFinal ? t('mine.unfinalizeBtn') : t('mine.finalizeBtn'), 'btn-secondary', async (b) => {
+            b.disabled = true;
+            const nextFinal = !isFinal;
+            try {
+              if (isCloud) await ACC.finalizeCloud(id, nextFinal);
+              else ACC.updateLocalMeta(id, { status: nextFinal ? 'final' : 'draft' });
+              showBriefToast(nextFinal ? t('mine.finalized') : t('mine.unfinalized'));
+              renderMine();
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+              b.disabled = false;
+            }
+          }));
+
+          if (isFinal) {
+            actions.appendChild(mkBtn(t('submit.btn'), 'btn-submit-tgbr', async (b) => {
+              b.disabled = true;
+              try {
+                const d = await resolveFullData();
+                await handleSubmitToTGBR(item, d || {});
+              } catch (err) {
+                showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+              } finally {
+                b.disabled = false;
+              }
+            }));
+          }
+
+          actions.appendChild(mkBtn(t('mine.shareBtn'), 'btn-secondary', async (b) => {
+            b.disabled = true;
+            try {
+              const d = await resolveFullData();
+              const rounds = Array.isArray(d && d.rounds) ? d.rounds : [];
+              const latest = rounds.length ? rounds[rounds.length - 1] : null;
+              const txt = latest && latest.result
+                ? buildDraftTextForResult(latest.result, latest.meta || {}, latest.edits || {})
+                : String(d && d.sourceText || '');
+              await shareOrCopyText(item.title || fallbackTitle, txt);
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+            } finally {
+              b.disabled = false;
+            }
+          }));
+
+          actions.appendChild(mkBtn(t('mine.copyBtn'), 'btn-secondary', async (b) => {
+            b.disabled = true;
+            try {
+              const d = await resolveFullData();
+              const rounds = Array.isArray(d && d.rounds) ? d.rounds : [];
+              const latest = rounds.length ? rounds[rounds.length - 1] : null;
+              const txt = latest && latest.result
+                ? buildParallelTextForResult(latest.result, latest.meta || {}, latest.edits || {})
+                : String(d && d.sourceText || '');
+              const ok = await copyToClipboard(txt);
+              showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+            } finally {
+              b.disabled = false;
+            }
+          }));
+
+          actions.appendChild(mkBtn(t('mine.shotBtn'), 'btn-secondary', async (b) => {
+            b.disabled = true;
+            try {
+              const d = await resolveFullData();
+              await downloadProjectScreenshot(item.title || fallbackTitle, d || {});
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+            } finally {
+              b.disabled = false;
+            }
+          }));
+
+          actions.appendChild(mkBtn(t('mine.deleteBtn'), 'btn-danger', async (b) => {
+            const titleName = item.title || fallbackTitle;
+            if (!window.confirm(t('mine.confirmDelete', { title: titleName }))) return;
+            b.disabled = true;
+            try {
+              if (isCloud) await ACC.deleteCloud(id);
+              else ACC.deleteLocal(id);
+              showBriefToast(t('mine.deleted', { title: titleName }));
+              renderMine();
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+              b.disabled = false;
+            }
+          }));
+
+          card.appendChild(actions);
+          listEl.appendChild(card);
+        }
+
+        listBox.textContent = '';
+        listBox.appendChild(listEl);
+      }
+    }
+
+    // Feature 10: Profile & account section when logged in
+    if (loggedIn) {
+      const profileBox = document.getElementById('mine-profile');
+      const user = ACC.getUser() || {};
+      const curNick = ACC.displayName(user);
+      profileBox.innerHTML = `
+        <section class="card profile-card">
+          <h2 style="margin:0;font-size:1.1rem">${esc(t('mine.profileHeading'))}</h2>
+          <div>
+            <label for="profile-nickname" style="display:block;font-size:0.86rem;margin-bottom:0.35rem">${esc(t('mine.nicknameLabel'))}</label>
+            <div class="profile-nick-row">
+              <input id="profile-nickname" type="text" maxlength="30" value="${esc(curNick)}" placeholder="${esc(t('mine.nicknamePlaceholder'))}">
+              <button type="button" class="btn btn-primary btn-sm" id="profile-nick-save">${esc(t('mine.nicknameSave'))}</button>
+            </div>
+          </div>
+          <div class="profile-danger-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="profile-export-btn">${esc(t('mine.exportBtn'))}</button>
+            <button type="button" class="btn btn-danger btn-sm" id="profile-delete-btn">${esc(t('mine.deleteAccountBtn'))}</button>
+          </div>
+        </section>
+      `;
+
+      const nickInput = document.getElementById('profile-nickname');
+      const nickSaveBtn = document.getElementById('profile-nick-save');
+      nickSaveBtn.addEventListener('click', async () => {
+        const val = nickInput.value.trim();
+        if (val.length < 1 || val.length > 30) {
+          showBriefToast(t('mine.nicknameInvalid'));
+          nickInput.focus();
+          return;
+        }
+        nickSaveBtn.disabled = true;
+        try {
+          await ACC.updateNickname(val);
+          renderAccountChip();
+          showBriefToast(t('mine.nicknameSaved'));
+        } catch (err) {
+          showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+        } finally {
+          nickSaveBtn.disabled = false;
+        }
+      });
+
+      const exportBtn = document.getElementById('profile-export-btn');
+      exportBtn.addEventListener('click', async () => {
+        exportBtn.disabled = true;
+        try {
+          const data = await ACC.exportMyData();
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const d = new Date();
+          const pad = n => String(n).padStart(2, '0');
+          a.href = url;
+          a.download = `hymn-my-data-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showBriefToast(t('mine.exported'));
+        } catch (err) {
+          showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+        } finally {
+          exportBtn.disabled = false;
+        }
+      });
+
+      const delBtn = document.getElementById('profile-delete-btn');
+      delBtn.addEventListener('click', () => {
+        const expected = ACC.displayName() || '';
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+          <p style="margin:0 0 0.5rem">${esc(t('mine.deleteAccountWarn', { name: expected }))}</p>
+          <input type="text" id="del-acc-confirm" autocomplete="off" placeholder="${esc(expected)}">
+          <div class="error-text small" id="del-acc-err" style="margin-top:0.35rem"></div>
+        `;
+        openModal({
+          title: t('mine.deleteAccountTitle'),
+          bodyEl: wrap,
+          actions: [
+            { label: t('common.cancel'), className: 'btn btn-secondary', onClick: (m) => m.close() },
+            {
+              label: t('mine.deleteAccountBtn'),
+              className: 'btn btn-danger',
+              onClick: async (m) => {
+                const inp = m.el.querySelector('#del-acc-confirm');
+                const errEl = m.el.querySelector('#del-acc-err');
+                if ((inp ? inp.value.trim() : '') !== expected) {
+                  if (errEl) errEl.textContent = t('mine.deleteAccountMismatch');
+                  return;
+                }
+                try {
+                  await ACC.deleteAccount();
+                  m.close();
+                  renderAccountChip();
+                  updateUnreadBadges(0);
+                  showBriefToast(t('mine.deleteAccountDone'));
+                  location.hash = '#/';
+                } catch (err) {
+                  if (errEl) errEl.textContent = t('common.error', { msg: err && err.message ? err.message : String(err) });
+                }
+              }
+            }
+          ]
+        });
+      });
+    }
+  }
+
+  async function openVersionsModal(project, isCloud) {
+    const id = isCloud ? project.id : project.client_id;
+    const title = project.title || t('mine.untitled');
+    const bodyEl = document.createElement('div');
+    bodyEl.innerHTML = `<div class="loading">${esc(t('common.loading'))}</div>`;
+    const modal = openModal({
+      title: t('mine.versionsTitle', { title }),
+      bodyEl,
+      wide: true
+    });
+
+    let versions = [];
+    try {
+      versions = isCloud
+        ? await ACC.versionsCloud(id)
+        : (project.versions || []).slice().reverse();
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
+      return;
+    }
+
+    if (!versions.length) {
+      bodyEl.innerHTML = `<p class="muted">${esc(t('mine.versionsEmpty'))}</p>`;
+      return;
+    }
+
+    const listEl = document.createElement('div');
+    listEl.className = 'version-list';
+    const previewBox = document.createElement('div');
+
+    for (const v of versions) {
+      const vNum = Number(v.version) || 1;
+      const row = document.createElement('div');
+      row.className = 'version-row';
+      const info = document.createElement('div');
+      info.className = 'version-info';
+      info.innerHTML = `<strong>${esc(t('mine.versionBadge', { n: vNum }))}</strong><span class="muted small">${esc(formatLocalTime(v.created_at))}${v.note ? ' · ' + esc(v.note) : ''}</span>`;
+
+      const acts = document.createElement('div');
+      acts.className = 'version-actions';
+
+      const viewBtn = document.createElement('button');
+      viewBtn.type = 'button';
+      viewBtn.className = 'btn btn-secondary btn-sm';
+      viewBtn.textContent = t('mine.viewVersionBtn');
+      viewBtn.addEventListener('click', async () => {
+        previewBox.innerHTML = `<div class="loading">${esc(t('common.loading'))}</div>`;
+        try {
+          const fullV = isCloud ? await ACC.versionCloud(id, vNum) : v;
+          const d = fullV && fullV.data ? fullV.data : null;
+          const rounds = d && Array.isArray(d.rounds) ? d.rounds : [];
+          const latest = rounds.length ? rounds[rounds.length - 1] : null;
+          previewBox.textContent = '';
+          const h3 = document.createElement('h3');
+          h3.style.margin = '0.8rem 0 0.5rem';
+          h3.style.fontSize = '0.96rem';
+          h3.textContent = t('mine.versionPreviewTitle', { v: vNum });
+          previewBox.appendChild(h3);
+          if (latest && latest.result) {
+            previewBox.appendChild(renderReadOnlyLinesEl(latest.result, latest.meta || {}, latest.edits || {}));
+          } else {
+            const pre = document.createElement('pre');
+            pre.textContent = String(d && d.sourceText || '');
+            previewBox.appendChild(pre);
+          }
+        } catch (err) {
+          previewBox.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
+        }
+      });
+
+      const restoreBtn = document.createElement('button');
+      restoreBtn.type = 'button';
+      restoreBtn.className = 'btn btn-primary btn-sm';
+      restoreBtn.textContent = t('mine.restoreVersionBtn');
+      restoreBtn.addEventListener('click', async () => {
+        if (!window.confirm(t('mine.confirmRestore', { v: vNum }))) return;
+        restoreBtn.disabled = true;
+        try {
+          if (isCloud) await ACC.restoreCloud(id, vNum);
+          else ACC.restoreLocal(id, vNum, t('mine.restoreVersionBtn') + ' v' + vNum);
+          modal.close();
+          showBriefToast(t('mine.restoredVersion', { v: vNum }));
+          renderMine();
+        } catch (err) {
+          showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+          restoreBtn.disabled = false;
+        }
+      });
+
+      acts.appendChild(viewBtn);
+      acts.appendChild(restoreBtn);
+      row.appendChild(info);
+      row.appendChild(acts);
+      listEl.appendChild(row);
+    }
+
+    bodyEl.textContent = '';
+    bodyEl.appendChild(listEl);
+    bodyEl.appendChild(previewBox);
+  }
+
+  /* ---------- Feature 7: Public Hymns (#/public & #/public/:id) ---------- */
+
+  const publicFilterState = { q: '', direction: '', status: '', sort: 'updated', page: 1 };
+
+  async function renderPublicList() {
+    setTitle(t('public.pageTitle'));
+    setActiveNav('public');
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">${esc(t('public.kicker'))}</p>
+        <h1>${esc(t('public.heroTitle'))}</h1>
+        <p class="hero-intro">${esc(t('public.heroIntro'))}</p>
+      </section>
+      <section class="card">
+        <div class="community-filters">
+          <div class="filter-field">
+            <label for="pub-q">${esc(t('public.searchLabel'))}</label>
+            <input id="pub-q" type="text" value="${esc(publicFilterState.q)}" placeholder="${esc(t('public.searchPlaceholder'))}">
+          </div>
+          <div class="filter-field">
+            <label for="pub-dir">${esc(t('public.dirLabel'))}</label>
+            <select id="pub-dir">
+              <option value="">${esc(t('common.all'))}</option>
+              <option value="en->zh"${publicFilterState.direction === 'en->zh' ? ' selected' : ''}>${esc(t('dir.enZh'))}</option>
+              <option value="zh->en"${publicFilterState.direction === 'zh->en' ? ' selected' : ''}>${esc(t('dir.zhEn'))}</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="pub-status">${esc(t('public.statusLabel'))}</label>
+            <select id="pub-status">
+              <option value="">${esc(t('common.all'))}</option>
+              <option value="draft"${publicFilterState.status === 'draft' ? ' selected' : ''}>${esc(t('mine.statusDraft'))}</option>
+              <option value="final"${publicFilterState.status === 'final' ? ' selected' : ''}>${esc(t('mine.statusFinal'))}</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="pub-sort">${esc(t('public.sortLabel'))}</label>
+            <select id="pub-sort">
+              <option value="updated"${publicFilterState.sort === 'updated' ? ' selected' : ''}>${esc(t('public.sortUpdated'))}</option>
+              <option value="title"${publicFilterState.sort === 'title' ? ' selected' : ''}>${esc(t('public.sortTitle'))}</option>
+              <option value="hymn_no"${publicFilterState.sort === 'hymn_no' ? ' selected' : ''}>${esc(t('public.sortHymnNo'))}</option>
+              <option value="version"${publicFilterState.sort === 'version' ? ' selected' : ''}>${esc(t('public.sortVersion'))}</option>
+            </select>
+          </div>
+        </div>
+        <div id="pub-results"><div class="loading">${esc(t('common.loading'))}</div></div>
+      </section>
+    `;
+
+    const qEl = document.getElementById('pub-q');
+    const dirEl = document.getElementById('pub-dir');
+    const stEl = document.getElementById('pub-status');
+    const sortEl = document.getElementById('pub-sort');
+    const resultsBox = document.getElementById('pub-results');
+
+    let reqSeq = 0;
+    let debounceTimer = null;
+
+    async function fetchAndRender() {
+      const seq = ++reqSeq;
+      resultsBox.innerHTML = `<div class="loading">${esc(t('common.loading'))}</div>`;
+      try {
+        const res = await ACC.publicApi.list(publicFilterState);
+        if (seq !== reqSeq || !resultsBox.isConnected) return;
+        const items = Array.isArray(res && res.items) ? res.items : [];
+        if (!items.length) {
+          resultsBox.innerHTML = `<div class="empty-state">${esc(t('public.empty'))}</div>`;
+          return;
+        }
+        const me = ACC ? ACC.getUser() : null;
+        const meId = me && me.id != null ? String(me.id) : '';
+
+        let html = '<div class="public-table-wrap"><table class="public-table"><thead><tr>';
+        html += `<th>${esc(t('public.colHymnNo'))}</th>`;
+        html += `<th>${esc(t('public.colTitle'))}</th>`;
+        html += `<th>${esc(t('public.colDir'))}</th>`;
+        html += `<th>${esc(t('public.colTranslator'))}</th>`;
+        html += `<th>${esc(t('public.colStatus'))}</th>`;
+        html += `<th>${esc(t('public.colVersion'))}</th>`;
+        html += `<th>${esc(t('public.colUpdated'))}</th>`;
+        html += `<th>${esc(t('public.colStanzas'))}</th>`;
+        html += `<th>${esc(t('public.colDiscussions'))}</th>`;
+        html += '</tr></thead><tbody>';
+
+        for (const it of items) {
+          const [tPrimary, tSecondary] = parallelPair(it.title_zh || it.title || '', it.title_en || '');
+          const mainTitle = tPrimary || tSecondary || it.title || t('mine.untitled');
+          const subTitle = tPrimary && tSecondary && tPrimary !== tSecondary ? tSecondary : '';
+          const tr = it.translator || {};
+          const trName = tr.nickname || t('common.anonymous');
+          const trId = tr.id != null ? String(tr.id) : '';
+          const canMsg = Boolean(trId && trId !== meId);
+          const isFinal = it.status === 'final';
+
+          html += '<tr>';
+          html += `<td data-label="${esc(t('public.colHymnNo'))}">${esc(it.hymn_no || '—')}</td>`;
+          html += `<td class="public-cell-title" data-label="${esc(t('public.colTitle'))}"><a class="public-title-link" href="#/public/${esc(encodeURIComponent(it.id))}">${esc(mainTitle)}</a>${subTitle ? `<span class="public-sub-title">${esc(subTitle)}</span>` : ''}</td>`;
+          html += `<td data-label="${esc(t('public.colDir'))}">${directionBadge(it.direction || '')}</td>`;
+          html += `<td data-label="${esc(t('public.colTranslator'))}"><span class="translator-cell"><span>${esc(trName)}</span>${canMsg ? `<button type="button" class="envelope-btn" data-msg-uid="${esc(trId)}" data-msg-name="${esc(trName)}" data-msg-pid="${esc(it.id)}" data-msg-ptitle="${esc(mainTitle)}" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span></td>`;
+          html += `<td data-label="${esc(t('public.colStatus'))}"><span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span></td>`;
+          html += `<td data-label="${esc(t('public.colVersion'))}">${esc(t('mine.versionBadge', { n: Number(it.version) || 1 }))}</td>`;
+          html += `<td data-label="${esc(t('public.colUpdated'))}">${esc(formatLocalTime(it.updated_at))}</td>`;
+          html += `<td data-label="${esc(t('public.colStanzas'))}">${esc(fmtNum(it.stanza_count || 0))}</td>`;
+          html += `<td data-label="${esc(t('public.colDiscussions'))}"><a href="#/forum?project_id=${esc(encodeURIComponent(it.id))}">${esc(fmtNum(it.discussion_count || 0))}</a></td>`;
+          html += '</tr>';
+        }
+        html += '</tbody></table></div>';
+
+        const page = Number(res.page) || publicFilterState.page;
+        if (page > 1 || res.has_more) {
+          html += '<div class="pagination-bar">';
+          html += `<button type="button" class="btn btn-secondary btn-sm" id="pub-prev"${page <= 1 ? ' disabled' : ''}>${esc(t('common.prevPage'))}</button>`;
+          html += `<span class="muted small">${page}</span>`;
+          html += `<button type="button" class="btn btn-secondary btn-sm" id="pub-next"${!res.has_more ? ' disabled' : ''}>${esc(t('common.nextPage'))}</button>`;
+          html += '</div>';
+        }
+
+        resultsBox.innerHTML = html;
+
+        resultsBox.querySelectorAll('.envelope-btn[data-msg-uid]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            openComposeMessageModal({
+              userId: btn.dataset.msgUid,
+              nickname: btn.dataset.msgName,
+              projectId: btn.dataset.msgPid,
+              projectTitle: btn.dataset.msgPtitle
+            });
+          });
+        });
+
+        const prevBtn = document.getElementById('pub-prev');
+        if (prevBtn) prevBtn.addEventListener('click', () => { publicFilterState.page = Math.max(1, page - 1); fetchAndRender(); });
+        const nextBtn = document.getElementById('pub-next');
+        if (nextBtn) nextBtn.addEventListener('click', () => { publicFilterState.page = page + 1; fetchAndRender(); });
+      } catch (err) {
+        if (seq !== reqSeq) return;
+        resultsBox.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
+      }
+    }
+
+    qEl.addEventListener('input', () => {
+      publicFilterState.q = qEl.value.trim();
+      publicFilterState.page = 1;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(fetchAndRender, 260);
+    });
+    const onFilterChange = () => {
+      publicFilterState.direction = dirEl.value;
+      publicFilterState.status = stEl.value;
+      publicFilterState.sort = sortEl.value;
+      publicFilterState.page = 1;
+      fetchAndRender();
+    };
+    dirEl.addEventListener('change', onFilterChange);
+    stEl.addEventListener('change', onFilterChange);
+    sortEl.addEventListener('change', onFilterChange);
+
+    fetchAndRender();
+  }
+
+  async function renderPublicDetail(id) {
+    setTitle(t('public.pageTitle'));
+    setActiveNav('public');
+    showLoading();
+
+    let proj;
+    try {
+      proj = await ACC.publicApi.get(id);
+    } catch (err) {
+      appEl.innerHTML = `
+        <div class="empty-state">
+          <p>${esc(err && err.status === 404 ? t('public.notFound') : t('common.error', { msg: err && err.message ? err.message : String(err) }))}</p>
+          <p><a class="btn btn-secondary" href="#/public">${esc(t('public.backList'))}</a></p>
+        </div>
+      `;
+      return;
+    }
+
+    const [tPrimary, tSecondary] = parallelPair(proj.title_zh || proj.title || '', proj.title_en || '');
+    const mainTitle = tPrimary || tSecondary || proj.title || t('mine.untitled');
+    const subTitle = tPrimary && tSecondary && tPrimary !== tSecondary ? tSecondary : '';
+    setTitle(mainTitle);
+
+    const tr = proj.translator || {};
+    const trName = tr.nickname || t('common.anonymous');
+    const trId = tr.id != null ? String(tr.id) : '';
+    const me = ACC ? ACC.getUser() : null;
+    const canMsg = Boolean(trId && (!me || String(me.id) !== trId));
+    const isFinal = proj.status === 'final';
+    const d = proj.data || {};
+    const rounds = Array.isArray(d.rounds) ? d.rounds : [];
+    const latest = rounds.length ? rounds[rounds.length - 1] : null;
+
+    appEl.innerHTML = `
+      <p style="margin:0 0 0.75rem"><a href="#/public">← ${esc(t('public.backList'))}</a></p>
+      <section class="card">
+        <div class="project-card-head">
+          <div>
+            ${proj.hymn_no ? `<span class="badge" style="margin-bottom:0.3rem">${esc(proj.hymn_no)}</span>` : ''}
+            <h1 style="margin:0.15rem 0 0;font-size:1.35rem">${esc(mainTitle)}</h1>
+            ${subTitle ? `<p class="muted" style="margin:0.15rem 0 0">${esc(subTitle)}</p>` : ''}
+          </div>
+          <div class="project-badges">
+            ${directionBadge(proj.direction || d.direction || '')}
+            <span class="badge">${esc(t('mine.versionBadge', { n: Number(proj.version) || 1 }))}</span>
+            <span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span>
+          </div>
+        </div>
+        <div class="project-submeta" style="margin:0.55rem 0 0.9rem">
+          <span class="translator-cell">${esc(t('public.colTranslator'))}：<strong>${esc(trName)}</strong>${canMsg ? ` <button type="button" class="envelope-btn" id="pub-detail-msg" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span>
+          <span>${esc(t('mine.updatedAt', { time: formatLocalTime(proj.updated_at) }))}</span>
+        </div>
+        <div id="pub-detail-body"></div>
+        <div class="result-actions" style="margin-top:1rem">
+          <button type="button" class="btn btn-primary btn-sm" id="pub-copy">${esc(t('mine.copyBtn'))}</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="pub-shot">${esc(t('mine.shotBtn'))}</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="pub-share">${esc(t('mine.shareBtn'))}</button>
+          <a class="btn btn-secondary btn-sm" href="#/forum?project_id=${esc(encodeURIComponent(proj.id))}">${esc(t('public.discussBtn'))}${proj.discussion_count ? ` (${fmtNum(proj.discussion_count)})` : ''}</a>
+          ${canMsg ? `<button type="button" class="btn btn-secondary btn-sm" id="pub-msg-btn">${esc(t('public.messageBtn'))}</button>` : ''}
+          <button type="button" class="btn btn-secondary btn-sm" id="pub-report">${esc(t('public.reportBtn'))}</button>
+        </div>
+      </section>
+    `;
+
+    const bodyBox = document.getElementById('pub-detail-body');
+    if (latest && latest.result) {
+      bodyBox.appendChild(renderReadOnlyLinesEl(latest.result, latest.meta || { direction: proj.direction }, latest.edits || {}));
+    } else if (d.sourceText) {
+      const pre = document.createElement('pre');
+      pre.textContent = String(d.sourceText);
+      bodyBox.appendChild(pre);
+    }
+
+    const triggerMsg = () => openComposeMessageModal({ userId: trId, nickname: trName, projectId: proj.id, projectTitle: mainTitle });
+    const msgIcon = document.getElementById('pub-detail-msg');
+    if (msgIcon) msgIcon.addEventListener('click', triggerMsg);
+    const msgBtn = document.getElementById('pub-msg-btn');
+    if (msgBtn) msgBtn.addEventListener('click', triggerMsg);
+
+    document.getElementById('pub-copy').addEventListener('click', async () => {
+      const txt = latest && latest.result
+        ? buildParallelTextForResult(latest.result, latest.meta || { direction: proj.direction }, latest.edits || {})
+        : String(d.sourceText || '');
+      const ok = await copyToClipboard(txt);
+      showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
+    });
+
+    document.getElementById('pub-shot').addEventListener('click', () => {
+      downloadProjectScreenshot(mainTitle, d);
+    });
+
+    document.getElementById('pub-share').addEventListener('click', () => {
+      const txt = latest && latest.result
+        ? buildDraftTextForResult(latest.result, latest.meta || { direction: proj.direction }, latest.edits || {})
+        : String(d.sourceText || '');
+      shareOrCopyText(mainTitle, txt);
+    });
+
+    document.getElementById('pub-report').addEventListener('click', () => {
+      openReportModal('project', proj.id);
+    });
+  }
+
+  /* ---------- Feature 8: Messages / Inbox (#/inbox & #/inbox/:id) ---------- */
+
+  async function renderInbox() {
+    setTitle(t('inbox.pageTitle'));
+    setActiveNav('inbox');
+    if (!ACC || !ACC.isLoggedIn()) {
+      appEl.innerHTML = `
+        <section class="home-hero">
+          <p class="hero-kicker">${esc(t('inbox.kicker'))}</p>
+          <h1>${esc(t('inbox.heroTitle'))}</h1>
+          <p class="hero-intro">${esc(t('inbox.heroIntro'))}</p>
+        </section>
+        <section class="card" id="inbox-login-card">
+          <p>${esc(t('auth.loginRequired'))}</p>
+        </section>
+      `;
+      const card = document.getElementById('inbox-login-card');
+      if (card) card.appendChild(buildLoginPanelEl('#/inbox'));
+      return;
+    }
+
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">${esc(t('inbox.kicker'))}</p>
+        <h1>${esc(t('inbox.heroTitle'))}</h1>
+        <p class="hero-intro">${esc(t('inbox.heroIntro'))}</p>
+      </section>
+      <div id="inbox-body"><div class="loading">${esc(t('common.loading'))}</div></div>
+      <div id="inbox-blocks"></div>
+    `;
+
+    const bodyEl = document.getElementById('inbox-body');
+    const blocksEl = document.getElementById('inbox-blocks');
+    try {
+      const [threads, blocks] = await Promise.all([
+        ACC.messages.threads(),
+        ACC.messages.blocks().catch(() => [])
+      ]);
+
+      if (!threads.length) {
+        bodyEl.innerHTML = `<div class="empty-state">${esc(t('inbox.empty'))}</div>`;
+      } else {
+        let html = '<div class="thread-list">';
+        for (const th of threads) {
+          const other = th.other || {};
+          const otherName = other.nickname || t('common.anonymous');
+          const isUnread = Boolean(th.unread);
+          html += `<a class="thread-item${isUnread ? ' is-unread' : ''}" href="#/inbox/${esc(encodeURIComponent(th.id))}">`;
+          html += '<div class="thread-item-head">';
+          html += `<span><strong>${esc(otherName)}</strong>${isUnread ? ` <span class="unread-badge">${esc(t('inbox.unreadTag'))}</span>` : ''}</span>`;
+          html += `<span class="muted small">${esc(formatLocalTime(th.last_message_at))}</span>`;
+          html += '</div>';
+          if (th.project && th.project.title) {
+            html += `<div class="small muted">${esc(t('inbox.relatedHymn', { title: th.project.title }))}</div>`;
+          }
+          html += `<div class="thread-snippet">${esc(th.last_snippet || '')}</div>`;
+          html += '</a>';
+        }
+        html += '</div>';
+        bodyEl.innerHTML = html;
+      }
+
+      if (blocks.length) {
+        const sec = document.createElement('section');
+        sec.className = 'card';
+        sec.style.marginTop = '1.25rem';
+        sec.innerHTML = `<h2 style="margin:0 0 0.65rem;font-size:1rem">${esc(t('inbox.blockedListHeading'))}</h2>`;
+        const ul = document.createElement('div');
+        ul.className = 'version-list';
+        for (const blk of blocks) {
+          const uid = blk.user_id != null ? blk.user_id : blk.id;
+          const bName = blk.nickname || String(uid || '');
+          const row = document.createElement('div');
+          row.className = 'version-row';
+          row.innerHTML = `<span>${esc(bName)}</span>`;
+          const ub = document.createElement('button');
+          ub.type = 'button';
+          ub.className = 'btn btn-secondary btn-sm';
+          ub.textContent = t('inbox.unblockBtn');
+          ub.addEventListener('click', async () => {
+            ub.disabled = true;
+            try {
+              await ACC.messages.unblock(uid);
+              showBriefToast(t('inbox.unblocked'));
+              renderInbox();
+            } catch (err) {
+              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+              ub.disabled = false;
+            }
+          });
+          row.appendChild(ub);
+          ul.appendChild(row);
+        }
+        sec.appendChild(ul);
+        blocksEl.appendChild(sec);
+      }
+    } catch (err) {
+      bodyEl.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
+    }
+  }
+
+  async function renderInboxThread(threadId) {
+    setTitle(t('inbox.pageTitle'));
+    setActiveNav('inbox');
+    if (!ACC || !ACC.isLoggedIn()) {
+      renderInbox();
+      return;
+    }
+    showLoading();
+
+    let data;
+    let blocks = [];
+    try {
+      [data, blocks] = await Promise.all([
+        ACC.messages.thread(threadId),
+        ACC.messages.blocks().catch(() => [])
+      ]);
+      refreshUnreadCount();
+    } catch (err) {
+      appEl.innerHTML = `
+        <p><a href="#/inbox">← ${esc(t('inbox.backList'))}</a></p>
+        <div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>
+      `;
+      return;
+    }
+
+    const th = (data && data.thread) || {};
+    const msgs = Array.isArray(data && data.messages) ? data.messages : [];
+    const other = th.other || {};
+    const otherId = other.id != null ? String(other.id) : '';
+    const otherName = other.nickname || t('common.anonymous');
+    const isBlocked = blocks.some(b => String(b.user_id != null ? b.user_id : b.id) === otherId);
+
+    appEl.innerHTML = `
+      <p style="margin:0 0 0.75rem"><a href="#/inbox">← ${esc(t('inbox.backList'))}</a></p>
+      <section class="card">
+        <div class="project-card-head">
+          <div>
+            <h1 style="margin:0;font-size:1.25rem">${esc(otherName)}</h1>
+            ${th.project && th.project.title ? `<p class="muted small" style="margin:0.2rem 0 0">${esc(t('inbox.relatedHymn', { title: th.project.title }))}${th.project.id ? ` · <a href="#/public/${esc(encodeURIComponent(th.project.id))}">${esc(t('public.colTitle'))}</a>` : ''}</p>` : ''}
+          </div>
+          <div class="project-actions">
+            ${otherId ? `<button type="button" class="btn btn-secondary btn-sm" id="thread-block-btn">${esc(isBlocked ? t('inbox.unblockBtn') : t('inbox.blockBtn'))}</button>` : ''}
+            ${otherId ? `<button type="button" class="btn btn-secondary btn-sm" id="thread-report-user">${esc(t('inbox.reportBtn'))}</button>` : ''}
+          </div>
+        </div>
+        <div class="msg-list" id="thread-msg-list"></div>
+        <form class="msg-form" id="thread-reply-form">
+          <textarea id="thread-reply-body" maxlength="4000" placeholder="${esc(t('inbox.replyPlaceholder'))}"></textarea>
+          <div style="margin-top:0.5rem;display:flex;justify-content:flex-end">
+            <button type="submit" class="btn btn-primary" id="thread-reply-send">${esc(t('inbox.sendBtn'))}</button>
+          </div>
+        </form>
+      </section>
+    `;
+
+    const msgList = document.getElementById('thread-msg-list');
+    for (const m of msgs) {
+      const bub = document.createElement('div');
+      bub.className = 'msg-bubble ' + (m.from_me ? 'from-me' : 'from-other');
+      const bodyDiv = document.createElement('div');
+      bodyDiv.textContent = String(m.body || '');
+      bub.appendChild(bodyDiv);
+      const meta = document.createElement('div');
+      meta.className = 'msg-meta';
+      const timeSpan = document.createElement('span');
+      timeSpan.textContent = formatLocalTime(m.created_at);
+      meta.appendChild(timeSpan);
+      if (!m.from_me && m.id != null) {
+        const rep = document.createElement('button');
+        rep.type = 'button';
+        rep.className = 'btn btn-secondary btn-sm';
+        rep.style.padding = '0.08rem 0.35rem';
+        rep.style.fontSize = '0.72rem';
+        rep.textContent = t('inbox.reportBtn');
+        rep.addEventListener('click', () => openReportModal('message', m.id));
+        meta.appendChild(rep);
+      }
+      bub.appendChild(meta);
+      msgList.appendChild(bub);
+    }
+
+    const blockBtn = document.getElementById('thread-block-btn');
+    if (blockBtn && otherId) {
+      blockBtn.addEventListener('click', async () => {
+        if (!isBlocked && !window.confirm(t('inbox.confirmBlock', { name: otherName }))) return;
+        blockBtn.disabled = true;
+        try {
+          if (isBlocked) {
+            await ACC.messages.unblock(otherId);
+            showBriefToast(t('inbox.unblocked'));
+          } else {
+            await ACC.messages.block(otherId);
+            showBriefToast(t('inbox.blocked', { name: otherName }));
+          }
+          renderInboxThread(threadId);
+        } catch (err) {
+          showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+          blockBtn.disabled = false;
+        }
+      });
+    }
+
+    const repUserBtn = document.getElementById('thread-report-user');
+    if (repUserBtn && otherId) {
+      repUserBtn.addEventListener('click', () => openReportModal('user', otherId));
+    }
+
+    const form = document.getElementById('thread-reply-form');
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const taEl = document.getElementById('thread-reply-body');
+      const sendBtn = document.getElementById('thread-reply-send');
+      const body = (taEl.value || '').trim();
+      if (!body) {
+        showBriefToast(t('inbox.emptyBody'));
+        taEl.focus();
+        return;
+      }
+      sendBtn.disabled = true;
+      try {
+        await ACC.messages.send(threadId, body);
+        taEl.value = '';
+        renderInboxThread(threadId);
+      } catch (err) {
+        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+        sendBtn.disabled = false;
+      }
+    });
+  }
+
+  /* ---------- Feature 9: Forum (#/forum & #/forum/:postId) ---------- */
+
+  async function openNewForumPostModal(prefillProjectId, onCreated) {
+    if (!ACC || !ACC.isLoggedIn()) {
+      openLoginMenuOrModal();
+      return;
+    }
+    let myPublicProjects = [];
+    try {
+      const mine = await ACC.listCloud();
+      myPublicProjects = mine.filter(p => p && p.is_public);
+    } catch (_) {}
+
+    const wrap = document.createElement('div');
+    wrap.className = 'forum-form';
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '0.65rem';
+
+    const optsHtml = [`<option value="">${esc(t('forum.linkHymnNone'))}</option>`]
+      .concat(myPublicProjects.map(p => `<option value="${esc(p.id)}"${String(p.id) === String(prefillProjectId || '') ? ' selected' : ''}>${esc(p.title || p.title_zh || p.title_en || p.id)}</option>`))
+      .join('');
+
+    wrap.innerHTML = `
+      <div>
+        <label for="fp-title" style="display:block;font-size:0.84rem;margin-bottom:0.25rem">${esc(t('forum.titleLabel'))}</label>
+        <input id="fp-title" type="text" maxlength="200" placeholder="${esc(t('forum.titlePlaceholder'))}">
+      </div>
+      <div>
+        <label for="fp-kind" style="display:block;font-size:0.84rem;margin-bottom:0.25rem">${esc(t('forum.kindLabel'))}</label>
+        <select id="fp-kind">
+          <option value="post">${esc(t('forum.kindPost'))}</option>
+          <option value="question">${esc(t('forum.kindQuestion'))}</option>
+        </select>
+      </div>
+      <div>
+        <label for="fp-project" style="display:block;font-size:0.84rem;margin-bottom:0.25rem">${esc(t('forum.linkHymnLabel'))}</label>
+        <select id="fp-project">${optsHtml}</select>
+        <input id="fp-project-custom" type="text" style="margin-top:0.35rem" value="${esc(prefillProjectId && !myPublicProjects.some(p => String(p.id) === String(prefillProjectId)) ? prefillProjectId : '')}" placeholder="${esc(t('forum.linkHymnCustom'))}">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.25rem">
+          <label for="fp-body" style="font-size:0.84rem">${esc(t('forum.bodyLabel'))}</label>
+          <button type="button" class="btn btn-secondary btn-sm" id="fp-preview-toggle">${esc(t('forum.previewBtn'))}</button>
+        </div>
+        <textarea id="fp-body" placeholder="${esc(t('forum.bodyPlaceholder'))}"></textarea>
+        <div id="fp-preview" class="md-safe card" hidden style="padding:0.7rem;min-height:4rem"></div>
+      </div>
+      <div class="error-text small" id="fp-err"></div>
+    `;
+
+    let previewOn = false;
+    const prevBtn = wrap.querySelector('#fp-preview-toggle');
+    const bodyTa = wrap.querySelector('#fp-body');
+    const prevDiv = wrap.querySelector('#fp-preview');
+    prevBtn.addEventListener('click', () => {
+      previewOn = !previewOn;
+      bodyTa.hidden = previewOn;
+      prevDiv.hidden = !previewOn;
+      prevBtn.textContent = previewOn ? t('forum.writeBtn') : t('forum.previewBtn');
+      if (previewOn) prevDiv.innerHTML = ACC.mdSafe(bodyTa.value);
+    });
+
+    openModal({
+      title: t('forum.newPostBtn'),
+      bodyEl: wrap,
+      wide: true,
+      actions: [
+        { label: t('common.cancel'), className: 'btn btn-secondary', onClick: (m) => m.close() },
+        {
+          id: 'fp-submit-btn',
+          label: t('forum.publishBtn'),
+          className: 'btn btn-primary',
+          onClick: async (m) => {
+            const title = wrap.querySelector('#fp-title').value.trim();
+            const kind = wrap.querySelector('#fp-kind').value;
+            const projSel = wrap.querySelector('#fp-project').value.trim();
+            const projCustom = wrap.querySelector('#fp-project-custom').value.trim();
+            const projectId = projCustom || projSel || null;
+            const bodyMd = bodyTa.value.trim();
+            const errEl = wrap.querySelector('#fp-err');
+            if (!title || !bodyMd) {
+              errEl.textContent = t('inbox.emptyBody');
+              return;
+            }
+            const btn = m.el.querySelector('#fp-submit-btn');
+            if (btn) btn.disabled = true;
+            try {
+              const body = { title, kind, body_md: bodyMd };
+              if (projectId) body.project_id = projectId;
+              const created = await ACC.forum.create(body);
+              m.close();
+              showBriefToast(t('forum.published'));
+              if (created && created.id) {
+                location.hash = `#/forum/${encodeURIComponent(created.id)}`;
+              } else if (typeof onCreated === 'function') {
+                onCreated();
+              }
+            } catch (err) {
+              errEl.textContent = t('common.error', { msg: err && err.message ? err.message : String(err) });
+              if (btn) btn.disabled = false;
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  async function renderForumList(queryParams) {
+    setTitle(t('forum.pageTitle'));
+    setActiveNav('forum');
+    const initProjectId = queryParams.get('project_id') || '';
+    const state = {
+      q: queryParams.get('q') || '',
+      kind: queryParams.get('kind') || '',
+      project_id: initProjectId,
+      page: 1
+    };
+
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">${esc(t('forum.kicker'))}</p>
+        <h1>${esc(t('forum.heroTitle'))}</h1>
+        <p class="hero-intro">${esc(t('forum.heroIntro'))}</p>
+      </section>
+      <section class="card">
+        <div class="mine-toolbar">
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;flex:1 1 16rem">
+            <input id="forum-q" type="text" value="${esc(state.q)}" placeholder="${esc(t('forum.searchPlaceholder'))}" style="flex:1 1 12rem;padding:0.45rem 0.65rem;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-family:inherit">
+            <select id="forum-kind" style="padding:0.45rem 0.65rem;border:1px solid var(--border);border-radius:4px;background:var(--bg);color:var(--text);font-family:inherit">
+              <option value="">${esc(t('forum.kindAll'))}</option>
+              <option value="post"${state.kind === 'post' ? ' selected' : ''}>${esc(t('forum.kindPost'))}</option>
+              <option value="question"${state.kind === 'question' ? ' selected' : ''}>${esc(t('forum.kindQuestion'))}</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-primary" id="forum-new-btn">${esc(t('forum.newPostBtn'))}</button>
+        </div>
+        <div id="forum-project-chip"></div>
+        <div id="forum-list-box"><div class="loading">${esc(t('common.loading'))}</div></div>
+      </section>
+    `;
+
+    const qEl = document.getElementById('forum-q');
+    const kindEl = document.getElementById('forum-kind');
+    const chipBox = document.getElementById('forum-project-chip');
+    const listBox = document.getElementById('forum-list-box');
+    const newBtn = document.getElementById('forum-new-btn');
+
+    function renderProjectChip() {
+      if (!state.project_id) {
+        chipBox.textContent = '';
+        return;
+      }
+      chipBox.innerHTML = `<div class="filter-chip"><span>${esc(t('forum.filteredByProject', { title: state.project_id }))}</span><button type="button" class="btn btn-secondary btn-sm" id="forum-clear-proj">${esc(t('forum.clearFilter'))}</button></div>`;
+      const clr = document.getElementById('forum-clear-proj');
+      if (clr) clr.addEventListener('click', () => { state.project_id = ''; state.page = 1; renderProjectChip(); loadPosts(); });
+    }
+    renderProjectChip();
+
+    newBtn.addEventListener('click', () => {
+      openNewForumPostModal(state.project_id, loadPosts);
+    });
+
+    let seq = 0;
+    let deb = null;
+    async function loadPosts() {
+      const mySeq = ++seq;
+      listBox.innerHTML = `<div class="loading">${esc(t('common.loading'))}</div>`;
+      try {
+        const res = await ACC.forum.list(state);
+        if (mySeq !== seq || !listBox.isConnected) return;
+        const items = Array.isArray(res && res.items) ? res.items : [];
+        if (!items.length) {
+          listBox.innerHTML = `<div class="empty-state">${esc(t('forum.empty'))}</div>`;
+          return;
+        }
+        const me = ACC ? ACC.getUser() : null;
+        const meId = me && me.id != null ? String(me.id) : '';
+        let html = '<div class="forum-list">';
+        for (const p of items) {
+          const author = p.author || {};
+          const aName = author.nickname || t('common.anonymous');
+          const aId = author.id != null ? String(author.id) : '';
+          const canMsg = Boolean(aId && aId !== meId);
+          const rc = Number(p.reply_count) || 0;
+          const replyStr = rc === 1 ? t('forum.repliesCountOne') : t('forum.repliesCount', { n: fmtNum(rc) });
+          html += '<article class="forum-card">';
+          html += '<div class="forum-card-head">';
+          html += `<span class="forum-kind-badge${p.kind === 'question' ? ' kind-question' : ''}">${esc(p.kind === 'question' ? t('forum.kindQuestion') : t('forum.kindPost'))}</span>`;
+          html += `<a class="forum-card-title" href="#/forum/${esc(encodeURIComponent(p.id))}">${esc(p.title || '')}</a>`;
+          html += '</div>';
+          html += '<div class="forum-meta">';
+          html += `<span class="translator-cell"><span>${esc(aName)}</span>${canMsg ? `<button type="button" class="envelope-btn" data-msg-uid="${esc(aId)}" data-msg-name="${esc(aName)}" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span>`;
+          if (p.project && p.project.id) {
+            html += `<a href="#/public/${esc(encodeURIComponent(p.project.id))}">${esc(p.project.title || p.project.id)}</a>`;
+          }
+          html += `<span>${esc(replyStr)}</span>`;
+          html += `<span>${esc(formatLocalTime(p.updated_at || p.created_at))}</span>`;
+          html += '</div>';
+          html += '</article>';
+        }
+        html += '</div>';
+        if (state.page > 1 || res.has_more) {
+          html += '<div class="pagination-bar">';
+          html += `<button type="button" class="btn btn-secondary btn-sm" id="forum-prev"${state.page <= 1 ? ' disabled' : ''}>${esc(t('common.prevPage'))}</button>`;
+          html += `<span class="muted small">${state.page}</span>`;
+          html += `<button type="button" class="btn btn-secondary btn-sm" id="forum-next"${!res.has_more ? ' disabled' : ''}>${esc(t('common.nextPage'))}</button>`;
+          html += '</div>';
+        }
+        listBox.innerHTML = html;
+
+        listBox.querySelectorAll('.envelope-btn[data-msg-uid]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            openComposeMessageModal({ userId: btn.dataset.msgUid, nickname: btn.dataset.msgName });
+          });
+        });
+        const prevBtn = document.getElementById('forum-prev');
+        if (prevBtn) prevBtn.addEventListener('click', () => { state.page = Math.max(1, state.page - 1); loadPosts(); });
+        const nextBtn = document.getElementById('forum-next');
+        if (nextBtn) nextBtn.addEventListener('click', () => { state.page++; loadPosts(); });
+      } catch (err) {
+        if (mySeq !== seq) return;
+        listBox.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
+      }
+    }
+
+    qEl.addEventListener('input', () => {
+      state.q = qEl.value.trim();
+      state.page = 1;
+      clearTimeout(deb);
+      deb = setTimeout(loadPosts, 260);
+    });
+    kindEl.addEventListener('change', () => {
+      state.kind = kindEl.value;
+      state.page = 1;
+      loadPosts();
+    });
+
+    loadPosts();
+  }
+
+  function buildReplyTreeFlat(replies) {
+    const byParent = new Map();
+    const ids = new Set(replies.map(r => String(r.id)));
+    for (const r of replies) {
+      const pid = (r.parent_id != null && ids.has(String(r.parent_id))) ? String(r.parent_id) : '';
+      if (!byParent.has(pid)) byParent.set(pid, []);
+      byParent.get(pid).push(r);
+    }
+    const out = [];
+    const visited = new Set();
+    function walk(parentKey, depth) {
+      const list = byParent.get(parentKey) || [];
+      for (const r of list) {
+        const rid = String(r.id);
+        if (visited.has(rid)) continue;
+        visited.add(rid);
+        out.push({ reply: r, depth: Math.min(4, depth) });
+        walk(rid, depth + 1);
+      }
+    }
+    walk('', 0);
+    // Append any orphans just in case
+    for (const r of replies) {
+      if (!visited.has(String(r.id))) out.push({ reply: r, depth: 0 });
+    }
+    return out;
+  }
+
+  function openEditForumItemModal(item, isPost, onSaved) {
+    const wrap = document.createElement('div');
+    wrap.className = 'forum-form';
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '0.55rem';
+    wrap.innerHTML = `
+      ${isPost ? `<div><label for="edit-f-title" style="display:block;font-size:0.84rem;margin-bottom:0.25rem">${esc(t('forum.titleLabel'))}</label><input id="edit-f-title" type="text" value="${esc(item.title || '')}"></div>` : ''}
+      <div><label for="edit-f-body" style="display:block;font-size:0.84rem;margin-bottom:0.25rem">${esc(t('forum.bodyLabel'))}</label><textarea id="edit-f-body">${esc(item.body_md || '')}</textarea></div>
+      <div class="error-text small" id="edit-f-err"></div>
+    `;
+    openModal({
+      title: t('common.edit'),
+      bodyEl: wrap,
+      wide: true,
+      actions: [
+        { label: t('common.cancel'), className: 'btn btn-secondary', onClick: (m) => m.close() },
+        {
+          label: t('common.save'),
+          className: 'btn btn-primary',
+          onClick: async (m) => {
+            const bodyMd = wrap.querySelector('#edit-f-body').value.trim();
+            const titleEl = wrap.querySelector('#edit-f-title');
+            const errEl = wrap.querySelector('#edit-f-err');
+            if (!bodyMd) { errEl.textContent = t('inbox.emptyBody'); return; }
+            const payload = { body_md: bodyMd };
+            if (isPost && titleEl) payload.title = titleEl.value.trim();
+            try {
+              await ACC.forum.edit(item.id, payload);
+              m.close();
+              showBriefToast(t('forum.updated'));
+              if (typeof onSaved === 'function') onSaved();
+            } catch (err) {
+              errEl.textContent = t('common.error', { msg: err && err.message ? err.message : String(err) });
+            }
+          }
+        }
+      ]
+    });
+  }
+
+  async function renderForumPost(postId) {
+    setTitle(t('forum.pageTitle'));
+    setActiveNav('forum');
+    showLoading();
+
+    let data;
+    try {
+      data = await ACC.forum.get(postId);
+    } catch (err) {
+      appEl.innerHTML = `
+        <p><a href="#/forum">← ${esc(t('forum.backList'))}</a></p>
+        <div class="empty-state">${esc(err && err.status === 404 ? t('forum.notFound') : t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>
+      `;
+      return;
+    }
+
+    const post = (data && data.post) || {};
+    const replies = Array.isArray(data && data.replies) ? data.replies : [];
+    setTitle(post.title || t('forum.pageTitle'));
+
+    const author = post.author || {};
+    const aName = author.nickname || t('common.anonymous');
+    const aId = author.id != null ? String(author.id) : '';
+    const me = ACC ? ACC.getUser() : null;
+    const meId = me && me.id != null ? String(me.id) : '';
+    const loggedIn = Boolean(ACC && ACC.isLoggedIn());
+    const canMsgAuthor = Boolean(aId && aId !== meId);
+
+    appEl.innerHTML = `
+      <p style="margin:0 0 0.75rem"><a href="#/forum">← ${esc(t('forum.backList'))}</a></p>
+      <article class="card">
+        <div class="forum-card-head" style="margin-bottom:0.45rem">
+          <span class="forum-kind-badge${post.kind === 'question' ? ' kind-question' : ''}">${esc(post.kind === 'question' ? t('forum.kindQuestion') : t('forum.kindPost'))}</span>
+          <h1 style="margin:0;font-size:1.3rem">${esc(post.title || '')}</h1>
+        </div>
+        <div class="forum-meta" style="margin-bottom:0.85rem">
+          <span class="translator-cell"><strong>${esc(aName)}</strong>${canMsgAuthor ? ` <button type="button" class="envelope-btn" id="post-msg-author" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span>
+          ${post.project && post.project.id ? `<a href="#/public/${esc(encodeURIComponent(post.project.id))}">${esc(post.project.title || post.project.id)}</a>` : ''}
+          <span>${esc(formatLocalTime(post.created_at))}${post.edited_at ? ' ' + esc(t('forum.editedTag')) : ''}</span>
+        </div>
+        <div class="md-safe" id="post-body-md"></div>
+        <div class="project-actions" style="margin-top:0.9rem">
+          ${post.mine ? `<button type="button" class="btn btn-secondary btn-sm" id="post-edit-btn">${esc(t('common.edit'))}</button>` : ''}
+          ${post.mine ? `<button type="button" class="btn btn-danger btn-sm" id="post-del-btn">${esc(t('common.delete'))}</button>` : ''}
+          <button type="button" class="btn btn-secondary btn-sm" id="post-report-btn">${esc(t('public.reportBtn'))}</button>
+        </div>
+      </article>
+
+      <section style="margin-top:1.15rem">
+        <h2 style="font-size:1.05rem;margin:0 0 0.5rem">${esc(replies.length === 1 ? t('forum.repliesCountOne') : t('forum.repliesCount', { n: fmtNum(replies.length) }))}</h2>
+        <div class="reply-list" id="forum-replies"></div>
+      </section>
+
+      <section class="card" style="margin-top:1rem" id="forum-reply-box"></section>
+    `;
+
+    document.getElementById('post-body-md').innerHTML = ACC.mdSafe(post.body_md || '');
+
+    const msgAuthorBtn = document.getElementById('post-msg-author');
+    if (msgAuthorBtn) {
+      msgAuthorBtn.addEventListener('click', () => openComposeMessageModal({
+        userId: aId,
+        nickname: aName,
+        projectId: post.project && post.project.id ? post.project.id : null,
+        projectTitle: post.project && post.project.title ? post.project.title : ''
+      }));
+    }
+
+    const editPostBtn = document.getElementById('post-edit-btn');
+    if (editPostBtn) {
+      editPostBtn.addEventListener('click', () => openEditForumItemModal(post, true, () => renderForumPost(postId)));
+    }
+    const delPostBtn = document.getElementById('post-del-btn');
+    if (delPostBtn) {
+      delPostBtn.addEventListener('click', async () => {
+        if (!window.confirm(t('forum.confirmDelete'))) return;
+        try {
+          await ACC.forum.remove(post.id);
+          showBriefToast(t('forum.deleted'));
+          location.hash = '#/forum';
+        } catch (err) {
+          showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+        }
+      });
+    }
+    document.getElementById('post-report-btn').addEventListener('click', () => openReportModal('post', post.id));
+
+    let replyParentId = null;
+    let replyParentName = '';
+    const replyBox = document.getElementById('forum-reply-box');
+
+    function updateReplyTargetUi() {
+      const targetEl = document.getElementById('reply-target-indicator');
+      if (!targetEl) return;
+      if (replyParentId) {
+        targetEl.hidden = false;
+        targetEl.innerHTML = `<span>${esc(t('forum.replyingTo', { name: replyParentName }))}</span> <button type="button" class="btn btn-secondary btn-sm" id="clear-reply-target">${esc(t('common.cancel'))}</button>`;
+        const clr = document.getElementById('clear-reply-target');
+        if (clr) clr.addEventListener('click', () => { replyParentId = null; replyParentName = ''; updateReplyTargetUi(); });
+      } else {
+        targetEl.hidden = true;
+        targetEl.textContent = '';
+      }
+    }
+
+    const repliesEl = document.getElementById('forum-replies');
+    const flatReplies = buildReplyTreeFlat(replies);
+    for (const entry of flatReplies) {
+      const r = entry.reply;
+      const card = document.createElement('div');
+      card.className = `reply-card reply-depth-${entry.depth}`;
+      if (r.deleted) {
+        card.innerHTML = `<p class="reply-deleted" style="margin:0">${esc(t('forum.deletedText'))}</p>`;
+        repliesEl.appendChild(card);
+        continue;
+      }
+      const rAuth = r.author || {};
+      const rName = rAuth.nickname || t('common.anonymous');
+      const rAid = rAuth.id != null ? String(rAuth.id) : '';
+      const canMsgR = Boolean(rAid && rAid !== meId);
+
+      const meta = document.createElement('div');
+      meta.className = 'forum-meta';
+      meta.style.marginBottom = '0.4rem';
+      meta.innerHTML = `
+        <span class="translator-cell"><strong>${esc(rName)}</strong>${canMsgR ? ` <button type="button" class="envelope-btn" data-msg-r="1" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span>
+        <span>${esc(formatLocalTime(r.created_at))}${r.edited_at ? ' ' + esc(t('forum.editedTag')) : ''}</span>
+      `;
+      const rMsgBtn = meta.querySelector('[data-msg-r]');
+      if (rMsgBtn) rMsgBtn.addEventListener('click', () => openComposeMessageModal({ userId: rAid, nickname: rName }));
+
+      const body = document.createElement('div');
+      body.className = 'md-safe';
+      body.innerHTML = ACC.mdSafe(r.body_md || '');
+
+      const acts = document.createElement('div');
+      acts.className = 'project-actions';
+      acts.style.marginTop = '0.5rem';
+
+      const repBtn = document.createElement('button');
+      repBtn.type = 'button';
+      repBtn.className = 'btn btn-secondary btn-sm';
+      repBtn.textContent = t('forum.replyBtn');
+      repBtn.addEventListener('click', () => {
+        if (!loggedIn) { openLoginMenuOrModal(); return; }
+        replyParentId = r.id;
+        replyParentName = rName;
+        updateReplyTargetUi();
+        const ta = document.getElementById('forum-reply-ta');
+        if (ta) { ta.scrollIntoView({ behavior: 'smooth', block: 'center' }); ta.focus(); }
+      });
+      acts.appendChild(repBtn);
+
+      if (r.mine) {
+        const eb = document.createElement('button');
+        eb.type = 'button';
+        eb.className = 'btn btn-secondary btn-sm';
+        eb.textContent = t('common.edit');
+        eb.addEventListener('click', () => openEditForumItemModal(r, false, () => renderForumPost(postId)));
+        acts.appendChild(eb);
+
+        const db = document.createElement('button');
+        db.type = 'button';
+        db.className = 'btn btn-danger btn-sm';
+        db.textContent = t('common.delete');
+        db.addEventListener('click', async () => {
+          if (!window.confirm(t('forum.confirmDelete'))) return;
+          try {
+            await ACC.forum.remove(r.id);
+            showBriefToast(t('forum.deleted'));
+            renderForumPost(postId);
+          } catch (err) {
+            showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+          }
+        });
+        acts.appendChild(db);
+      }
+
+      const reportBtn = document.createElement('button');
+      reportBtn.type = 'button';
+      reportBtn.className = 'btn btn-secondary btn-sm';
+      reportBtn.textContent = t('public.reportBtn');
+      reportBtn.addEventListener('click', () => openReportModal('post', r.id));
+      acts.appendChild(reportBtn);
+
+      card.appendChild(meta);
+      card.appendChild(body);
+      card.appendChild(acts);
+      repliesEl.appendChild(card);
+    }
+
+    if (!loggedIn) {
+      replyBox.innerHTML = `<p style="margin:0 0 0.6rem">${esc(t('forum.loginToPost'))}</p>`;
+      const signInBtn = document.createElement('button');
+      signInBtn.type = 'button';
+      signInBtn.className = 'btn btn-primary btn-sm';
+      signInBtn.textContent = t('auth.signIn');
+      signInBtn.addEventListener('click', () => openLoginMenuOrModal());
+      replyBox.appendChild(signInBtn);
+    } else {
+      replyBox.innerHTML = `
+        <form class="forum-form" id="forum-reply-form">
+          <div id="reply-target-indicator" class="filter-chip" hidden></div>
+          <label for="forum-reply-ta" style="display:block;font-size:0.84rem;margin-bottom:0.3rem">${esc(t('forum.bodyLabel'))}</label>
+          <textarea id="forum-reply-ta" placeholder="${esc(t('forum.replyPlaceholder'))}"></textarea>
+          <div style="margin-top:0.55rem;display:flex;justify-content:flex-end">
+            <button type="submit" class="btn btn-primary" id="forum-reply-submit">${esc(t('forum.replyBtn'))}</button>
+          </div>
+        </form>
+      `;
+      document.getElementById('forum-reply-form').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const taEl = document.getElementById('forum-reply-ta');
+        const btn = document.getElementById('forum-reply-submit');
+        const bodyMd = (taEl.value || '').trim();
+        if (!bodyMd) {
+          showBriefToast(t('inbox.emptyBody'));
+          taEl.focus();
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const payload = { body_md: bodyMd };
+          if (replyParentId) payload.parent_id = replyParentId;
+          await ACC.forum.reply(postId, payload);
+          showBriefToast(t('forum.replySent'));
+          renderForumPost(postId);
+        } catch (err) {
+          showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+          btn.disabled = false;
+        }
+      });
+    }
+  }
+
+  let lastCommittedHash = '';
+  let revertingHash = false;
+
   function route() {
-    closeAllNavMenus();
-    if (typeof closeBasisTooltip === 'function') closeBasisTooltip();
-    if (typeof hideMarkFloatBtn === 'function') hideMarkFloatBtn();
+    if (revertingHash) {
+      revertingHash = false;
+      return;
+    }
     const rawHash = location.hash || '#/';
     const qIdx = rawHash.indexOf('?');
     const path = (qIdx === -1 ? rawHash : rawHash.slice(0, qIdx)).replace(/^#/, '') || '/';
     const queryParams = qIdx === -1 ? new URLSearchParams() : new URLSearchParams(rawHash.slice(qIdx + 1));
     const normalized = path.length > 1 ? path.replace(/\/+$/, '') : path;
 
+    const prevPath = (lastCommittedHash || '#/').replace(/^#/, '').split('?')[0] || '/';
+    const wasHome = prevPath === '/' || prevPath === '' || prevPath === '/index.html';
+    const isNowHome = normalized === '/' || normalized === '' || normalized === '/index.html';
+    if (lastCommittedHash && wasHome && !isNowHome && hasUnsavedEdits()) {
+      if (!window.confirm(t('trans.unsavedWarn'))) {
+        revertingHash = true;
+        location.hash = lastCommittedHash;
+        return;
+      }
+    }
+    lastCommittedHash = rawHash;
+
+    closeAllNavMenus();
+    closeAccountMenu();
+    if (typeof closeBasisTooltip === 'function') closeBasisTooltip();
+    if (typeof hideMarkFloatBtn === 'function') hideMarkFloatBtn();
+
     if (normalized === '/' || normalized === '' || normalized === '/index.html') {
       renderHome();
+    } else if (normalized === '/auth-done') {
+      renderAuthDone(queryParams);
+    } else if (normalized === '/mine') {
+      renderMine();
+    } else if (normalized === '/public') {
+      renderPublicList();
+    } else if (normalized.startsWith('/public/')) {
+      const id = decodeURIComponent(normalized.slice('/public/'.length));
+      renderPublicDetail(id);
+    } else if (normalized === '/inbox') {
+      renderInbox();
+    } else if (normalized.startsWith('/inbox/')) {
+      const tid = decodeURIComponent(normalized.slice('/inbox/'.length));
+      renderInboxThread(tid);
+    } else if (normalized === '/forum') {
+      renderForumList(queryParams);
+    } else if (normalized.startsWith('/forum/')) {
+      const pid = decodeURIComponent(normalized.slice('/forum/'.length));
+      renderForumPost(pid);
     } else if (normalized === '/search') {
       renderSearch();
     } else if (normalized === '/hymns') {
@@ -5354,9 +8684,12 @@
       nextBtn.addEventListener('click', () => next());
     }
 
-    async function showStep(index) {
+    async function showStep(index, direction) {
       if (!active) return;
-      if (index < 0) index = 0;
+      const dir = direction === -1 ? -1 : 1;
+      if (index < 0) {
+        return;
+      }
       if (index >= steps.length) {
         end();
         return;
@@ -5376,13 +8709,16 @@
         }
       }
 
-      const target = await waitForElement(step.selector, token, 2500);
+      const timeoutMs = step.optional ? 150 : 2500;
+      const target = await waitForElement(step.selector, token, timeoutMs);
       if (!active || token !== stepToken) return;
       if (!target) {
-        if (index + 1 < steps.length) {
-          showStep(index + 1);
+        if (dir === -1) {
+          if (index - 1 >= 0) showStep(index - 1, -1);
+          else end();
         } else {
-          end();
+          if (index + 1 < steps.length) showStep(index + 1, 1);
+          else end();
         }
         return;
       }
@@ -5445,7 +8781,7 @@
 
     function prev() {
       if (!active || currentIndex <= 0) return;
-      showStep(currentIndex - 1);
+      showStep(currentIndex - 1, -1);
     }
 
     function end() {
@@ -5530,7 +8866,33 @@
     captureHomeDraftState();
     captureCounterDraftState();
     initFooterVersion();
+    renderAccountChip();
     route();
+  });
+
+  if (ACC && typeof ACC.onChange === 'function') {
+    ACC.onChange(() => {
+      renderAccountChip();
+      refreshUnreadCount();
+    });
+  }
+
+  document.addEventListener('click', (ev) => {
+    const chip = document.getElementById('account-chip');
+    if (accountMenuOpen && chip && !chip.contains(ev.target)) {
+      closeAccountMenu();
+    }
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && accountMenuOpen) closeAccountMenu();
+  });
+
+  window.addEventListener('beforeunload', (ev) => {
+    if (hasUnsavedEdits()) {
+      ev.preventDefault();
+      ev.returnValue = '';
+    }
   });
 
   window.addEventListener('hashchange', route);
@@ -5541,7 +8903,14 @@
     initThemeSwitcher();
     initOfflineWatcher();
     initFooterVersion();
+    renderAccountChip();
+    initUnreadPolling();
+    if (ACC && ACC.isLoggedIn()) {
+      ACC.refreshMe().then(() => renderAccountChip()).catch(() => {});
+      refreshUnreadCount();
+    }
     route();
+    resumePendingJobs();
     tour.maybeAutoStart();
   });
   initServiceWorker();

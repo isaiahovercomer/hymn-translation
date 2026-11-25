@@ -1,4 +1,4 @@
-const VERSION = '1.6.5';
+const VERSION = '2.0.0';
 const SHELL_CACHE = `hymn-v${VERSION}`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
   'index.html',
   'style.css',
   'i18n.js',
+  'account.js',
   'app.js',
   'config.js',
   'md.js',
