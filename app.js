@@ -1451,54 +1451,17 @@
     return rhymeGroupsPromise;
   }
 
-  async function buildRhymeHints(limitPerGroup) {
-    const groups = await loadRhymeGroups();
-    const out = [];
-    for (const group of groups) {
-      const words = [];
-      for (const entry of group.entries) {
-        if (!entry.word) continue;
-        if (words.includes(entry.word)) continue;
-        words.push(entry.word);
-        if (words.length >= (limitPerGroup || 8)) break;
-      }
-      if (words.length) out.push({ key: group.key, words });
-    }
-    return out;
-  }
-
-  function buildTranslationPrompt() {
-    return '';
-  }
-
-  async function buildPromptForText(text, direction, countValues) {
+  async function buildRefsForText(text, direction) {
     const dir = direction || detectDirection(text);
-    const content = translationContentLines(text);
-    const counts = content.map((line, i) => {
-      if (countValues && countValues[i]) return countValues[i];
-      return targetCountForLine(line, dir);
-    });
     let refs = [];
-    let rhymeHints = [];
     try {
       refs = await retrieveSimilarRefs(text, dir, 40);
     } catch (_) {
       refs = [];
     }
-    if (dir === 'en->zh') {
-      try {
-        rhymeHints = await buildRhymeHints(8);
-      } catch (_) {
-        rhymeHints = [];
-      }
-    }
-    return {
-      prompt: buildTranslationPrompt(text, dir, refs, rhymeHints, counts),
-      refs,
-      counts,
-      direction: dir
-    };
+    return { refs, direction: dir };
   }
+
 
   async function copyToClipboard(text) {
     const value = String(text == null ? '' : text);
@@ -1632,7 +1595,6 @@
             direction: r.meta && r.meta.direction || '',
             title: r.meta && r.meta.title || '',
             refs: r.meta && Array.isArray(r.meta.refs) ? r.meta.refs : [],
-            prompt: r.meta && r.meta.prompt || '',
             stanzaStarts: r.meta && Array.isArray(r.meta.stanzaStarts) ? r.meta.stanzaStarts : [],
             candidates: r.meta && Array.isArray(r.meta.candidates) ? r.meta.candidates : []
           },
@@ -2924,7 +2886,6 @@
 
         <div class="tool-actions">
           <button type="button" class="btn btn-primary" id="generate-btn">${esc(t('home.generateBtn'))}</button>
-          <button type="button" class="btn btn-secondary" id="prompt-btn">${esc(t('home.promptBtn'))}</button>
         </div>
         <div class="gen-status" id="gen-status" role="status"></div>
         <div id="trans-result"></div>
@@ -2959,12 +2920,10 @@
     const status = document.getElementById('gen-status');
     const resultBox = document.getElementById('trans-result');
     const generateBtn = document.getElementById('generate-btn');
-    const promptBtn = document.getElementById('prompt-btn');
 
     const state = {
       refs: [],
       candidates: [],
-      prompt: '',
       result: null,
       stanzaStarts: [],
       extractedTitle: '',
@@ -3188,7 +3147,6 @@
       state.busy = busy;
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
       generateBtn.disabled = busy || offline;
-      promptBtn.disabled = busy;
       dirSel.disabled = busy;
       urlBtn.disabled = busy || state.extracting;
       const retransBtn = document.getElementById('retranslate-btn');
@@ -3204,51 +3162,6 @@
         retransBtn.disabled = state.busy || offline;
       }
     };
-
-    async function makePrompt() {
-      const text = ta.value.trim();
-      if (!text) {
-        status.textContent = t('home.errNoSource');
-        return null;
-      }
-      const counts = parseCountsInput(countsInput.value);
-      if (counts.error) {
-        status.textContent = counts.error;
-        return null;
-      }
-      const content = translationContentLines(text);
-      if (counts.values && counts.values.length !== content.length) {
-        status.textContent = t('home.errCountsMismatch', { counts: counts.values.length, lines: content.length });
-        return null;
-      }
-      if (guardWrongDirection(text)) return null;
-      const dir = currentDirection();
-      if (!dir) {
-        status.textContent = t('home.errNoDir');
-        return null;
-      }
-      status.innerHTML = `<span class="spinner"></span>${esc(t('home.statusBuildingPrompt'))}`;
-      const built = await buildPromptForText(text, dir, counts.values);
-      state.refs = built.refs;
-      state.prompt = built.prompt;
-      return built;
-    }
-
-    promptBtn.addEventListener('click', async () => {
-      if (state.busy) return;
-      setBusy(true);
-      try {
-        const built = await makePrompt();
-        if (!built) return;
-        const ok = await copyToClipboard(built.prompt);
-        status.textContent = ok ? t('home.statusPromptCopied') : t('home.statusPromptCopyFail');
-        resultBox.innerHTML = `<div class="section-ornament"><span>${esc(t('home.promptSection'))}</span></div><details class="prompt-details" open><summary>${esc(t('home.promptSummary'))}</summary><textarea class="prompt-fallback visible" readonly>${esc(built.prompt)}</textarea></details>`;
-      } catch (err) {
-        status.textContent = t('home.statusPromptError', { msg: err && err.message ? err.message : String(err) });
-      } finally {
-        setBusy(false);
-      }
-    });
 
     async function executeTranslate(isRetranslate) {
       if (state.busy) return;
@@ -3291,16 +3204,13 @@
       let abort = null;
       try {
         let builtRefs = state.refs;
-        let builtPrompt = state.prompt;
         let candidates = state.candidates;
 
         if (!isRetranslate || !builtRefs.length) {
           status.innerHTML = `<span class="spinner"></span>${esc(t('home.statusSearchingCorpus'))}`;
-          const built = await buildPromptForText(text, dir, counts.values);
+          const built = await buildRefsForText(text, dir);
           builtRefs = built.refs;
-          builtPrompt = built.prompt;
           state.refs = builtRefs;
-          state.prompt = builtPrompt;
           try {
             candidates = await buildCandidatesForRefs(builtRefs);
           } catch (_) {
@@ -3379,7 +3289,6 @@
           direction: dir,
           title: roundTitle,
           refs: builtRefs,
-          prompt: builtPrompt,
           stanzaStarts: state.stanzaStarts,
           candidates
         };
@@ -3458,7 +3367,6 @@
       state.extractedTitle = homeDraftState.extractedTitle || transSession.title || curMeta.title || '';
       state.refs = curMeta.refs || [];
       state.candidates = curMeta.candidates || [];
-      state.prompt = curMeta.prompt || '';
       state.stanzaStarts = curMeta.stanzaStarts || stanzaStartsFromText(ta.value);
       refresh();
       renderActiveRound();

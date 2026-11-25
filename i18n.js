@@ -129,9 +129,8 @@
       'home.hintWrongDirEnZh': '改為英譯中',
       'home.previewHeadSyllables': '逐行原文與音節',
       'home.previewHeadChars': '逐行原文與字數',
-      'home.offlineNotice': '離線時無法產生初譯，可用「只複製提示詞」',
+      'home.offlineNotice': '離線時無法產生初譯，請連線後再試。',
       'home.generateBtn': '產生初譯',
-      'home.promptBtn': '只複製提示詞',
       'home.otherTools': '其他工具',
       'home.quickSearchTitle': '搜尋',
       'home.quickSearchDesc': '用關鍵詞（可交集、聯集、排除）與字數、音節條件，找到詩歌中的對應行。',
@@ -160,12 +159,6 @@
       'home.errNoSource': '請先貼上詩歌原文。',
       'home.errCountsMismatch': '音符數有 {counts} 個，但原文有 {lines} 行；請調整後再試。',
       'home.errNoDir': '無法判斷翻譯方向，請改選「英譯中」或「中譯英」。',
-      'home.statusBuildingPrompt': '正在檢索語料庫並整理提示詞…',
-      'home.statusPromptCopied': '提示詞已複製到剪貼簿。',
-      'home.statusPromptCopyFail': '無法自動複製，請從下方提示詞手動選取。',
-      'home.promptSection': '提示詞',
-      'home.promptSummary': '已整理的完整提示詞',
-      'home.statusPromptError': '整理提示詞時發生錯誤：{msg}',
       'home.statusSearchingCorpus': '正在檢索語料庫…',
       'home.actionRetranslating': '正在重新翻譯',
       'home.actionGenerating': '正在參考語料庫產生初譯',
@@ -173,8 +166,8 @@
       'home.errServiceUnavailable': '生成服務暫時無法使用',
       'home.errIncompleteResponse': '生成服務回傳格式不完整，請稍後再試。',
       'home.statusDone': '完成（第 {round} 輪），共 {lines} 行（{sec} 秒）。',
-      'home.statusTimeout': '生成逾時（150 秒）。可先按「只複製提示詞」，把提示詞貼到其他工具使用。',
-      'home.statusError': '{msg}。可先按「只複製提示詞」，把提示詞貼到其他工具使用。',
+      'home.statusTimeout': '生成逾時（150 秒），請稍後再試。',
+      'home.statusError': '{msg}。請稍後再試。',
 
       'trans.sectionTitle': '初譯結果',
       'trans.roundBadge': '第 {n} 輪',
@@ -531,9 +524,8 @@
       'home.hintWrongDirEnZh': 'Switch to EN → ZH',
       'home.previewHeadSyllables': 'Source lines & syllable count',
       'home.previewHeadChars': 'Source lines & character count',
-      'home.offlineNotice': 'You are offline. Drafting requires a connection, but you can still use "Copy prompt only".',
+      'home.offlineNotice': 'You are offline. Drafting requires a connection; please reconnect and try again.',
       'home.generateBtn': 'Draft translation',
-      'home.promptBtn': 'Copy prompt only',
       'home.otherTools': 'More tools',
       'home.quickSearchTitle': 'Search',
       'home.quickSearchDesc': 'Find matching bilingual lines with boolean queries, phrases, and meter filters.',
@@ -562,12 +554,6 @@
       'home.errNoSource': 'Please paste the source hymn lyrics first.',
       'home.errCountsMismatch': 'You entered {counts} note counts, but the lyrics have {lines} lines. Please adjust them to match.',
       'home.errNoDir': 'Could not detect the language. Choose EN → ZH or ZH → EN manually.',
-      'home.statusBuildingPrompt': 'Searching corpus and preparing prompt…',
-      'home.statusPromptCopied': 'Prompt copied to clipboard.',
-      'home.statusPromptCopyFail': 'Could not copy automatically. Select the prompt below to copy it.',
-      'home.promptSection': 'Prompt',
-      'home.promptSummary': 'Full prompt with corpus references',
-      'home.statusPromptError': 'Failed to prepare prompt: {msg}',
       'home.statusSearchingCorpus': 'Searching hymn corpus…',
       'home.actionRetranslating': 'Revising translation',
       'home.actionGenerating': 'Drafting from corpus references',
@@ -575,8 +561,8 @@
       'home.errServiceUnavailable': 'Translation service is temporarily unavailable',
       'home.errIncompleteResponse': 'Incomplete response from translation service. Please try again.',
       'home.statusDone': 'Done (Round {round}) · {lines} lines ({sec} s).',
-      'home.statusTimeout': 'Request timed out (150 s). Try "Copy prompt only" to use the prompt in another tool.',
-      'home.statusError': '{msg}. Try "Copy prompt only" to use the prompt in another tool.',
+      'home.statusTimeout': 'Request timed out (150 s). Please try again later.',
+      'home.statusError': '{msg}. Please try again later.',
 
       'trans.sectionTitle': 'Draft translation',
       'trans.roundBadge': 'Round {n}',
@@ -1025,7 +1011,7 @@
           route: '#/',
           selector: () => '#generate-btn',
           title: () => 'Draft, then refine',
-          body: () => 'Generate a corpus-grounded first draft in 10–60 seconds. Inspect phrase basis tooltips, mark lines to revise, or copy the full prompt offline.'
+          body: () => 'Generate a corpus-grounded first draft in 10–60 seconds. Inspect phrase basis tooltips and mark lines to revise.'
         },
         {
           selector: () => (isMobileFn() ? '#nav-toggle' : '#nav-group-lookup'),
@@ -1078,7 +1064,7 @@
         route: '#/',
         selector: () => '#generate-btn',
         title: () => '產生初譯',
-        body: () => '按下後會參考語料庫產生初譯草稿，約需 10–60 秒；離線時也可改用「只複製提示詞」。'
+        body: () => '按下後會參考語料庫產生初譯草稿，約需 10–60 秒；需要連線。'
       },
       {
         selector: () => (isMobileFn() ? '#nav-toggle' : '#nav-group-lookup'),
@@ -1157,7 +1143,6 @@
             <li><strong>Inspect meter, basis, and revise</strong>: Results show parallel lines alongside target and actual counts, flagging any line that is off meter. Click or hover underlined phrases to inspect their hymn or Scripture basis, or use <strong>Mark wording to revise</strong> to select phrases to exclude in the next round.</li>
             <li><strong>Copy &amp; export</strong>: Use <strong>Copy draft</strong> (target text only, preserving stanza breaks), <strong>Copy parallel</strong> (bilingual lines ordered for your current UI language), or <strong>Save image</strong> to export a classical PNG card with optional parallel text.</li>
             <li><strong>Check references</strong>: Expand <strong>References used</strong> to review the corpus lines and finalized examples consulted for your draft.</li>
-            <li><strong>Copy prompt only</strong>: Want to run the prompt in another AI tool or prepare material offline? Click <strong>Copy prompt only</strong> to copy the full corpus-grounded prompt.</li>
             <li><strong>Limits &amp; reminder</strong>: Rate limits apply per minute and per day to keep the service reliable. Every output is a <strong>working draft</strong>—always review for truth, wording, stress, and singability.</li>
           </ol>
         </section>
@@ -1232,7 +1217,7 @@
             <li><strong>Android (Chrome)</strong>: Open the browser menu → tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
             <li><strong>Desktop Chrome / Edge</strong>: Click the install icon on the right side of the address bar.</li>
           </ul>
-          <p class="muted small">Offline use: Previously visited pages and cached corpus data remain readable offline. Generating a new draft requires an internet connection; offline you can still use "Copy prompt only".</p>
+          <p class="muted small">Offline use: Previously visited pages and cached corpus data remain readable offline. Generating a new draft requires an internet connection.</p>
         </section>
 
         <section class="card guide-section" id="guide-version">
@@ -1254,7 +1239,6 @@
           <li><strong>核對「目標／實際」與修改</strong>：結果表會並排顯示原文、譯文、目標字數／音節與實際計數；若不符會以底色與「字數不符」標示。有底線的字句可查看語料或經文依據，亦可開啟「圈選不滿意處」標記後重新翻譯。</li>
           <li><strong>複製結果</strong>：下方提供「複製」（僅譯文，保留空行分節）與「複製中英對照」（原文與譯文逐行並列）按鈕，以及「截圖」（產生古典風格的 PNG 圖檔）。</li>
           <li><strong>查看參考資料</strong>：展開「參考資料」可看到本次系統參考的語料庫相似句與 Isaiah 定稿範例，方便自行斟酌用詞。</li>
-          <li><strong>只複製提示詞</strong>：若想貼到其他 AI 工具使用，或在離線狀態下整理素材，可按「只複製提示詞」，取得包含語料參考的完整提示詞。</li>
           <li><strong>使用限制與提醒</strong>：為維持服務穩定，初譯功能設有每人每分鐘與每日次數上限。此處產出僅為<strong>初譯草稿</strong>，仍須人工校譯、核對真理用詞並實際試唱。</li>
         </ol>
       </section>
@@ -1329,7 +1313,7 @@
           <li><strong>Android（Chrome）</strong>：點右上角選單 → 選「安裝應用程式」或「加到主畫面」；若網址列直接出現安裝提示，也可直接點「安裝」。</li>
           <li><strong>電腦版 Chrome／Edge</strong>：點網址列右側的安裝圖示，依指示安裝即可。</li>
         </ul>
-        <p class="muted small">離線說明：曾瀏覽過的頁面與已載入的語料在離線時仍可查閱；但「產生初譯」需要連線至雲端服務，離線時可改用「只複製提示詞」。</p>
+        <p class="muted small">離線說明：曾瀏覽過的頁面與已載入的語料在離線時仍可查閱；但「產生初譯」需要連線至雲端服務。</p>
       </section>
 
       <section class="card guide-section" id="guide-version">
