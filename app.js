@@ -316,9 +316,12 @@
   function buildDupQuery(input) {
     const o = input || {};
     const parsed = parseDupHymnUrl(o.url);
+    const titles = [o.title, o.title_zh, o.title_en].filter(function (v) { return String(v || '').trim(); });
+    const lines = dupContentLines(o.text);
+    if (lines.length === 1) titles.push(lines[0]);
     return {
       firstLines: dupFirstLinesKey(o.text),
-      titles: [o.title, o.title_zh, o.title_en].filter(function (v) { return String(v || '').trim(); }),
+      titles: titles,
       hymnNo: normalizeDupHymnNo(o.hymn_no) || parsed.hymnNo,
       urlHymnNo: parsed.hymnNo,
       normalizedUrl: parsed.normalized
@@ -3995,6 +3998,8 @@
     directionChosen: false,
     counts: '',
     extractedTitle: '',
+    extractedText: '',
+    extractedUrl: '',
     shotIncludeSrc: false
   };
 
@@ -4063,6 +4068,8 @@
     homeDraftState.directionChosen = false;
     homeDraftState.counts = '';
     homeDraftState.extractedTitle = '';
+    homeDraftState.extractedText = '';
+    homeDraftState.extractedUrl = '';
     homeDraftState.shotIncludeSrc = false;
 
     try { sessionStorage.removeItem(ROUNDS_STORAGE_KEY); } catch (_) {}
@@ -4168,6 +4175,8 @@
       result: null,
       stanzaStarts: [],
       extractedTitle: '',
+      extractedText: '',
+      extractedUrl: '',
       abort: null,
       busy: false,
       extracting: false,
@@ -4223,7 +4232,11 @@
       homeDraftState.counts = countsInput.value;
       if (!text.trim()) {
         state.extractedTitle = '';
+        state.extractedText = '';
+        state.extractedUrl = '';
         homeDraftState.extractedTitle = '';
+        homeDraftState.extractedText = '';
+        homeDraftState.extractedUrl = '';
       }
       const detected = detectDirection(text);
       const content = translationContentLines(text);
@@ -4335,7 +4348,11 @@
         const sourceHref = respUrl ? respUrl.href : parsed.href;
 
         state.extractedTitle = title;
+        state.extractedText = cleaned;
+        state.extractedUrl = sourceHref;
         homeDraftState.extractedTitle = title;
+        homeDraftState.extractedText = cleaned;
+        homeDraftState.extractedUrl = sourceHref;
         ta.value = cleaned;
         ta.dispatchEvent(new Event('input', { bubbles: true }));
 
@@ -4412,6 +4429,36 @@
       }
     };
 
+    function currentTextFitsExtracted(text) {
+      const extracted = state.extractedText || homeDraftState.extractedText || '';
+      const extractedTitle = state.extractedTitle || homeDraftState.extractedTitle || '';
+      const lines = dupContentLines(text);
+      if (extracted && dupFirstLinesKey(text) === dupFirstLinesKey(extracted)) return true;
+      if (extractedTitle && lines.length === 1 && normalizeDupText(lines[0]) === normalizeDupText(extractedTitle)) return true;
+      return false;
+    }
+
+    function duplicateCheckPayload(text) {
+      const lines = translationContentLines(text);
+      const firstLine = lines[0] || '';
+      const fits = currentTextFitsExtracted(text);
+      const projectTitle = (transSession.project && transSession.project.title) || '';
+      const title = (fits && state.extractedTitle) || projectTitle || (lines.length === 1 ? firstLine : '');
+      const extractedUrl = state.extractedUrl || homeDraftState.extractedUrl || '';
+      const rawUrl = (urlInput && urlInput.value) || '';
+      const url = fits ? rawUrl : (extractedUrl && rawUrl === extractedUrl ? '' : rawUrl);
+      return {
+        text: text,
+        title: title,
+        title_zh: transSession.project && transSession.project.title_zh || '',
+        title_en: transSession.project && transSession.project.title_en || '',
+        hymn_no: transSession.project && transSession.project.hymn_no || '',
+        url: url,
+        excludeClientId: transSession.project && transSession.project.client_id,
+        excludeCloudId: transSession.project && transSession.project.cloud_id
+      };
+    }
+
     async function executeTranslate(isRetranslate) {
       if (state.busy || state.checkingDup) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -4444,16 +4491,7 @@
         generateBtn.disabled = true;
         status.innerHTML = `<span class="spinner"></span>${esc(t('dup.checking'))}`;
         try {
-          const decision = await confirmDuplicatesIfAny({
-            text: text,
-            title: state.extractedTitle || (transSession.project && transSession.project.title) || '',
-            title_zh: transSession.project && transSession.project.title_zh || '',
-            title_en: transSession.project && transSession.project.title_en || '',
-            hymn_no: transSession.project && transSession.project.hymn_no || '',
-            url: urlInput.value,
-            excludeClientId: transSession.project && transSession.project.client_id,
-            excludeCloudId: transSession.project && transSession.project.cloud_id
-          });
+          const decision = await confirmDuplicatesIfAny(duplicateCheckPayload(text));
           if (decision === 'cancel') {
             status.textContent = '';
             generateBtn.disabled = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -4775,6 +4813,8 @@
       }
       const curMeta = (transSession.rounds[transSession.activeIdx] && transSession.rounds[transSession.activeIdx].meta) || {};
       state.extractedTitle = homeDraftState.extractedTitle || transSession.title || curMeta.title || '';
+      state.extractedText = homeDraftState.extractedText || '';
+      state.extractedUrl = homeDraftState.extractedUrl || '';
       state.refs = curMeta.refs || [];
       state.candidates = curMeta.candidates || [];
       state.stanzaStarts = curMeta.stanzaStarts || stanzaStartsFromText(ta.value);
@@ -4788,6 +4828,8 @@
       if (homeDraftState.directionChosen && homeDraftState.direction) dirSel.value = homeDraftState.direction;
       if (homeDraftState.counts) countsInput.value = homeDraftState.counts;
       if (homeDraftState.extractedTitle) state.extractedTitle = homeDraftState.extractedTitle;
+      if (homeDraftState.extractedText) state.extractedText = homeDraftState.extractedText;
+      if (homeDraftState.extractedUrl) state.extractedUrl = homeDraftState.extractedUrl;
       refresh();
     }
     syncOfflineNotice();
