@@ -4,14 +4,20 @@
 
 ## 字型
 
-- **LXGW WenKai TC（霞鶩文楷繁體）**
+- **Cormorant Garamond（拉丁子集，可變字重 300–700）**
   - 授權：SIL Open Font License 1.1（OFL 1.1）
-  - 來源：<https://github.com/lxgw/LxgwWenkaiTC>
-  - 用途：擷取 Medium 字重 192 字子集（`assets/fonts/wenkai-tc-hero.woff2`），僅用於頁首站名、各頁主標題與小標。完整授權條文見 [assets/fonts/OFL-LXGWWenKaiTC.txt](assets/fonts/OFL-LXGWWenKaiTC.txt)。
+  - 來源：<https://github.com/CatharsisFonts/Cormorant>
+  - 用途：英文主標題與英文站名（`assets/fonts/cormorant-garamond-latin.woff2`），字重 600、字距 0.02em；不用於英文內文。完整授權條文見 [assets/fonts/OFL-CormorantGaramond.txt](assets/fonts/OFL-CormorantGaramond.txt)。
+- **GenWanMin 2 TW SemiBold（中文 600 字子集）**
+  - 授權：SIL Open Font License 1.1（OFL 1.1）
+  - 來源：<https://github.com/ButTaiwan/genwan-font>
+  - 用途：中文主標題與站名（`assets/fonts/genwanmin2-tw-sb-subset.woff2`），取代原本的文楷標題字。完整授權條文見 [assets/fonts/OFL-GenWanMin2.txt](assets/fonts/OFL-GenWanMin2.txt)。
 - **Noto Serif TC（思源宋體繁體）**
   - 授權：SIL Open Font License 1.1（OFL 1.1）
   - 來源：<https://fonts.google.com/noto/specimen/Noto+Serif+TC>
-  - 用途：全站內文與動態詩歌標題。
+  - 用途：全站中文內文與動態詩歌標題。
+
+字型選擇說明：實際比較 WenKai、GenWanMin SemiBold／Medium、Noto Serif TC、Cormorant 500／600 與 Cinzel 後，中文以 GenWanMin SemiBold 最古典、最具書卷氣；英文以 Cormorant Garamond 600 最合適（Cinzel 過於碑刻感，WenKai 則偏手寫）。舊的 `wenkai-tc-hero.woff2` 仍保留在檔案中，但已不再使用或預先快取。
 
 ## 古文字圖像與印章
 

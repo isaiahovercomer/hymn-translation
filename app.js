@@ -29,6 +29,7 @@
     hymnIndexByKey: null,
     booksLookup: null
   };
+  let corpusStatsSeq = 0;
 
   async function fetchJson(path) {
     if (cache.json.has(path)) return cache.json.get(path);
@@ -93,6 +94,65 @@
       return `${map.year}-${map.month}-${map.day} ${hh}:${map.minute}${t('common.taipeiTimeSuffix')}`;
     } catch (_) {
       return String(isoStr);
+    }
+  }
+
+  function localizedField(value) {
+    if (!value) return '';
+    if (typeof value === 'string') return value;
+    return isEnglish()
+      ? (value.en || value['zh-Hant'] || '')
+      : (value['zh-Hant'] || value.en || '');
+  }
+
+  function formatPatchedLines(raw) {
+    let list = [];
+    if (Array.isArray(raw)) list = raw;
+    else if (typeof raw === 'string') list = raw.split(/[,\s]+/);
+    else if (raw != null) list = [raw];
+    return list
+      .map(v => String(v).trim())
+      .filter(Boolean)
+      .join(isEnglish() ? ', ' : '、');
+  }
+
+  async function hydrateCorpusStats(section) {
+    if (!section) return;
+    const body = section.querySelector('.corpus-stats-body');
+    if (!body) return;
+    const seq = ++corpusStatsSeq;
+    try {
+      const stats = await fetchJson('data/stats.json');
+      if (seq !== corpusStatsSeq || !section.isConnected) return;
+      const sources = stats && Array.isArray(stats.sources) ? stats.sources : [];
+      if (!sources.length) {
+        section.hidden = true;
+        return;
+      }
+      let html = `<p class="corpus-stats-meta muted small">${esc(t('home.statsBuiltAt', { date: formatTaipeiTime(stats.built_at) }))}</p>`;
+      html += '<div class="corpus-stats-grid">';
+      for (const source of sources) {
+        const counts = Array.isArray(source.counts) ? source.counts : [];
+        if (!counts.length) continue;
+        html += '<section class="corpus-source">';
+        html += `<h3>${esc(localizedField(source.name) || source.id || '')}</h3>`;
+        html += '<table class="corpus-counts"><tbody>';
+        for (const item of counts) {
+          html += '<tr>';
+          html += `<th scope="row">${esc(localizedField(item.label) || item.key || '')}</th>`;
+          html += `<td class="corpus-count-num">${esc(fmtNum(item.value))}</td>`;
+          html += `<td class="corpus-count-unit">${esc(localizedField(item.unit))}</td>`;
+          html += '</tr>';
+        }
+        html += '</tbody></table>';
+        html += '</section>';
+      }
+      html += '</div>';
+      html += `<p class="corpus-stats-note muted small">${esc(t('home.statsNote'))}</p>`;
+      body.innerHTML = html;
+      section.hidden = false;
+    } catch (_) {
+      if (seq === corpusStatsSeq) section.hidden = true;
     }
   }
 
@@ -2471,6 +2531,34 @@
     }
     html += '</div>';
 
+    const strategy = typeof result.strategy === 'string' ? result.strategy : '';
+    const attempts = Math.max(0, Math.round(Number(result.attempts) || 0));
+    if (strategy === 'stanza' || strategy === 'hymn') {
+      html += `<div class="trans-strategy-status" role="status"><span>${esc(t(strategy === 'hymn' ? 'trans.strategyHymn' : 'trans.strategyStanza', { n: fmtNum(attempts) }))}</span></div>`;
+    }
+    if (strategy === 'line_patch') {
+      const patched = formatPatchedLines(result.patched_lines);
+      const msg = patched
+        ? t('trans.patchWarning', { lines: patched })
+        : t('trans.patchWarningNoLines');
+      html += `<p class="trans-patch-warning" role="status">${esc(msg)}</p>`;
+    }
+    if (result.rhyme_check && typeof result.rhyme_check === 'object') {
+      const pairs = Math.max(0, Number(result.rhyme_check.pairs) || 0);
+      const matched = Math.max(0, Number(result.rhyme_check.matched) || 0);
+      const rhymeMsg = pairs === 0
+        ? t('trans.rhymeNoPairs')
+        : t('trans.rhymeCheck', {
+          matched: fmtNum(matched),
+          pairs: fmtNum(pairs),
+          status: result.rhyme_check.ok ? t('trans.rhymePassed') : t('trans.rhymeReview')
+        });
+      html += '<div class="trans-rhyme-status" role="status">';
+      html += `<span>${esc(rhymeMsg)}</span>`;
+      html += `<span class="trans-status-note">${esc(t('trans.rhymeHeuristic'))}</span>`;
+      html += '</div>';
+    }
+
     if (typeof result.rejected_hits === 'number' && result.rejected_hits > 0) {
       html += `<p class="rejected-hits-note muted small">${esc(t('trans.rejectedHitsNote', { n: fmtNum(result.rejected_hits) }))}</p>`;
     }
@@ -2846,7 +2934,13 @@
         <a class="quick-card" href="#/rhyme"><h3>${esc(t('home.quickRhymeTitle'))}</h3><p>${esc(t('home.quickRhymeDesc'))}</p></a>
         <a class="quick-card" href="#/bible"><h3>${esc(t('home.quickBibleTitle'))}</h3><p>${esc(t('home.quickBibleDesc'))}</p></a>
       </div>
+
+      <section class="corpus-stats" id="corpus-stats" aria-labelledby="corpus-stats-heading">
+        <div class="section-ornament"><span id="corpus-stats-heading">${esc(t('home.statsHeading'))}</span></div>
+        <div class="corpus-stats-body"><p class="muted small">${esc(t('home.statsLoading'))}</p></div>
+      </section>
     `;
+    hydrateCorpusStats(document.getElementById('corpus-stats'));
 
     const urlInput = document.getElementById('hymn-url');
     const urlBtn = document.getElementById('hymn-url-btn');

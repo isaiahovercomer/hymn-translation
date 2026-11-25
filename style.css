@@ -1,7 +1,16 @@
 @font-face {
-  font-family: "WenKai Hero";
-  src: url("assets/fonts/wenkai-tc-hero.woff2") format("woff2");
-  font-weight: 400 700;
+  font-family: "Cormorant Garamond";
+  src: url("assets/fonts/cormorant-garamond-latin.woff2") format("woff2");
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "GenWanMin 2 TW SB";
+  src: url("assets/fonts/genwanmin2-tw-sb-subset.woff2") format("woff2");
+  font-weight: 600;
   font-style: normal;
   font-display: swap;
   unicode-range: U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
@@ -44,11 +53,11 @@
   --badge-unk-text: #62584a;
   --shadow: 0 1px 2px rgba(74, 54, 32, 0.06), 0 4px 14px rgba(74, 54, 32, 0.05);
   --seal-shadow: drop-shadow(0 3px 6px rgba(96, 30, 18, 0.22)) drop-shadow(0 1px 1px rgba(42, 33, 26, 0.14));
-  --watermark-opacity: 0.045;
+  --watermark-opacity: 0.09;
   --tour-overlay: rgba(28, 20, 12, 0.55);
   --radius: 6px;
   --font-serif: "Noto Serif TC", "Source Han Serif TC", "Songti TC", "PMingLiU", "MingLiU", Georgia, "Times New Roman", serif;
-  --font-hero: "WenKai Hero", var(--font-serif);
+  --font-hero: "Cormorant Garamond", "GenWanMin 2 TW SB", var(--font-serif);
   --font-en: Georgia, "Times New Roman", "Noto Serif TC", serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -90,7 +99,7 @@
     --badge-unk-text: #c9bba5;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
     --seal-shadow: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
-    --watermark-opacity: 0.06;
+    --watermark-opacity: 0.11;
     --tour-overlay: rgba(0, 0, 0, 0.62);
   }
 }
@@ -131,7 +140,7 @@
   --badge-unk-text: #c9bba5;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
   --seal-shadow: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
-  --watermark-opacity: 0.06;
+  --watermark-opacity: 0.11;
   --tour-overlay: rgba(0, 0, 0, 0.62);
 }
 
@@ -168,14 +177,14 @@ body::before {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: -1;
+  z-index: 0;
   background-color: var(--text);
   -webkit-mask-image: url("assets/art/watermark.svg");
   -webkit-mask-repeat: repeat;
-  -webkit-mask-size: 720px 720px;
+  -webkit-mask-size: 700px 700px;
   mask-image: url("assets/art/watermark.svg");
   mask-repeat: repeat;
-  mask-size: 720px 720px;
+  mask-size: 700px 700px;
   opacity: var(--watermark-opacity);
 }
 
@@ -246,8 +255,12 @@ a:hover {
 .brand-name {
   font-family: var(--font-hero);
   font-size: 1.08rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.08em;
+}
+
+:root[data-lang="en"] .brand-name {
+  letter-spacing: 0.02em;
 }
 
 .nav-toggle {
@@ -436,6 +449,8 @@ a:hover {
 
 main.container {
   flex: 1 0 auto;
+  position: relative;
+  z-index: 1;
 }
 
 .site-footer {
@@ -444,6 +459,8 @@ main.container {
   color: var(--text-muted);
   font-size: 0.8rem;
   margin-top: 2.5rem;
+  position: relative;
+  z-index: 1;
 }
 
 .site-footer .container {
@@ -570,14 +587,19 @@ h3 {
   font-family: var(--font-hero);
   color: var(--accent);
   font-size: 0.88rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.28em;
   margin: 0 0 0.35rem;
 }
 
 .home-hero h1:not(.hero-title-dynamic) {
   font-family: var(--font-hero);
-  font-weight: 500;
+  font-weight: 600;
+}
+
+:root[data-lang="en"] .home-hero h1,
+:root[data-lang="en"] .hero-kicker {
+  letter-spacing: 0.02em;
 }
 
 .home-hero h1 {
@@ -851,6 +873,39 @@ h3 {
   font-size: 0.82rem;
   color: var(--text-muted);
   margin: 1.1rem 0 0.65rem;
+}
+
+.trans-strategy-status,
+.trans-rhyme-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.7rem;
+  margin: 0 0 0.7rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.trans-rhyme-status {
+  padding-top: 0.5rem;
+  border-top: 1px dotted var(--border);
+}
+
+.trans-status-note {
+  font-size: 0.78rem;
+  opacity: 0.9;
+}
+
+.trans-patch-warning {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.85rem;
+  border-left: 3px solid var(--warn-border);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.65;
 }
 
 .draft-disclaimer {
@@ -1220,6 +1275,96 @@ button:disabled, .btn:disabled {
   margin: 0;
   font-size: 0.84rem;
   color: var(--text-muted);
+  line-height: 1.7;
+}
+
+/* Corpus statistics */
+.corpus-stats {
+  margin: 1.8rem 0 0.5rem;
+}
+
+.corpus-stats .section-ornament {
+  margin-bottom: 0.9rem;
+}
+
+.corpus-stats-meta {
+  margin: 0 0 0.8rem;
+  text-align: center;
+  letter-spacing: 0.02em;
+}
+
+.corpus-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0.85rem 1.1rem;
+}
+
+.corpus-source {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.9rem 0.6rem;
+  box-shadow: var(--shadow);
+}
+
+.corpus-source h3 {
+  font-family: var(--font-hero);
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  margin: 0 0 0.45rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.corpus-counts {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.corpus-counts th,
+.corpus-counts td {
+  padding: 0.16rem 0;
+  vertical-align: baseline;
+}
+
+.corpus-counts th {
+  font-weight: 400;
+  color: var(--text-muted);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.corpus-counts tr + tr th,
+.corpus-counts tr + tr td {
+  border-top: 1px dotted var(--border);
+}
+
+.corpus-count-num {
+  width: 4.8rem;
+  padding-left: 0.6rem !important;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.corpus-count-unit {
+  width: 4.8rem;
+  padding-left: 0.35rem !important;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.corpus-stats-note {
+  margin: 0.8rem 0 0;
+  text-align: center;
   line-height: 1.7;
 }
 
@@ -2745,6 +2890,11 @@ tbody tr:hover {
 @media (max-width: 760px) {
   html {
     font-size: 16.5px;
+  }
+
+  body::before {
+    -webkit-mask-size: 520px 520px;
+    mask-size: 520px 520px;
   }
 
   .result-lines,

@@ -1,4 +1,4 @@
-const VERSION = '1.5.2';
+const VERSION = '1.6.0';
 const SHELL_CACHE = `hymn-v${VERSION}`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
@@ -18,13 +18,15 @@ const PRECACHE_URLS = [
   'favicon.svg',
   'assets/art/seal-shi.svg',
   'assets/art/watermark.svg',
-  'assets/fonts/wenkai-tc-hero.woff2',
+  'assets/fonts/cormorant-garamond-latin.woff2',
+  'assets/fonts/genwanmin2-tw-sb-subset.woff2',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/maskable-512.png',
   'icons/apple-touch-icon.png',
   'icons/favicon-32.png',
   'data/meta.json',
+  'data/stats.json',
   'data/hymns.json',
   'data/rhymes.json',
   'data/bible/books.json'

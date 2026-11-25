@@ -6,7 +6,7 @@
 
 ## 主要功能
 
-- **首頁 (`#/`)**：快速搜尋入口、各區塊導覽與語料庫統計。
+- **首頁 (`#/`)**：快速搜尋入口、各區塊導覽，以及頁尾依匯出清單自動更新的語料庫統計（`data/stats.json`，含各來源字數／筆數與資料時間）。
 - **逐行搜尋 (`#/search`)**：支援中英文片語搜尋（中文忽略標點與空白、英文不分大小寫），可依中文字數、英文音節（精確值或區間）與對齊來源篩選。
 - **詩歌目錄與對照頁 (`#/hymns`、`#/hymn/<key>`)**：依編號、標題與翻譯方向篩選，逐節顯示中英對照、字數／音節與可折疊之翻譯註解。
 - **Isaiah 定稿譯文 (`#/isaiah`)**：檢視定稿詩歌之中英逐行對照。
@@ -21,11 +21,18 @@
 - 網站提供 `manifest.webmanifest` 與 `sw.js`（Service Worker，範圍 `./`），可從手機（iOS Safari／Android Chrome）或電腦版 Chrome／Edge 安裝到主畫面。
 - App Shell 與核心語料於安裝時預先快取；其餘 `data/*.json` 採 stale-while-revalidate 執行期快取，看過的頁面與資料在離線時仍可查閱。
 - 跨來源請求與 `POST /api/translate` 不會被快取；離線時初譯頁會顯示提示，仍可使用「只複製提示詞」。
+- `data/stats.json` 與新標題字型一併列入預先快取，離線仍可看到首頁統計與正確字體。
 - 發佈新版本時，`scripts/bump_version.py` 會同步更新 `version.json`、`CHANGELOG.md` 與 `sw.js` 的 `VERSION`，前端偵測到新版本會提示重新整理。
 
 ## 主題切換
 
 - 頁首提供「系統／淺（紙墨）／深（夜墨）」三段式切換，以 `<html data-theme>` 控制並記憶於 `localStorage`（`hymn-theme`），且在載入 CSS 前即先套用以避免畫面閃爍。
+- 背景古文字浮水印以固定圖層置於頁面內容之後（`z-index: 0`，頁首／主要內容／頁尾在其上），淺色主題透明度 0.09、深色 0.11；桌面磚面 700px、手機 520px，只出現在頁首與卡片外緣，不覆蓋卡片文字。
+
+## 字型
+
+- 中文標題與站名使用 **GenWanMin 2 TW SemiBold** 子集，內文仍為 Noto Serif TC；英文標題與站名使用 **Cormorant Garamond 600**（字距 0.02em），英文內文仍為 Georgia。
+- 選用理由：實際比較 WenKai、GenWanMin SemiBold／Medium、Noto Serif TC、Cormorant 500／600 與 Cinzel 後，中文以 GenWanMin SemiBold 最古典、最具書卷氣；英文以 Cormorant Garamond 600 最合適（Cinzel 過於碑刻感，WenKai 偏手寫）。字型皆為 OFL，授權與來源見 [CREDITS.md](CREDITS.md)。
 
 ## 圖示與分享預覽
 
@@ -106,7 +113,7 @@ bash scripts/refresh.sh --wait-progress  # 輪詢註解進度，完成後再等�
 
 資料有變動時，`refresh.sh` 會自動 patch 升版、寫入更新日誌、推送，並同步 `.private/` 到 Worker、重建後台資料及部署 Worker；資料沒有變動就不推送也不部署。
 
-`scripts/build_data.py` 只用 Python 標準函式庫，會把匯出檔轉成 `data/` 裏的小型 JSON（每個檔都小於 45 MB）。
+`scripts/build_data.py` 只用 Python 標準函式庫，會把匯出檔轉成 `data/` 裏的小型 JSON（每個檔都小於 45 MB），並依 `export/manifest.json`、實際註解與韻腳資料寫出 `data/stats.json` 供首頁統計使用。
 
 ## 來源與聲明
 

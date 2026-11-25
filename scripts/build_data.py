@@ -541,6 +541,80 @@ def build() -> int:
             print("ERROR: build_rhyme_general.py failed", file=sys.stderr)
             return 1
 
+    # 11. data/stats.json (public corpus counts only; no private content)
+    support_dir = data_dir / "rhyme_general"
+    general_rhyme_total = 0
+    general_rhyme_index = support_dir / "index.json"
+    if general_rhyme_index.exists():
+        general_index = load_json(general_rhyme_index)
+        for entry in general_index.get("keys", []):
+            if isinstance(entry, dict):
+                general_rhyme_total += int(entry.get("count") or 0)
+
+    handbook_source_count = sum(
+        1 for _, _, _, src_name in HANDBOOKS if (corpus_dir / src_name).is_file()
+    )
+    annotated_hymn_count = len(ann_by_hymn)
+
+    zh = "zh-Hant"
+    stats_sources = [
+        {
+            "id": "hymnal-net",
+            "name": {zh: "hymnal.net 詩歌語料", "en": "hymnal.net hymn corpus"},
+            "counts": [
+                {"key": "hymns", "label": {zh: "詩歌", "en": "Hymns"}, "value": counts["hymns"], "unit": {zh: "首", "en": "hymns"}},
+                {"key": "stanzas", "label": {zh: "詩節", "en": "Stanzas"}, "value": counts["stanzas"], "unit": {zh: "節", "en": "stanzas"}},
+                {"key": "pairs", "label": {zh: "逐行對齊", "en": "Aligned pairs"}, "value": counts["pairs"], "unit": {zh: "對", "en": "pairs"}},
+                {"key": "pairs_extra", "label": {zh: "補充對齊", "en": "Additional aligned pairs"}, "value": counts["pairs_extra"], "unit": {zh: "對", "en": "pairs"}},
+                {"key": "annotations", "label": {zh: "翻譯註解", "en": "Annotations"}, "value": counts["annotations"], "unit": {zh: "筆", "en": "entries"}},
+                {"key": "hymns_with_annotations", "label": {zh: "已註解詩歌", "en": "Hymns with annotations"}, "value": annotated_hymn_count, "unit": {zh: "首", "en": "hymns"}},
+            ],
+        },
+        {
+            "id": "isaiah",
+            "name": {zh: "Isaiah 定稿譯文", "en": "Isaiah finalized translations"},
+            "counts": [
+                {"key": "isaiah_pairs", "label": {zh: "定稿對譯", "en": "Finalized pairs"}, "value": counts["isaiah_pairs"], "unit": {zh: "對", "en": "pairs"}},
+            ],
+        },
+        {
+            "id": "recovery-version",
+            "name": {zh: "恢復本經文", "en": "Recovery Version"},
+            "counts": [
+                {"key": "verses", "label": {zh: "經節", "en": "Verses"}, "value": counts["verses"], "unit": {zh: "節", "en": "verses"}},
+            ],
+        },
+        {
+            "id": "hymn-rhymes",
+            "name": {zh: "主恢復詩歌常用韻腳表", "en": "Hymn common rhyme table"},
+            "counts": [
+                {"key": "rhymes", "label": {zh: "韻腳詞條", "en": "Rhyme entries"}, "value": counts["rhymes"], "unit": {zh: "筆", "en": "entries"}},
+            ],
+        },
+        {
+            "id": "general-rhymes",
+            "name": {zh: "一般華語韻腳（McBopomofo）", "en": "General Mandarin rhymes (McBopomofo)"},
+            "counts": [
+                {"key": "general_rhymes", "label": {zh: "字詞", "en": "Terms"}, "value": general_rhyme_total, "unit": {zh: "筆", "en": "entries"}},
+            ],
+        },
+        {
+            "id": "handbooks",
+            "name": {zh: "私人翻譯手冊", "en": "Private translation handbooks"},
+            "counts": [
+                {"key": "handbooks", "label": {zh: "手冊", "en": "Handbooks"}, "value": handbook_source_count, "unit": {zh: "份", "en": "handbooks"}},
+            ],
+        },
+    ]
+
+    write_json(
+        data_dir / "stats.json",
+        {
+            "built_at": manifest.get("built_at") or generated_at,
+            "sources": stats_sources,
+        },
+    )
+
     # Summary & file size validation
     total_size = 0
     file_count = 0
