@@ -20,7 +20,7 @@
 
 - 網站提供 `manifest.webmanifest` 與 `sw.js`（Service Worker，範圍 `./`），可從手機（iOS Safari／Android Chrome）或電腦版 Chrome／Edge 安裝到主畫面。
 - App Shell 與核心語料於安裝時預先快取；其餘 `data/*.json` 採 stale-while-revalidate 執行期快取，看過的頁面與資料在離線時仍可查閱。
-- 跨來源請求與 `POST /api/translate` 不會被快取；離線時初譯頁會顯示提示，仍可使用「只複製提示詞」。
+- 跨來源請求與 `POST /api/translate` 不會被快取；離線時初譯頁會顯示提示，連線後即可產生初譯。
 - `data/stats.json` 與新標題字型一併列入預先快取，離線仍可看到首頁統計與正確字體。
 - 發佈新版本時，`scripts/bump_version.py` 會同步更新 `version.json`、`CHANGELOG.md` 與 `sw.js` 的 `VERSION`，前端偵測到新版本會提示重新整理。
 
