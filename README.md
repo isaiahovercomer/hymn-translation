@@ -15,6 +15,18 @@
 - **翻譯手冊 (`#/handbook`)**：線上閱讀四份詩歌翻譯參考手冊並附目錄導覽。
 - **字數／音節計算器 (`#/counter`)**：即時計算中文字數與英文估算音節，支援旋律音符數比對與英文例外音節自訂。
 
+## 搜尋運算子
+
+逐行搜尋支援下列語法（可混用）：
+
+| 語法 | 意義 | 範例 |
+| --- | --- | --- |
+| 空格或 `AND` | 同時包含所有關鍵詞 | `恩典 平安` |
+| `OR` 或 `\|` | 包含任一關鍵詞 | `恩典 OR 慈愛` |
+| `-詞` 或 `NOT 詞` | 排除關鍵詞 | `恩典 -平安` |
+| `"..."` | 完整詞組 | `"the Lord"` |
+| `字首*` | 英文前綴查詢 | `grac*` |
+
 ## 本機預覽
 
 本網站為純靜態網頁（無建置步驟、無外部相依套件），在專案根目錄執行任意靜態伺服器即可預覽：
@@ -25,19 +37,62 @@ python3 -m http.server 8765
 
 接著以瀏覽器開啟 `http://localhost:8765/`。
 
-## 來源與聲明
+## 後台 Worker 與私有資料
 
-- 歌詞來源：[hymnal.net](https://www.hymnal.net/)（Living Stream Ministry 水流職事站）
-- 經文來源：[聖經恢復本](https://www.lsm.org/)（Living Stream Ministry）
-- 翻譯註解由 AI 協助產生並經部分檢核，只供翻譯研究參考，非官方定譯。
+首頁初譯工具由 `/workspace/hymn-translation-worker` 的 Cloudflare Worker 提供，後台資料（Isaiah 定稿、翻譯手冊、韻腳表）不進這個公開 repo。
+
+- 私有資料來源是本站 `.private/`：`isaiah.json`、`rhymes.json`、`handbooks/`。
+- `scripts/refresh.sh` 只會同步這三類檔案到 `/workspace/hymn-translation-worker/private/`，不複製任何密鑰或設定。
+- Worker 端 `python3 build_admin.py` 會把私有資料複製到 `public/admin/data/`；該路徑由 Cloudflare Access 保護。
+- 部署 Worker（需先同步私有資料並建置後台資料）：
+
+```bash
+cd /workspace/hymn-translation-worker
+python3 build_admin.py
+PATH=/home/box/.local/node22/bin:$PATH npx wrangler deploy
+```
+
+### 模型與用量限制
+
+設定值在 Worker 的 `wrangler.toml`：
+
+- 主要模型：`nvidia/nemotron-3-ultra-550b-a55b`
+- 備援模型：`minimaxai/minimax-m3.1-flash`
+- 速率限制：每個 IP 每分鐘 6 次
+- 全域每日上限：300 次
+- 每個 IP 每日上限：40 次
+
+## 版本與部署
+
+版本號存於 `version.json`，更新日誌在 `CHANGELOG.md`，由 `scripts/bump_version.py` 維護。
+
+```bash
+bash scripts/deploy.sh patch "修正搜尋說明"   # 1.1.0 → 1.1.1
+bash scripts/deploy.sh minor "新增功能"       # 1.1.0 → 1.2.0
+bash scripts/deploy.sh major "重大改版"       # 1.1.0 → 2.0.0
+bash scripts/deploy.sh --current "只發佈目前版本"  # 不升級版本
+```
+
+`scripts/deploy.sh` 會依序：升級版本（`--current` 除外）、以 `node --check` 檢查 `app.js`／`config.js`、只暫存網站程式、`data/`、`scripts/`、`version.json`、`CHANGELOG.md`、`README.md`、`.gitignore`（不含 `.prompt_*` 與日誌）、在已安裝時執行 `gitleaks` 掃描、以 `v<版本> <說明>` 提交並推送到 `origin main`。
 
 ## 更新資料
 
 資料來源是 `/workspace/daniel/corpus/export/`（由 `export_corpus.py` 產生）。
 
 ```bash
-bash scripts/refresh.sh               # 重建 data/ 並推送
-bash scripts/refresh.sh --wait <PID>  # 先等註解工作結束、匯出更新後再重建推送
+bash scripts/refresh.sh                  # 重建 data/ 並推送
+bash scripts/refresh.sh --wait <PID>     # 先等註解工作結束、匯出更新後再重建推送
+bash scripts/refresh.sh --wait-progress  # 輪詢註解進度，完成後再等匯出更新
 ```
 
+`--wait-progress` 每 60 秒讀取 `/workspace/daniel/corpus/annot/annotate_all_progress.json`（可用 `ANNOTATION_PROGRESS` 覆寫），直到 `done >= todo` 且 `todo > 0`；若進度檔超過 6 小時未更新就停止等待。完成後最多等 90 分鐘，直到 `CORPUS_EXPORT/manifest.json` 的修改時間不早於完成時間。
+
+資料有變動時，`refresh.sh` 會自動 patch 升版、寫入更新日誌、推送，並同步 `.private/` 到 Worker、重建後台資料及部署 Worker；資料沒有變動就不推送也不部署。
+
 `scripts/build_data.py` 只用 Python 標準函式庫，會把匯出檔轉成 `data/` 裏的小型 JSON（每個檔都小於 45 MB）。
+
+## 來源與聲明
+
+- 歌詞來源：[hymnal.net](https://www.hymnal.net/)（Living Stream Ministry 水流職事站）
+- 經文來源：[聖經恢復本](https://www.lsm.org/)（Living Stream Ministry）
+- 翻譯註解由 AI 協助產生並經部分檢核，只供翻譯研究參考，非官方定譯。
