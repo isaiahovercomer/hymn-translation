@@ -57,15 +57,34 @@
         <span class="brand-seal" aria-hidden="true">詩</span>
         <span class="brand-name">主恢復詩歌翻譯</span>
       </a>
+      <button type="button" class="nav-toggle" id="nav-toggle" aria-controls="site-nav" aria-expanded="false">選單</button>
       <nav class="site-nav" id="site-nav" aria-label="主導覽">
-        <a href="#/" data-nav="home">翻譯</a>
-        <a href="#/search" data-nav="search">搜尋</a>
-        <a href="#/hymns" data-nav="hymns">詩歌目錄</a>
-        <a href="#/rhyme" data-nav="rhyme">韻腳</a>
-        <a href="#/bible" data-nav="bible">恢復本</a>
-        <a href="#/counter" data-nav="counter">字數／音節</a>
-        <a href="#/guide" data-nav="guide">使用教學</a>
-        <a href="#/about" data-nav="about">關於</a>
+        <a class="nav-top-link" href="#/" data-nav="home">翻譯</a>
+        <div class="nav-group" data-nav-group="lookup">
+          <button type="button" class="nav-group-btn" id="nav-group-lookup" aria-haspopup="true" aria-expanded="false" aria-controls="nav-panel-lookup">查詢 <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <div class="nav-dropdown" id="nav-panel-lookup" role="menu">
+            <a class="nav-dropdown-item" href="#/search" data-nav="search" role="menuitem">搜尋</a>
+            <a class="nav-dropdown-item" href="#/hymns" data-nav="hymns" role="menuitem">詩歌目錄</a>
+            <a class="nav-dropdown-item" href="#/bible" data-nav="bible" role="menuitem">恢復本經文</a>
+          </div>
+        </div>
+        <div class="nav-group" data-nav-group="tools">
+          <button type="button" class="nav-group-btn" id="nav-group-tools" aria-haspopup="true" aria-expanded="false" aria-controls="nav-panel-tools">工具 <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <div class="nav-dropdown" id="nav-panel-tools" role="menu">
+            <a class="nav-dropdown-item" href="#/rhyme" data-nav="rhyme" data-rhyme-mode="priority" role="menuitem">主恢復常用韻腳</a>
+            <a class="nav-dropdown-item" href="#/rhyme?mode=general" data-nav="rhyme" data-rhyme-mode="general" role="menuitem">一般韻腳檢索</a>
+            <a class="nav-dropdown-item" href="#/counter" data-nav="counter" role="menuitem">字數／音節計算</a>
+          </div>
+        </div>
+        <div class="nav-group" data-nav-group="help">
+          <button type="button" class="nav-group-btn" id="nav-group-help" aria-haspopup="true" aria-expanded="false" aria-controls="nav-panel-help">說明 <span class="nav-caret" aria-hidden="true">▾</span></button>
+          <div class="nav-dropdown" id="nav-panel-help" role="menu">
+            <button type="button" class="nav-dropdown-item" id="tour-launch" role="menuitem">導覽教學</button>
+            <a class="nav-dropdown-item" href="#/guide" data-nav="guide" role="menuitem">使用教學</a>
+            <a class="nav-dropdown-item" href="#/changelog" data-nav="changelog" role="menuitem">更新紀錄</a>
+            <a class="nav-dropdown-item" href="#/about" data-nav="about" role="menuitem">關於</a>
+          </div>
+        </div>
       </nav>
       <div class="theme-switcher" id="theme-switcher" role="group" aria-label="主題">
         <button type="button" class="theme-btn" data-theme-value="system" aria-pressed="false" title="跟隨系統">系統</button>

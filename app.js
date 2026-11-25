@@ -87,10 +87,116 @@
 
   function setActiveNav(key) {
     if (!navEl) return;
+    const rhymeMode = key === 'rhyme'
+      ? (searchParamsFromHash().get('mode') === 'general' ? 'general' : 'priority')
+      : '';
     const links = navEl.querySelectorAll('a[data-nav]');
     for (const a of links) {
-      a.classList.toggle('active', a.dataset.nav === key);
+      let active = a.dataset.nav === key;
+      if (active && key === 'rhyme' && a.dataset.rhymeMode) {
+        active = a.dataset.rhymeMode === rhymeMode;
+      }
+      a.classList.toggle('active', active);
     }
+    const groups = navEl.querySelectorAll('.nav-group');
+    for (const group of groups) {
+      const btn = group.querySelector('.nav-group-btn');
+      if (!btn) continue;
+      const belongs = Boolean(key && group.querySelector(`a[data-nav="${key}"]`));
+      btn.classList.toggle('active', belongs);
+    }
+  }
+
+  function closeNavDropdowns() {
+    if (!navEl) return;
+    const groups = navEl.querySelectorAll('.nav-group.open');
+    for (const group of groups) {
+      group.classList.remove('open');
+      const btn = group.querySelector('.nav-group-btn');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function closeMobileNav() {
+    if (!navEl) return;
+    navEl.classList.remove('open');
+    const toggle = document.getElementById('nav-toggle');
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeAllNavMenus() {
+    closeNavDropdowns();
+    closeMobileNav();
+  }
+
+  function isMobileViewport() {
+    return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 720px)').matches;
+  }
+
+  function initGroupedNav() {
+    if (!navEl) return;
+    const toggle = document.getElementById('nav-toggle');
+    const groups = Array.from(navEl.querySelectorAll('.nav-group'));
+
+    if (toggle) {
+      toggle.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const open = !navEl.classList.contains('open');
+        navEl.classList.toggle('open', open);
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (!open) closeNavDropdowns();
+      });
+    }
+
+    for (const group of groups) {
+      const btn = group.querySelector('.nav-group-btn');
+      if (!btn) continue;
+      btn.addEventListener('click', (ev) => {
+        if (isMobileViewport()) return;
+        ev.stopPropagation();
+        const willOpen = !group.classList.contains('open');
+        closeNavDropdowns();
+        if (willOpen) {
+          group.classList.add('open');
+          btn.setAttribute('aria-expanded', 'true');
+        }
+      });
+    }
+
+    navEl.addEventListener('click', (ev) => {
+      const link = ev.target.closest('a[href]');
+      if (link) {
+        closeAllNavMenus();
+        return;
+      }
+      const launch = ev.target.closest('#tour-launch');
+      if (launch) {
+        closeAllNavMenus();
+        if (window.__hymnTour && typeof window.__hymnTour.start === 'function') {
+          window.__hymnTour.start();
+        }
+      }
+    });
+
+    document.addEventListener('click', (ev) => {
+      if (!navEl.contains(ev.target) && (!toggle || !toggle.contains(ev.target))) {
+        closeAllNavMenus();
+      }
+    });
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      const openGroup = navEl.querySelector('.nav-group.open');
+      if (openGroup) {
+        const btn = openGroup.querySelector('.nav-group-btn');
+        closeNavDropdowns();
+        if (btn && !isMobileViewport()) btn.focus();
+      }
+      if (navEl.classList.contains('open')) {
+        closeMobileNav();
+        if (toggle && isMobileViewport()) toggle.focus();
+      }
+    });
   }
 
   function showLoading() {
@@ -2200,9 +2306,10 @@
     `;
   }
 
-  function renderRhyme() {
+  function renderRhyme(params) {
     setTitle('韻腳');
     setActiveNav('rhyme');
+    const initialMode = params && params.get('mode') === 'general' ? 'general' : 'priority';
     appEl.innerHTML = `
       <section class="home-hero">
         <p class="hero-kicker">韻腳</p>
@@ -2225,14 +2332,29 @@
     const priorityPanel = document.getElementById('rhyme-priority-panel');
     const generalPanel = document.getElementById('rhyme-general-panel');
 
+    function setRhymeMode(mode, syncUrl) {
+      const m = mode === 'general' ? 'general' : 'priority';
+      modeTabs.querySelectorAll('.rhyme-mode-tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === m);
+      });
+      priorityPanel.hidden = m !== 'priority';
+      generalPanel.hidden = m !== 'general';
+      if (syncUrl) {
+        const targetHash = m === 'general' ? '#/rhyme?mode=general' : '#/rhyme';
+        if (location.hash !== targetHash) {
+          try { history.replaceState(null, '', targetHash); } catch (_) {}
+        }
+        setActiveNav('rhyme');
+      }
+    }
+
     modeTabs.addEventListener('click', ev => {
       const btn = ev.target.closest('[data-mode]');
       if (!btn) return;
-      const mode = btn.dataset.mode;
-      modeTabs.querySelectorAll('.rhyme-mode-tab').forEach(b => b.classList.toggle('active', b === btn));
-      priorityPanel.hidden = mode !== 'priority';
-      generalPanel.hidden = mode !== 'general';
+      setRhymeMode(btn.dataset.mode, true);
     });
+
+    setRhymeMode(initialMode, false);
 
     const pState = { data: null, group: '' };
     const gState = {
@@ -2744,6 +2866,7 @@
         <p class="hero-kicker">使用教學</p>
         <h1>主恢復詩歌翻譯站使用指南</h1>
         <p class="hero-intro">本頁說明初譯工具、語料搜尋、韻腳檢索、恢復本經文、字數音節計算與安裝到主畫面的操作方式。</p>
+        <p class="guide-tour-bar"><button type="button" class="btn btn-primary" id="guide-tour-btn">開始導覽教學</button></p>
       </section>
 
       <nav class="guide-toc" aria-label="教學目錄">
@@ -2847,6 +2970,15 @@
       </section>
     `;
 
+    const guideTourBtn = document.getElementById('guide-tour-btn');
+    if (guideTourBtn) {
+      guideTourBtn.addEventListener('click', () => {
+        if (window.__hymnTour && typeof window.__hymnTour.start === 'function') {
+          window.__hymnTour.start();
+        }
+      });
+    }
+
     const tocButtons = appEl.querySelectorAll('.guide-toc-btn[data-scroll]');
     for (const btn of tocButtons) {
       btn.addEventListener('click', () => {
@@ -2892,7 +3024,7 @@
 
   async function renderChangelog() {
     setTitle('更新紀錄');
-    setActiveNav('');
+    setActiveNav('changelog');
     showLoading();
     const info = await getVersionInfo();
     let markdown = '';
@@ -2973,8 +3105,11 @@
   }
 
   function route() {
+    closeAllNavMenus();
     const rawHash = location.hash || '#/';
-    const path = rawHash.replace(/^#/, '').split('?')[0] || '/';
+    const qIdx = rawHash.indexOf('?');
+    const path = (qIdx === -1 ? rawHash : rawHash.slice(0, qIdx)).replace(/^#/, '') || '/';
+    const queryParams = qIdx === -1 ? new URLSearchParams() : new URLSearchParams(rawHash.slice(qIdx + 1));
     const normalized = path.length > 1 ? path.replace(/\/+$/, '') : path;
 
     if (normalized === '/' || normalized === '' || normalized === '/index.html') {
@@ -2987,7 +3122,7 @@
       const key = decodeURIComponent(normalized.slice('/hymn/'.length));
       renderHymnDetail(key);
     } else if (normalized === '/rhyme') {
-      renderRhyme();
+      renderRhyme(queryParams);
     } else if (normalized === '/bible' || normalized.startsWith('/bible/')) {
       renderBible();
     } else if (normalized === '/counter') {
@@ -3142,12 +3277,428 @@
     });
   }
 
+  const TOUR_STORAGE_KEY = 'hymn-tour-done';
+
+  function createSpotlightTour() {
+    const STEPS = [
+      {
+        route: '#/',
+        selector: () => '.site-logo',
+        title: () => '歡迎來到主恢復詩歌翻譯',
+        body: () => '這是一個為詩歌翻譯與服事準備的工作臺，提供初譯草稿、中英詩歌搜尋、韻腳檢索與恢復本經文對照。'
+      },
+      {
+        route: '#/',
+        selector: () => '#hymn-text',
+        title: () => '貼上詩歌原文',
+        body: () => '貼上一首中文或英文詩歌，空行代表新的一節；系統會自動偵測翻譯方向並計算每行字數或音節。'
+      },
+      {
+        route: '#/',
+        selector: () => '#generate-btn',
+        title: () => '產生初譯',
+        body: () => '按下後會參考語料庫產生初譯草稿，約需 10–60 秒；離線時也可改用「只複製提示詞」。'
+      },
+      {
+        selector: () => (isMobileViewport() ? '#nav-toggle' : '#nav-group-lookup'),
+        title: () => (isMobileViewport() ? '選單：查詢' : '查詢'),
+        body: () => (isMobileViewport()
+          ? '「選單」裏的「查詢」包含搜尋、詩歌目錄與恢復本經文；搜尋支援交集、聯集與排除。'
+          : '搜尋中英詩句、詩歌目錄與恢復本經文；搜尋支援交集、聯集與排除。')
+      },
+      {
+        selector: () => (isMobileViewport() ? '#nav-toggle' : '#nav-group-tools'),
+        title: () => (isMobileViewport() ? '選單：工具' : '工具'),
+        body: () => (isMobileViewport()
+          ? '「選單」裏的「工具」提供主恢復常用韻腳、一般韻腳檢索兩表與字數／音節計算。'
+          : '提供主恢復常用韻腳與一般韻腳檢索兩表，以及字數／音節計算。')
+      },
+      {
+        selector: () => '#theme-switcher',
+        title: () => '主題切換',
+        body: () => '可在「系統」、「淺」（紙墨）與「深」（夜墨）之間切換，設定會記在目前瀏覽器裏。'
+      },
+      {
+        selector: () => (isMobileViewport() ? '#nav-toggle' : '#nav-group-help'),
+        title: () => (isMobileViewport() ? '選單：說明' : '說明'),
+        body: () => (isMobileViewport()
+          ? '「選單」裏的「說明」可隨時重新開啟導覽教學，或看完整使用教學與更新紀錄。'
+          : '可隨時從這裏重新開啟導覽教學，或看完整使用教學、更新紀錄與關於本站。')
+      },
+      {
+        selector: () => '#site-version',
+        title: () => '版本與後台',
+        body: () => '版本與更新紀錄；一旁的後台供維護定稿與手冊，需登入使用。'
+      }
+    ];
+
+    let active = false;
+    let currentIndex = -1;
+    let stepToken = 0;
+    let previousFocus = null;
+    let backdropEl = null;
+    let spotlightEl = null;
+    let tooltipEl = null;
+    let titleEl = null;
+    let counterEl = null;
+    let bodyEl = null;
+    let skipBtn = null;
+    let prevBtn = null;
+    let nextBtn = null;
+    let currentTarget = null;
+    let rafId = 0;
+
+    function markDone() {
+      try {
+        localStorage.setItem(TOUR_STORAGE_KEY, '1');
+      } catch (_) {}
+    }
+
+    function normalizedCurrentRoute() {
+      const rawHash = location.hash || '#/';
+      const path = rawHash.replace(/^#/, '').split('?')[0] || '/';
+      return path.length > 1 ? path.replace(/\/+$/, '') : path;
+    }
+
+    function waitForElement(getSelector, token, timeoutMs) {
+      return new Promise((resolve) => {
+        const deadline = Date.now() + (timeoutMs || 2500);
+        function check() {
+          if (!active || token !== stepToken) {
+            resolve(null);
+            return;
+          }
+          const sel = getSelector();
+          const el = sel ? document.querySelector(sel) : null;
+          if (el) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+              resolve(el);
+              return;
+            }
+          }
+          if (Date.now() >= deadline) {
+            resolve(el || null);
+            return;
+          }
+          requestAnimationFrame(check);
+        }
+        check();
+      });
+    }
+
+    function positionOverlay(target) {
+      if (!active || !target || !spotlightEl || !tooltipEl) return;
+      const rect = target.getBoundingClientRect();
+      const pad = 6;
+      const spotTop = rect.top - pad;
+      const spotLeft = rect.left - pad;
+      const spotWidth = Math.max(0, rect.width + pad * 2);
+      const spotHeight = Math.max(0, rect.height + pad * 2);
+
+      spotlightEl.style.top = `${spotTop}px`;
+      spotlightEl.style.left = `${spotLeft}px`;
+      spotlightEl.style.width = `${spotWidth}px`;
+      spotlightEl.style.height = `${spotHeight}px`;
+
+      const margin = 12;
+      const gap = 12;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const tipRect = tooltipEl.getBoundingClientRect();
+
+      let left = rect.left + rect.width / 2 - tipRect.width / 2;
+      left = Math.max(margin, Math.min(vw - tipRect.width - margin, left));
+
+      const belowTop = spotTop + spotHeight + gap;
+      const aboveTop = spotTop - gap - tipRect.height;
+      let top;
+      if (belowTop + tipRect.height <= vh - margin) {
+        top = belowTop;
+      } else if (aboveTop >= margin) {
+        top = aboveTop;
+      } else {
+        top = Math.max(margin, Math.min(vh - tipRect.height - margin, belowTop));
+      }
+
+      tooltipEl.style.top = `${Math.round(top)}px`;
+      tooltipEl.style.left = `${Math.round(left)}px`;
+    }
+
+    function scheduleReposition() {
+      if (!active || currentIndex < 0) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (!active || currentIndex < 0) return;
+        const step = STEPS[currentIndex];
+        if (!step) return;
+        const sel = step.selector();
+        const el = sel ? document.querySelector(sel) : null;
+        if (el) {
+          currentTarget = el;
+          if (titleEl) titleEl.textContent = step.title();
+          if (bodyEl) bodyEl.textContent = step.body();
+          positionOverlay(el);
+        }
+      });
+    }
+
+    function onKeyDown(ev) {
+      if (!active) return;
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        end();
+        return;
+      }
+      if (ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        next();
+        return;
+      }
+      if (ev.key === 'ArrowLeft') {
+        ev.preventDefault();
+        prev();
+        return;
+      }
+      if (ev.key === 'Enter') {
+        if (ev.target !== prevBtn && ev.target !== skipBtn) {
+          ev.preventDefault();
+          next();
+        }
+        return;
+      }
+      if (ev.key === 'Tab' && tooltipEl) {
+        const focusables = [skipBtn, prevBtn, nextBtn].filter(b => b && !b.disabled);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (ev.shiftKey) {
+          if (document.activeElement === first || !tooltipEl.contains(document.activeElement)) {
+            ev.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !tooltipEl.contains(document.activeElement)) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }
+
+    function ensureDom() {
+      if (backdropEl) return;
+      backdropEl = document.createElement('div');
+      backdropEl.className = 'tour-backdrop';
+      backdropEl.id = 'tour-backdrop';
+      backdropEl.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+
+      spotlightEl = document.createElement('div');
+      spotlightEl.className = 'tour-spotlight';
+      spotlightEl.id = 'tour-spotlight';
+      spotlightEl.setAttribute('aria-hidden', 'true');
+
+      tooltipEl = document.createElement('div');
+      tooltipEl.className = 'tour-tooltip';
+      tooltipEl.id = 'tour-tooltip';
+      tooltipEl.setAttribute('role', 'dialog');
+      tooltipEl.setAttribute('aria-modal', 'true');
+      tooltipEl.setAttribute('aria-labelledby', 'tour-title');
+      tooltipEl.innerHTML = `
+        <div class="tour-head">
+          <h2 class="tour-title" id="tour-title"></h2>
+          <span class="tour-counter" id="tour-counter"></span>
+        </div>
+        <p class="tour-body" id="tour-body"></p>
+        <div class="tour-actions">
+          <button type="button" class="btn btn-secondary tour-skip-btn" id="tour-skip">略過</button>
+          <button type="button" class="btn btn-secondary tour-prev-btn" id="tour-prev">上一步</button>
+          <button type="button" class="btn btn-primary tour-next-btn" id="tour-next">下一步</button>
+        </div>
+      `;
+
+      document.body.appendChild(backdropEl);
+      document.body.appendChild(spotlightEl);
+      document.body.appendChild(tooltipEl);
+
+      titleEl = tooltipEl.querySelector('#tour-title');
+      counterEl = tooltipEl.querySelector('#tour-counter');
+      bodyEl = tooltipEl.querySelector('#tour-body');
+      skipBtn = tooltipEl.querySelector('#tour-skip');
+      prevBtn = tooltipEl.querySelector('#tour-prev');
+      nextBtn = tooltipEl.querySelector('#tour-next');
+
+      skipBtn.addEventListener('click', () => end());
+      prevBtn.addEventListener('click', () => prev());
+      nextBtn.addEventListener('click', () => next());
+    }
+
+    async function showStep(index) {
+      if (!active) return;
+      if (index < 0) index = 0;
+      if (index >= STEPS.length) {
+        end();
+        return;
+      }
+
+      closeAllNavMenus();
+      currentIndex = index;
+      const token = ++stepToken;
+      const step = STEPS[index];
+
+      if (step.route) {
+        const targetPath = step.route.replace(/^#/, '').split('?')[0] || '/';
+        const cur = normalizedCurrentRoute();
+        const isHome = cur === '/' || cur === '' || cur === '/index.html';
+        if ((targetPath === '/' && !isHome) || (targetPath !== '/' && cur !== targetPath)) {
+          location.hash = step.route;
+        }
+      }
+
+      const target = await waitForElement(step.selector, token, 2500);
+      if (!active || token !== stepToken) return;
+      if (!target) {
+        if (index + 1 < STEPS.length) {
+          showStep(index + 1);
+        } else {
+          end();
+        }
+        return;
+      }
+
+      currentTarget = target;
+      if (!target.closest('.site-header')) {
+        try {
+          target.scrollIntoView({ behavior: 'auto', block: 'center' });
+        } catch (_) {
+          target.scrollIntoView();
+        }
+      }
+
+      titleEl.textContent = step.title();
+      bodyEl.textContent = step.body();
+      counterEl.textContent = `${index + 1} / ${STEPS.length}`;
+      prevBtn.disabled = index === 0;
+      nextBtn.textContent = index === STEPS.length - 1 ? '完成' : '下一步';
+
+      positionOverlay(target);
+      try {
+        nextBtn.focus({ preventScroll: true });
+      } catch (_) {
+        nextBtn.focus();
+      }
+      requestAnimationFrame(() => {
+        if (active && token === stepToken && currentTarget) {
+          positionOverlay(currentTarget);
+        }
+      });
+    }
+
+    function start(startIndex) {
+      if (active) {
+        showStep(typeof startIndex === 'number' ? startIndex : 0);
+        return;
+      }
+      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      active = true;
+      closeAllNavMenus();
+      ensureDom();
+      window.addEventListener('resize', scheduleReposition);
+      window.addEventListener('scroll', scheduleReposition, true);
+      document.addEventListener('keydown', onKeyDown, true);
+      showStep(typeof startIndex === 'number' ? startIndex : 0);
+    }
+
+    function next() {
+      if (!active) return;
+      if (currentIndex + 1 >= STEPS.length) {
+        end();
+      } else {
+        showStep(currentIndex + 1);
+      }
+    }
+
+    function prev() {
+      if (!active || currentIndex <= 0) return;
+      showStep(currentIndex - 1);
+    }
+
+    function end() {
+      if (!active) return;
+      active = false;
+      stepToken++;
+      currentIndex = -1;
+      currentTarget = null;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      markDone();
+      window.removeEventListener('resize', scheduleReposition);
+      window.removeEventListener('scroll', scheduleReposition, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (backdropEl) { backdropEl.remove(); backdropEl = null; }
+      if (spotlightEl) { spotlightEl.remove(); spotlightEl = null; }
+      if (tooltipEl) { tooltipEl.remove(); tooltipEl = null; }
+      titleEl = counterEl = bodyEl = skipBtn = prevBtn = nextBtn = null;
+      if (previousFocus && document.contains(previousFocus)) {
+        try { previousFocus.focus({ preventScroll: true }); } catch (_) { previousFocus.focus(); }
+      }
+      previousFocus = null;
+    }
+
+    function maybeAutoStart() {
+      const searchParams = new URLSearchParams(location.search || '');
+      const hashParams = searchParamsFromHash();
+      const hasNoTour = searchParams.has('notour') || hashParams.has('notour');
+      const forceTour = searchParams.get('tour') === '1' || hashParams.get('tour') === '1';
+
+      const cur = normalizedCurrentRoute();
+      const isLandingHome = cur === '/' || cur === '' || cur === '/index.html';
+
+      if (hasNoTour) return;
+      if (forceTour) {
+        setTimeout(() => start(0), 600);
+        return;
+      }
+      if (navigator.webdriver) return;
+      if (!isLandingHome) return;
+
+      let done = false;
+      try {
+        done = localStorage.getItem(TOUR_STORAGE_KEY) === '1';
+      } catch (_) {}
+      if (!done) {
+        setTimeout(() => start(0), 600);
+      }
+    }
+
+    return {
+      start,
+      end,
+      step: () => currentIndex,
+      maybeAutoStart
+    };
+  }
+
+  const tour = createSpotlightTour();
+  window.__hymnTour = {
+    start: (idx) => tour.start(idx),
+    end: () => tour.end(),
+    step: () => tour.step()
+  };
+
   window.addEventListener('hashchange', route);
   window.addEventListener('DOMContentLoaded', () => {
+    initGroupedNav();
     initThemeSwitcher();
     initOfflineWatcher();
     initFooterVersion();
     route();
+    tour.maybeAutoStart();
   });
   initServiceWorker();
 })();

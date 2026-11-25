@@ -34,6 +34,7 @@
   --badge-unk: #eee8dc;
   --badge-unk-text: #62584a;
   --shadow: 0 1px 2px rgba(74, 54, 32, 0.06), 0 4px 14px rgba(74, 54, 32, 0.05);
+  --tour-overlay: rgba(28, 20, 12, 0.55);
   --radius: 6px;
   --font-serif: "Noto Serif TC", "Source Han Serif TC", "Songti TC", "PMingLiU", "MingLiU", Georgia, "Times New Roman", serif;
   --font-en: Georgia, "Times New Roman", "Noto Serif TC", serif;
@@ -76,6 +77,7 @@
     --badge-unk: #332c24;
     --badge-unk-text: #c9bba5;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
+    --tour-overlay: rgba(0, 0, 0, 0.62);
   }
 }
 
@@ -114,6 +116,7 @@
   --badge-unk: #332c24;
   --badge-unk-text: #c9bba5;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
+  --tour-overlay: rgba(0, 0, 0, 0.62);
 }
 
 *, *::before, *::after {
@@ -218,40 +221,122 @@ a:hover {
   letter-spacing: 0.08em;
 }
 
+.nav-toggle {
+  display: none;
+}
+
 .site-nav {
   display: flex;
-  gap: 0.1rem;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  align-items: center;
+  gap: 0.2rem;
+  overflow: visible;
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.site-nav::-webkit-scrollbar {
-  display: none;
-}
-
-.site-nav a {
+.nav-top-link,
+.nav-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-family: inherit;
   color: var(--text-muted);
-  padding: 0.4rem 0.62rem;
+  background: transparent;
+  border: none;
+  padding: 0.4rem 0.65rem;
   border-radius: 3px;
   font-size: 0.9rem;
+  line-height: 1.5;
   white-space: nowrap;
+  cursor: pointer;
   transition: color 0.15s, background 0.15s;
 }
 
-.site-nav a:hover {
+.nav-top-link:hover,
+.nav-group-btn:hover,
+.nav-group.open > .nav-group-btn {
   color: var(--accent);
   background: var(--accent-soft);
   text-decoration: none;
 }
 
-.site-nav a.active {
+.nav-top-link.active,
+.nav-group-btn.active {
   color: var(--accent);
   background: transparent;
   font-weight: 700;
   box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.nav-group.open > .nav-group-btn.active {
+  background: var(--accent-soft);
+}
+
+.nav-caret {
+  display: inline-block;
+  font-size: 0.72em;
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+.nav-group.open > .nav-group-btn .nav-caret {
+  transform: rotate(180deg);
+}
+
+.nav-group {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.nav-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  min-width: 10.5rem;
+  padding: 0.3rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  z-index: 40;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.nav-group.open > .nav-dropdown {
+  display: flex;
+}
+
+.nav-dropdown-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  padding: 0.42rem 0.7rem;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 0.15s, background 0.15s;
+}
+
+.nav-dropdown-item:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+.nav-dropdown-item.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .theme-switcher {
@@ -1848,6 +1933,87 @@ tbody tr:hover {
   font-weight: 600;
 }
 
+.guide-tour-bar {
+  margin: 0.85rem 0 0;
+}
+
+/* Spotlight onboarding tour */
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+}
+
+.tour-spotlight {
+  position: fixed;
+  z-index: 91;
+  pointer-events: none;
+  border-radius: 6px;
+  box-shadow: 0 0 0 9999px var(--tour-overlay);
+  border: 2px solid var(--accent);
+  transition: top 0.24s ease, left 0.24s ease, width 0.24s ease, height 0.24s ease;
+}
+
+.tour-tooltip {
+  position: fixed;
+  z-index: 92;
+  width: min(22rem, calc(100vw - 24px));
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--accent-border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.26), var(--shadow);
+  padding: 0.95rem 1.05rem 0.85rem;
+  font-family: var(--font-serif);
+}
+
+.tour-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.tour-title {
+  margin: 0;
+  font-size: 1.04rem;
+  line-height: 1.35;
+  color: var(--accent);
+}
+
+.tour-counter {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-body {
+  margin: 0 0 0.85rem;
+  font-size: 0.92rem;
+  line-height: 1.75;
+  color: var(--text);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.tour-skip-btn {
+  margin-right: auto;
+}
+
+.tour-actions .btn {
+  padding: 0.34rem 0.75rem;
+  font-size: 0.85rem;
+}
+
 /* Update toast & offline notice */
 .offline-notice {
   margin: 0 0 0.85rem;
@@ -1885,34 +2051,147 @@ tbody tr:hover {
 }
 
 /* Responsive */
-@media (max-width: 760px) {
-  html {
-    font-size: 16.5px;
-  }
-
+@media (max-width: 720px) {
   .header-inner {
     flex-wrap: wrap;
-    justify-content: space-between;
-    padding-top: 0.5rem;
-    padding-bottom: 0.4rem;
-    gap: 0.35rem 0.5rem;
+    justify-content: flex-start;
+    padding: 0.5rem 0.75rem 0.45rem;
+    gap: 0.35rem 0.45rem;
   }
 
   .site-logo {
     order: 1;
+    margin-right: auto;
+    gap: 0.4rem;
+  }
+
+  .brand-seal {
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: 0.98rem;
+  }
+
+  .brand-name {
+    font-size: 0.95rem;
+    letter-spacing: 0.04em;
   }
 
   .theme-switcher {
-    order: 1;
-  }
-
-  .site-nav {
-    flex-basis: 100%;
     order: 2;
   }
 
-  .site-nav a {
-    padding: 0.35rem 0.55rem;
+  .nav-toggle {
+    order: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.24rem 0.55rem;
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .nav-toggle:hover {
+    color: var(--accent);
+    border-color: var(--accent-border);
+  }
+
+  .nav-toggle[aria-expanded="true"] {
+    color: var(--accent-text);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .site-nav {
+    display: none;
+    order: 4;
+    flex-basis: 100%;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    padding: 0.6rem 0.15rem 0.35rem;
+    margin-top: 0.3rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .site-nav.open {
+    display: flex;
+  }
+
+  .site-nav .nav-top-link {
+    display: block;
+    padding: 0.42rem 0.65rem;
+    font-size: 0.94rem;
+    box-shadow: none;
+  }
+
+  .site-nav .nav-top-link.active {
+    background: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .site-nav .nav-group {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0.35rem;
+    border-top: 1px dashed var(--border);
+  }
+
+  .site-nav .nav-group-btn {
+    text-align: left;
+    padding: 0.18rem 0.65rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    color: var(--text-muted);
+    background: transparent;
+    box-shadow: none;
+    cursor: default;
+  }
+
+  .site-nav .nav-group-btn:hover,
+  .site-nav .nav-group.open > .nav-group-btn {
+    background: transparent;
+    color: var(--text-muted);
+  }
+
+  .site-nav .nav-group-btn.active {
+    color: var(--accent);
+    box-shadow: none;
+  }
+
+  .site-nav .nav-caret {
+    display: none;
+  }
+
+  .site-nav .nav-dropdown {
+    display: flex;
+    position: static;
+    min-width: 0;
+    padding: 0.12rem 0 0 0.45rem;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    gap: 0.08rem;
+  }
+
+  .site-nav .nav-dropdown-item {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.92rem;
+  }
+}
+
+@media (max-width: 760px) {
+  html {
+    font-size: 16.5px;
   }
 
   .result-lines,
