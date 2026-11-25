@@ -207,6 +207,354 @@
     return api;
   }
 
+  const DUP_PUNCT_RE = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~，。、「」『』：；？！（）【】《》〈〉—–…·•'"“”‘’、]/g;
+
+  function normalizeDupText(str) {
+    return String(str || '')
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(DUP_PUNCT_RE, ' ')
+      .replace(/[\u3000\s]+/g, ' ')
+      .trim();
+  }
+
+  function dupContentLines(text) {
+    return String(text || '').replace(/\r\n?/g, '\n').split('\n').map(function (line) {
+      return line.trim();
+    }).filter(Boolean);
+  }
+
+  function dupFirstLinesKey(text) {
+    return dupContentLines(text).slice(0, 2).map(normalizeDupText).filter(Boolean).join('\n');
+  }
+
+  function normalizeDupHymnNo(value) {
+    const raw = String(value || '').normalize('NFKC').trim();
+    if (!raw) return '';
+    const compact = raw.toLowerCase().replace(/[._\-／]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const keyed = compact.match(/^([a-z]{1,6})\s+(\d{1,5})$/) || compact.match(/^([a-z]{1,6})\/(\d{1,5})$/);
+    if (keyed) return keyed[1] + '/' + keyed[2];
+    const bare = compact.match(/^(?:no\.?|hymn|#|詩歌|詩)?\s*#?\s*(\d{1,5})$/i);
+    if (bare) return bare[1];
+    return compact.replace(/\s+/g, '');
+  }
+
+  function parseDupHymnUrl(url) {
+    if (!url || typeof url !== 'string') return { normalized: '', hymnNo: '' };
+    let parsed;
+    try { parsed = new URL(url.trim()); } catch (_) { return { normalized: '', hymnNo: '' }; }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { normalized: '', hymnNo: '' };
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const path = (parsed.pathname.replace(/\/+$/, '') || '/').toLowerCase();
+    const normalized = parsed.protocol + '//' + host + path;
+    let hymnNo = '';
+    const match = path.match(/\/hymn\/([a-z]{1,6})\/(\d{1,5})$/);
+    if (match && (host === 'hymnal.net' || host.endsWith('.hymnal.net'))) hymnNo = match[1] + '/' + match[2];
+    return { normalized: normalized, hymnNo: hymnNo };
+  }
+
+  function dupDice(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    if (a.length < 2 || b.length < 2) return 0;
+    const counts = new Map();
+    for (let i = 0; i < a.length - 1; i++) {
+      const gram = a.slice(i, i + 2);
+      counts.set(gram, (counts.get(gram) || 0) + 1);
+    }
+    let overlap = 0;
+    for (let i = 0; i < b.length - 1; i++) {
+      const gram = b.slice(i, i + 2);
+      const left = counts.get(gram) || 0;
+      if (left > 0) {
+        overlap += 1;
+        counts.set(gram, left - 1);
+      }
+    }
+    return (2 * overlap) / ((a.length - 1) + (b.length - 1));
+  }
+
+  function dupTitlePhraseContained(shorter, longer) {
+    if (!shorter || !longer || shorter.length > longer.length) return false;
+    if ((' ' + longer + ' ').indexOf(' ' + shorter + ' ') === -1) return false;
+    const tokens = shorter.split(' ').filter(Boolean);
+    return tokens.length >= 2 || shorter.length >= 10;
+  }
+
+  function dupTitlesMatch(queryTitles, rowTitles) {
+    const queries = (queryTitles || []).map(normalizeDupText).filter(function (v) { return v.length >= 4; });
+    const rows = (rowTitles || []).map(normalizeDupText).filter(function (v) { return v.length >= 4; });
+    for (let i = 0; i < queries.length; i++) {
+      for (let j = 0; j < rows.length; j++) {
+        const a = queries[i];
+        const b = rows[j];
+        if (a === b || dupTitlePhraseContained(a, b) || dupTitlePhraseContained(b, a) || dupDice(a, b) >= 0.85) return true;
+      }
+    }
+    return false;
+  }
+
+  function dupLinesMatch(queryKey, rowKey) {
+    if (!queryKey || !rowKey) return false;
+    if (queryKey === rowKey || dupDice(queryKey, rowKey) >= 0.72) return true;
+    const q1 = queryKey.split('\n')[0] || '';
+    const r1 = rowKey.split('\n')[0] || '';
+    return q1.length >= 10 && q1 === r1;
+  }
+
+  function dupMatchReasons(query, row) {
+    const reasons = [];
+    if (query.normalizedUrl && row.normalizedUrl && query.normalizedUrl === row.normalizedUrl) reasons.push('url');
+    const qNos = [query.hymnNo, query.urlHymnNo].map(normalizeDupHymnNo).filter(Boolean);
+    const rNos = [row.hymnNo, row.urlHymnNo].map(normalizeDupHymnNo).filter(Boolean);
+    if (qNos.some(function (a) { return rNos.indexOf(a) !== -1; })) reasons.push('hymn_no');
+    if (dupTitlesMatch(query.titles, row.titles)) reasons.push('title');
+    if (dupLinesMatch(query.firstLines, row.firstLines)) reasons.push('first_lines');
+    return reasons;
+  }
+
+  function buildDupQuery(input) {
+    const o = input || {};
+    const parsed = parseDupHymnUrl(o.url);
+    return {
+      firstLines: dupFirstLinesKey(o.text),
+      titles: [o.title, o.title_zh, o.title_en].filter(function (v) { return String(v || '').trim(); }),
+      hymnNo: normalizeDupHymnNo(o.hymn_no) || parsed.hymnNo,
+      urlHymnNo: parsed.hymnNo,
+      normalizedUrl: parsed.normalized
+    };
+  }
+
+  function findLocalDuplicates(input, opts) {
+    const options = opts || {};
+    if (!ACC || typeof ACC.listLocal !== 'function') return [];
+    const query = buildDupQuery(input);
+    const excludeClient = String(options.excludeClientId || '');
+    const excludeCloud = String(options.excludeCloudId || '');
+    const out = [];
+    ACC.listLocal().forEach(function (p) {
+      if (!p) return;
+      if (excludeClient && String(p.client_id) === excludeClient) return;
+      if (excludeCloud && p.cloud_id && String(p.cloud_id) === excludeCloud) return;
+      const data = ACC.latestLocalData(p) || {};
+      const storedUrl = parseDupHymnUrl(data.sourceUrl || '');
+      const row = {
+        titles: [p.title, p.title_zh, p.title_en].filter(Boolean),
+        hymnNo: p.hymn_no,
+        urlHymnNo: storedUrl.hymnNo,
+        normalizedUrl: storedUrl.normalized,
+        firstLines: dupFirstLinesKey(data.sourceText || '')
+      };
+      const reasons = dupMatchReasons(query, row);
+      if (!reasons.length) return;
+      const updatedMs = Date.parse(p.updated_at);
+      out.push({
+        translator: '',
+        is_self: true,
+        status: p.status === 'final' ? 'final' : 'draft',
+        visibility: p.is_public ? 'public' : 'private',
+        updated_at: Number.isFinite(updatedMs) ? updatedMs : 0,
+        title: String(p.title || p.title_zh || p.title_en || '').trim(),
+        hymn_no: String(p.hymn_no || '').trim(),
+        match_reasons: reasons,
+        public_path: (p.is_public && p.cloud_id) ? '#/public/' + encodeURIComponent(p.cloud_id) : null,
+        id: p.cloud_id || null,
+        client_id: p.client_id,
+        source: 'local'
+      });
+    });
+    return out;
+  }
+
+  function mergeDuplicateResults(cloud, local) {
+    const others = Array.isArray(cloud && cloud.others) ? cloud.others.slice() : [];
+    const self = Array.isArray(cloud && cloud.self) ? cloud.self.map(function (item) {
+      const copy = Object.assign({ source: 'cloud' }, item);
+      copy.is_self = true;
+      return copy;
+    }) : [];
+    const seenCloud = new Set(self.map(function (item) { return item.id ? String(item.id) : ''; }).filter(Boolean));
+    (local || []).forEach(function (item) {
+      if (item.id && seenCloud.has(String(item.id))) return;
+      self.push(item);
+    });
+    return { others: others, self: self };
+  }
+
+  function formatDupTime(value) {
+    if (value == null || value === '') return '';
+    if (typeof value === 'number' && Number.isFinite(value)) return formatTaipeiTime(new Date(value).toISOString());
+    return formatTaipeiTime(String(value));
+  }
+
+  function safePublicPath(path) {
+    if (typeof path !== 'string' || path.indexOf('#/public/') !== 0) return '';
+    if (/[\n\r]/.test(path) || path.indexOf('://') !== -1) return '';
+    const rest = path.slice('#/public/'.length);
+    try {
+      const id = decodeURIComponent(rest);
+      if (!id || /[\/#?]/.test(id)) return '';
+      return '#/public/' + encodeURIComponent(id);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function renderDupItems(items, isSelf) {
+    const ul = document.createElement('ul');
+    ul.className = 'dup-list';
+    items.forEach(function (item) {
+      const li = document.createElement('li');
+      li.className = 'dup-item';
+      const status = item.status === 'final' ? t('dup.statusFinal') : t('dup.statusDraft');
+      const time = formatDupTime(item.updated_at) || '—';
+      const main = document.createElement('p');
+      main.className = 'dup-item-main';
+      main.textContent = isSelf
+        ? t('dup.personSelf', { status: status, time: time })
+        : t('dup.personBusy', { name: item.translator || t('dup.untitled'), status: status, time: time });
+      li.appendChild(main);
+      const metaParts = [];
+      const title = String(item.title || '').trim();
+      if (title) metaParts.push(title);
+      if (item.hymn_no) metaParts.push(item.hymn_no);
+      metaParts.push(item.visibility === 'public' ? t('dup.visibilityPublic') : t('dup.visibilityPrivate'));
+      if (item.source === 'local') metaParts.push(t('dup.localSource'));
+      else if (item.source === 'cloud' || item.id) metaParts.push(t('dup.cloudSource'));
+      const meta = document.createElement('p');
+      meta.className = 'dup-item-meta';
+      meta.textContent = metaParts.join(isEnglish() ? ' · ' : '｜');
+      li.appendChild(meta);
+      const publicPath = !isSelf ? safePublicPath(item.public_path) : '';
+      if (publicPath) {
+        const link = document.createElement('a');
+        link.className = 'dup-item-link';
+        link.href = publicPath;
+        link.textContent = t('dup.viewPublic');
+        li.appendChild(link);
+      }
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  function showDuplicateModal(result) {
+    const others = (result && result.others) || [];
+    const self = (result && result.self) || [];
+    if (!others.length && !self.length) return Promise.resolve('continue');
+
+    return new Promise(function (resolve) {
+      let settled = false;
+      function finish(decision) {
+        if (settled) return;
+        settled = true;
+        resolve(decision);
+      }
+      const bodyEl = document.createElement('div');
+      const intro = document.createElement('p');
+      intro.textContent = (others.length && self.length)
+        ? t('dup.introBoth')
+        : (self.length ? t('dup.introSelf') : t('dup.introOthers'));
+      bodyEl.appendChild(intro);
+      if (others.length) {
+        if (self.length) {
+          const h = document.createElement('h3');
+          h.className = 'dup-section-title';
+          h.textContent = t('dup.introOthers');
+          bodyEl.appendChild(h);
+        }
+        bodyEl.appendChild(renderDupItems(others, false));
+      }
+      if (self.length) {
+        if (others.length) {
+          const h = document.createElement('h3');
+          h.className = 'dup-section-title';
+          h.textContent = t('dup.introSelf');
+          bodyEl.appendChild(h);
+        }
+        bodyEl.appendChild(renderDupItems(self, true));
+      }
+
+      const publicMatch = others.find(function (item) { return safePublicPath(item.public_path); });
+      const actions = [];
+      if (publicMatch) {
+        actions.push({
+          label: t('dup.viewPublic'),
+          className: 'btn btn-primary',
+          onClick: function (api) {
+            api.close();
+            location.hash = safePublicPath(publicMatch.public_path);
+            finish('cancel');
+          }
+        });
+      }
+      if (self.length) {
+        actions.push({
+          label: t('dup.viewMine'),
+          className: 'btn btn-secondary',
+          onClick: function (api) {
+            api.close();
+            location.hash = '#/mine';
+            finish('cancel');
+          }
+        });
+      }
+      actions.push({
+        label: t('dup.continue'),
+        className: publicMatch ? 'btn btn-secondary' : 'btn btn-primary',
+        onClick: function (api) {
+          api.close();
+          finish('continue');
+        }
+      });
+      actions.push({
+        label: t('dup.cancel'),
+        className: 'btn btn-secondary',
+        onClick: function (api) {
+          api.close();
+          finish('cancel');
+        }
+      });
+
+      openModal({
+        title: t('dup.title'),
+        bodyEl: bodyEl,
+        actions: actions,
+        onClose: function () { finish('cancel'); }
+      });
+    });
+  }
+
+  async function confirmDuplicatesIfAny(input) {
+    const local = findLocalDuplicates(input, {
+      excludeClientId: input && input.excludeClientId,
+      excludeCloudId: input && input.excludeCloudId
+    });
+    let cloud = { others: [], self: [] };
+    if (ACC && typeof ACC.checkDuplicate === 'function') {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = controller ? setTimeout(function () { try { controller.abort(); } catch (_) {} }, 8000) : null;
+      try {
+        const body = {
+          text: input && input.text || '',
+          title: input && input.title || '',
+          title_zh: input && input.title_zh || '',
+          title_en: input && input.title_en || '',
+          hymn_no: input && input.hymn_no || '',
+          url: input && input.url || ''
+        };
+        cloud = await ACC.checkDuplicate(body, { signal: controller && controller.signal }) || cloud;
+      } catch (_) {
+        cloud = { others: [], self: [] };
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    const merged = mergeDuplicateResults(cloud, local);
+    if (!merged.others.length && !merged.self.length) return 'continue';
+    return showDuplicateModal(merged);
+  }
+
   function localizedField(value) {
     if (!value) return '';
     if (typeof value === 'string') return value;
@@ -3822,7 +4170,8 @@
       extractedTitle: '',
       abort: null,
       busy: false,
-      extracting: false
+      extracting: false,
+      checkingDup: false
     };
 
     function currentDirection() {
@@ -4003,6 +4352,13 @@
             href: esc(sourceHref)
           });
         }
+        try {
+          await confirmDuplicatesIfAny({
+            text: cleaned,
+            title: title,
+            url: sourceHref
+          });
+        } catch (_) {}
       } catch (err) {
         urlStatus.classList.add('is-error');
         const msg = (err && err.message && err.name !== 'TypeError')
@@ -4057,7 +4413,7 @@
     };
 
     async function executeTranslate(isRetranslate) {
-      if (state.busy) return;
+      if (state.busy || state.checkingDup) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         status.textContent = t('home.offlineNotice');
         syncOfflineNotice();
@@ -4082,6 +4438,34 @@
         return;
       }
       if (guardWrongDirection(text)) return;
+
+      if (!isRetranslate) {
+        state.checkingDup = true;
+        generateBtn.disabled = true;
+        status.innerHTML = `<span class="spinner"></span>${esc(t('dup.checking'))}`;
+        try {
+          const decision = await confirmDuplicatesIfAny({
+            text: text,
+            title: state.extractedTitle || (transSession.project && transSession.project.title) || '',
+            title_zh: transSession.project && transSession.project.title_zh || '',
+            title_en: transSession.project && transSession.project.title_en || '',
+            hymn_no: transSession.project && transSession.project.hymn_no || '',
+            url: urlInput.value,
+            excludeClientId: transSession.project && transSession.project.client_id,
+            excludeCloudId: transSession.project && transSession.project.cloud_id
+          });
+          if (decision === 'cancel') {
+            status.textContent = '';
+            generateBtn.disabled = typeof navigator !== 'undefined' && navigator.onLine === false;
+            return;
+          }
+        } catch (_) {
+          /* 檢查失敗時不阻擋翻譯 */
+        } finally {
+          state.checkingDup = false;
+        }
+        status.textContent = '';
+      }
 
       setBusy(true);
       state.stanzaStarts = stanzaStartsFromText(text);

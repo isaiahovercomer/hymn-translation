@@ -161,6 +161,25 @@
       'home.urlExtractedWithTitle': '已從 {site} 擷取「<a href="{href}" target="_blank" rel="noopener">{title}</a>」，請確認或修改內容後再按「產生初譯」。',
       'home.urlExtractedNoTitle': '已從 <a href="{href}" target="_blank" rel="noopener">{site}</a> 擷取歌詞，請確認或修改內容後再按「產生初譯」。',
 
+      'dup.title': '這首詩歌已有翻譯',
+      'dup.checking': '正在檢查是否已有人翻譯這首…',
+      'dup.introOthers': '以下的人已經在翻譯這首詩歌：',
+      'dup.introSelf': '你自己已經有這首的翻譯：',
+      'dup.introBoth': '這首詩歌已有人在翻譯，你自己也已有一份。',
+      'dup.personBusy': '{name}已經在翻譯這首了（{status}，{time}）',
+      'dup.personSelf': '你已經在翻譯這首了（{status}，{time}）',
+      'dup.statusDraft': '翻譯中',
+      'dup.statusFinal': '定稿',
+      'dup.visibilityPublic': '公開',
+      'dup.visibilityPrivate': '未公開',
+      'dup.viewPublic': '查看對方版本',
+      'dup.viewMine': '開啟我的詩歌翻譯',
+      'dup.continue': '仍要自己翻譯',
+      'dup.cancel': '取消',
+      'dup.localSource': '本機',
+      'dup.cloudSource': '雲端',
+      'dup.untitled': '未命名詩歌',
+
       'home.errNoSource': '請先貼上詩歌原文。',
       'home.errCountsMismatch': '音符數有 {counts} 個，但原文有 {lines} 行；請調整後再試。',
       'home.errNoDir': '無法判斷翻譯方向，請改選「英譯中」或「中譯英」。',
@@ -815,6 +834,25 @@
       'home.urlFailed': 'Could not fetch lyrics from that page. Please paste them directly.',
       'home.urlExtractedWithTitle': 'Imported "<a href="{href}" target="_blank" rel="noopener">{title}</a>" from {site}. Review or edit the text, then click "Draft translation".',
       'home.urlExtractedNoTitle': 'Imported lyrics from <a href="{href}" target="_blank" rel="noopener">{site}</a>. Review or edit the text, then click "Draft translation".',
+
+      'dup.title': 'This hymn is already being translated',
+      'dup.checking': 'Checking whether this hymn already has a translation…',
+      'dup.introOthers': 'Someone is already working on this hymn:',
+      'dup.introSelf': 'You already have a translation of this hymn:',
+      'dup.introBoth': 'This hymn already has a translation, including one of your own.',
+      'dup.personBusy': '{name} is already translating this hymn ({status}, {time})',
+      'dup.personSelf': 'You already have a translation of this hymn ({status}, {time})',
+      'dup.statusDraft': 'In progress',
+      'dup.statusFinal': 'Final',
+      'dup.visibilityPublic': 'Public',
+      'dup.visibilityPrivate': 'Private',
+      'dup.viewPublic': 'View their version',
+      'dup.viewMine': 'Open My translations',
+      'dup.continue': 'Translate it myself anyway',
+      'dup.cancel': 'Cancel',
+      'dup.localSource': 'On this device',
+      'dup.cloudSource': 'Cloud',
+      'dup.untitled': 'Untitled hymn',
 
       'home.errNoSource': 'Please paste the source hymn lyrics first.',
       'home.errCountsMismatch': 'You entered {counts} note counts, but the lyrics have {lines} lines. Please adjust them to match.',
@@ -1536,7 +1574,7 @@
           route: '#/',
           selector: () => '#generate-btn',
           title: () => 'Draft & Start over',
-          body: () => 'Click "Draft translation" to run a server-side translation job (it keeps running even if you close the tab). Use "Start over" beside it anytime to save or clear the workspace.'
+          body: () => 'Click "Draft translation" to run a server-side translation job (it keeps running even if you close the tab). If someone is already translating the same hymn, you will be asked before the job starts. Use "Start over" beside it anytime to save or clear the workspace.'
         },
         {
           route: '#/',
@@ -1615,7 +1653,7 @@
         route: '#/',
         selector: () => '#generate-btn',
         title: () => '產生初譯與重新開始',
-        body: () => '按下「產生初譯」會送出伺服器端工作，即使關閉分頁也會繼續完成。隨時可按一旁的「重新開始」先儲存再清空工作區。'
+        body: () => '按下「產生初譯」會送出伺服器端工作，即使關閉分頁也會繼續完成。若這首已有人在翻譯，系統會先提示你。隨時可按一旁的「重新開始」先儲存再清空工作區。'
       },
       {
         route: '#/',
@@ -1727,6 +1765,7 @@
             <li><strong>Translation direction</strong>: <strong>Auto-detect</strong> determines ZH → EN or EN → ZH from your pasted lyrics. If a hymn mixes both languages, choose the direction manually.</li>
             <li><strong>Custom note counts (optional)</strong>: When a tune's meter differs from the source text, enter comma-separated counts (for example <code>8,6,8,6</code>) matching the number of <strong>non-blank lines</strong>. Leave blank to follow the source counts.</li>
             <li><strong>Generate a draft</strong>: Click <strong>Draft translation</strong>. The request runs as a server-side job (usually <strong>10–60 seconds</strong>) and automatically saves a new version to My translations when finished.</li>
+            <li><strong>Existing translations are flagged</strong>: When you fetch lyrics or click <strong>Draft translation</strong>, the site checks Hymns in progress and My translations (on this device and in the cloud). If the same hymn already exists, a notice says who is already translating it, with status and time. You can <strong>View their version</strong> when it is public, <strong>Translate it myself anyway</strong>, or <strong>Cancel</strong>.</li>
             <li><strong>Start over</strong>: Because the Translate page restores your last session, click <strong>Start over</strong> to begin a new hymn. You can choose <strong>Save to My translations</strong> before clearing, <strong>Discard</strong>, or <strong>Cancel</strong>.</li>
             <li><strong>Copy &amp; export</strong>: Use <strong>Copy draft</strong>, <strong>Copy parallel</strong>, or <strong>Save image</strong> to export a classical PNG card. All exports include your latest manual edits.</li>
             <li><strong>Limits &amp; reminder</strong>: Rate limits apply per minute and per day. Every output is a <strong>working draft</strong>—always review for truth, wording, stress, and singability.</li>
@@ -1872,6 +1911,7 @@
           <li><strong>自動判斷方向</strong>：預設為「自動判斷」，會依原文語言決定「英譯中」或「中譯英」；若原文混有中英文，也可手動切換方向。</li>
           <li><strong>每行音符數（選填）</strong>：若旋律的音符數與原文不同，可在「每行音符數」欄位以逗號分隔輸入（例如 <code>8,6,8,6</code>），數量必須與原文的<strong>非空行數相同</strong>；留空則沿用原文音節或字數。</li>
           <li><strong>產生初譯</strong>：按下「產生初譯」後，會送出伺服器端翻譯工作（約需 <strong>10–60 秒</strong>），完成後自動存入「我的詩歌翻譯」成為新版本。</li>
+          <li><strong>已有人翻譯時會提示</strong>：從網址擷取歌詞或按下「產生初譯」時，系統會比對「正在翻譯的詩歌」與「我的詩歌翻譯」（含本機與雲端）。若同一首已存在，會跳出「某某某已經在翻譯這首了」，並顯示狀態與時間。公開的版本可「查看對方版本」；你也可以「仍要自己翻譯」或「取消」。</li>
           <li><strong>重新開始</strong>：首頁會自動還原上次的工作狀態；要開始翻譯新的一首時，按「重新開始」，可選擇<strong>儲存到我的詩歌翻譯</strong>後再清空、直接<strong>捨棄</strong>或<strong>取消</strong>。</li>
           <li><strong>複製與截圖</strong>：下方提供「複製」、「複製中英對照」與「截圖」（產生古典風格 PNG 圖檔），都會採用你最新的人工編修內容。</li>
           <li><strong>使用限制與提醒</strong>：為維持服務穩定，初譯功能設有每人每分鐘與每日次數上限。此處產出僅為<strong>初譯草稿</strong>，仍須人工校譯、核對真理用詞並實際試唱。</li>

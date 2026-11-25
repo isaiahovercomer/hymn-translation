@@ -3423,6 +3423,43 @@ tbody tr:hover {
   border-top: 1px solid var(--border);
 }
 
+.dup-section-title {
+  margin: 0.15rem 0 0.2rem;
+  font-size: 0.98rem;
+}
+
+.dup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.dup-item {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.dup-item-main {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.dup-item-meta {
+  margin: 0.28rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.dup-item-link {
+  display: inline-block;
+  margin-top: 0.28rem;
+}
+
 /* Import list */
 .import-list {
   display: flex;

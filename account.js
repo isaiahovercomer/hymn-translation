@@ -654,6 +654,16 @@
     return s ? '?' + s : '';
   }
 
+  function checkDuplicate(body, opts) {
+    const o = opts || {};
+    return api('/api/translations/check-duplicate', {
+      method: 'POST',
+      body: body || {},
+      signal: o.signal,
+      auth: o.auth === false ? false : undefined
+    });
+  }
+
   const publicApi = {
     list: (params) => api('/api/public/projects' + qs(params), { auth: false }),
     get: async (id) => unwrap(await api('/api/public/projects/' + encodeURIComponent(id), { auth: false }), 'project')
@@ -807,6 +817,7 @@
     importCloud,
     importItemFromLocal,
     saveProjectVersion,
+    checkDuplicate,
     // jobs
     submitJob,
     pollJob,
