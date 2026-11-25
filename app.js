@@ -2676,11 +2676,8 @@
     }
     html += '</div></details>';
 
-    html += `<details class="prompt-details" id="prompt-box"><summary>${esc(t('trans.promptSummary'))}</summary><pre class="prompt-pre" id="prompt-pre"></pre></details>`;
     box.innerHTML = html;
 
-    const promptPre = document.getElementById('prompt-pre');
-    if (promptPre) promptPre.textContent = meta.prompt || '';
 
     const displays = box.querySelectorAll('.out-display');
     displays.forEach((disp) => {
