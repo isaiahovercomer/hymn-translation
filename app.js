@@ -872,9 +872,10 @@
         if (!sourceText || !targetText) continue;
         seen.add(key);
         const meta = titleMap.get(item.h);
-        let hymnLabel = String(item.h);
+        const hKey = meta && meta.key ? meta.key : String(item.h);
+        let hymnLabel = hKey;
         if (meta) {
-          const title = meta.zh_title || meta.en_title || item.h;
+          const title = meta.zh_title || meta.en_title || hKey;
           const ids = [meta.zh_id, meta.en_id].filter(Boolean).join(' / ');
           hymnLabel = ids ? `${title} ${ids}` : String(title);
         }
@@ -882,7 +883,7 @@
           en: item.en,
           zh: item.zh,
           hymn: hymnLabel,
-          h: item.h,
+          h: hKey,
           s: item.s,
           n: item.n
         });
@@ -893,6 +894,302 @@
     }
 
     return refs;
+  }
+
+  function truncateStr(str, maxLen) {
+    const s = String(str == null ? '' : str).trim();
+    if (!maxLen || s.length <= maxLen) return s;
+    return s.slice(0, maxLen);
+  }
+
+  const ZH_NUM_MAP = { '零': 0, '〇': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+
+  function parseChineseNumber(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return NaN;
+    if (/^\d+$/.test(s)) return Number(s);
+    if (!/^[零〇一二三四五六七八九十百]+$/.test(s)) return NaN;
+    if (!s.includes('十') && !s.includes('百')) {
+      if (s.length === 1) return ZH_NUM_MAP[s];
+      let val = 0;
+      for (const ch of s) {
+        const d = ZH_NUM_MAP[ch];
+        if (d == null) return NaN;
+        val = val * 10 + d;
+      }
+      return val;
+    }
+    let total = 0;
+    let cur = 0;
+    for (const ch of s) {
+      if (ch === '百') {
+        total += (cur || 1) * 100;
+        cur = 0;
+      } else if (ch === '十') {
+        total += (cur || 1) * 10;
+        cur = 0;
+      } else {
+        const d = ZH_NUM_MAP[ch];
+        if (d == null) return NaN;
+        cur = cur * 10 + d;
+      }
+    }
+    return total + cur;
+  }
+
+  function buildBibleBookLookup(books) {
+    if (cache.booksLookup) return cache.booksLookup;
+    const entries = [];
+    const enAliases = {
+      Gen: ['Gen', 'Ge', 'Gn'],
+      Exod: ['Exod', 'Exo', 'Ex'],
+      Lev: ['Lev', 'Le', 'Lv'],
+      Num: ['Num', 'Nu', 'Nm'],
+      Deut: ['Deut', 'Deu', 'Dt'],
+      Josh: ['Josh', 'Jos'],
+      Judg: ['Judg', 'Jdg'],
+      Ruth: ['Ruth', 'Ru'],
+      '1Sam': ['1Sam', '1 Sam', '1Sa', '1 Sa'],
+      '2Sam': ['2Sam', '2 Sam', '2Sa', '2 Sa'],
+      '1Kgs': ['1Kgs', '1 Kgs', '1Ki', '1 Ki'],
+      '2Kgs': ['2Kgs', '2 Kgs', '2Ki', '2 Ki'],
+      '1Chr': ['1Chr', '1 Chr', '1Ch', '1 Ch'],
+      '2Chr': ['2Chr', '2 Chr', '2Ch', '2 Ch'],
+      Ezra: ['Ezra', 'Ezr'],
+      Neh: ['Neh', 'Ne'],
+      Esth: ['Esth', 'Est'],
+      Job: ['Job', 'Jb'],
+      Ps: ['Ps', 'Psa', 'Psalm', 'Psalms'],
+      Prov: ['Prov', 'Pro', 'Pr'],
+      Eccl: ['Eccl', 'Ecc', 'Ec'],
+      Song: ['Song', 'S.S.', 'SS', 'Sos', 'Cant'],
+      Isa: ['Isa', 'Is'],
+      Jer: ['Jer', 'Je'],
+      Lam: ['Lam', 'La'],
+      Ezek: ['Ezek', 'Eze'],
+      Dan: ['Dan', 'Da'],
+      Hos: ['Hos', 'Ho'],
+      Joel: ['Joel', 'Jl'],
+      Amos: ['Amos', 'Am'],
+      Obad: ['Obad', 'Ob'],
+      Jonah: ['Jonah', 'Jon'],
+      Mic: ['Mic', 'Mi'],
+      Nah: ['Nah', 'Na'],
+      Hab: ['Hab'],
+      Zeph: ['Zeph', 'Zep'],
+      Hag: ['Hag'],
+      Zech: ['Zech', 'Zec'],
+      Mal: ['Mal'],
+      Matt: ['Matt', 'Mat', 'Mt'],
+      Mark: ['Mark', 'Mrk', 'Mk'],
+      Luke: ['Luke', 'Luk', 'Lk'],
+      John: ['John', 'Joh', 'Jn'],
+      Acts: ['Acts', 'Act', 'Ac'],
+      Rom: ['Rom', 'Ro'],
+      '1Cor': ['1Cor', '1 Cor', '1Co', '1 Co'],
+      '2Cor': ['2Cor', '2 Cor', '2Co', '2 Co'],
+      Gal: ['Gal', 'Ga'],
+      Eph: ['Eph'],
+      Phil: ['Phil', 'Php'],
+      Col: ['Col'],
+      '1Thess': ['1Thess', '1 Thess', '1Th', '1 Th'],
+      '2Thess': ['2Thess', '2 Thess', '2Th', '2 Th'],
+      '1Tim': ['1Tim', '1 Tim', '1Ti', '1 Ti'],
+      '2Tim': ['2Tim', '2 Tim', '2Ti', '2 Ti'],
+      Titus: ['Titus', 'Tit'],
+      Phlm: ['Phlm', 'Phm'],
+      Heb: ['Heb'],
+      Jas: ['Jas', 'Jam'],
+      '1Pet': ['1Pet', '1 Pet', '1Pe', '1 Pe'],
+      '2Pet': ['2Pet', '2 Pet', '2Pe', '2 Pe'],
+      '1John': ['1John', '1 John', '1Jn', '1 Jn'],
+      '2John': ['2John', '2 John', '2Jn', '2 Jn'],
+      '3John': ['3John', '3 John', '3Jn', '3 Jn'],
+      Jude: ['Jude', 'Jud'],
+      Rev: ['Rev', 'Re']
+    };
+    const zhAliases = {
+      '1John': ['約一'],
+      '2John': ['約二'],
+      '3John': ['約三']
+    };
+    for (const book of (books || [])) {
+      const names = new Set([book.zh, book.zhFull, book.b, book.en]);
+      for (const a of (enAliases[book.b] || [])) names.add(a);
+      for (const a of (zhAliases[book.b] || [])) names.add(a);
+      for (const name of names) {
+        if (!name) continue;
+        entries.push({ key: String(name), lower: String(name).toLowerCase(), book });
+      }
+    }
+    entries.sort((a, b) => b.key.length - a.key.length);
+    cache.booksLookup = entries;
+    return entries;
+  }
+
+  function parseSingleBibleRef(part, lookup) {
+    const s = String(part || '').trim();
+    if (!s) return null;
+    const sLower = s.toLowerCase();
+    for (const entry of lookup) {
+      let matched = false;
+      if (/^[a-z0-9.\s]+$/i.test(entry.key)) {
+        if (sLower.startsWith(entry.lower)) {
+          const next = s.slice(entry.key.length, entry.key.length + 1);
+          if (!next || /[\s.0-9]/.test(next)) matched = true;
+        }
+      } else if (s.startsWith(entry.key)) {
+        matched = true;
+      }
+      if (!matched) continue;
+      let rest = s.slice(entry.key.length).replace(/^[\s.。：:]+/, '').trim();
+      if (!rest) continue;
+
+      let chapter = NaN;
+      let verse = NaN;
+      let m = rest.match(/^(\d+)\s*[:：]\s*(\d+)/);
+      if (m) {
+        chapter = Number(m[1]);
+        verse = Number(m[2]);
+      } else {
+        m = rest.match(/^([零〇一二三四五六七八九十百]+)\s*[:：]?\s*(\d+)/);
+        if (m) {
+          chapter = parseChineseNumber(m[1]);
+          verse = Number(m[2]);
+        } else {
+          m = rest.match(/^(\d+)\s*章\s*(\d+)\s*節?/);
+          if (m) {
+            chapter = Number(m[1]);
+            verse = Number(m[2]);
+          }
+        }
+      }
+
+      if (Number.isFinite(chapter) && Number.isFinite(verse) &&
+          chapter >= 1 && chapter <= (entry.book.chapters || 150) && verse >= 1) {
+        return { book: entry.book.b, chapter, verse };
+      }
+    }
+    return null;
+  }
+
+  function parseBibleRef(rawRef, books) {
+    const raw = String(rawRef || '').trim();
+    if (!raw || !Array.isArray(books) || !books.length) return null;
+    const lookup = buildBibleBookLookup(books);
+    const parts = raw.split(/[\/／;；]+/);
+    for (const part of parts) {
+      const parsed = parseSingleBibleRef(part, lookup);
+      if (parsed) return parsed;
+    }
+    return null;
+  }
+
+  async function buildCandidatesForRefs(refs) {
+    const list = Array.isArray(refs) ? refs.slice(0, 28) : [];
+    if (!list.length) return [];
+
+    const uniqueKeys = [];
+    const seenKeys = new Set();
+    const stanzasByHymn = new Map();
+    for (const ref of list) {
+      const h = String(ref.h || '').trim();
+      if (!h) continue;
+      if (!seenKeys.has(h)) {
+        seenKeys.add(h);
+        uniqueKeys.push(h);
+      }
+      if (!stanzasByHymn.has(h)) stanzasByHymn.set(h, new Set());
+      stanzasByHymn.get(h).add(String(ref.s == null ? '' : ref.s));
+    }
+
+    const hymnDataMap = new Map();
+    let books = [];
+    const [booksRes, ...hymnResults] = await Promise.allSettled([
+      loadBooks(),
+      ...uniqueKeys.map(k => fetchJson(`data/hymn/${encodeURIComponent(k)}.json`))
+    ]);
+    if (booksRes.status === 'fulfilled' && Array.isArray(booksRes.value)) {
+      books = booksRes.value;
+    }
+    uniqueKeys.forEach((k, i) => {
+      const r = hymnResults[i];
+      if (r && r.status === 'fulfilled' && r.value) {
+        hymnDataMap.set(k, r.value);
+      }
+    });
+
+    const candidates = [];
+    let hCount = 0;
+    for (const ref of list) {
+      const h = String(ref.h || '').trim();
+      const sStr = String(ref.s == null ? '' : ref.s);
+      const nNum = Number(ref.n) || 1;
+      const hymnData = hymnDataMap.get(h);
+      let context = '';
+      if (hymnData && Array.isArray(hymnData.stanzas)) {
+        const stanza = hymnData.stanzas.find(st => String(st.s) === sStr);
+        if (stanza) {
+          const enArr = Array.isArray(stanza.en) ? stanza.en : [];
+          const zhArr = Array.isArray(stanza.zh) ? stanza.zh : [];
+          const idx = nNum - 1;
+          const ctxParts = [];
+          for (let k = idx - 1; k <= idx + 1; k++) {
+            if (k < 0) continue;
+            const enLine = enArr[k] ? String(enArr[k]).trim() : '';
+            const zhLine = zhArr[k] ? String(zhArr[k]).trim() : '';
+            if (enLine) ctxParts.push(enLine);
+            if (zhLine) ctxParts.push(zhLine);
+          }
+          context = ctxParts.join(' / ');
+        }
+      }
+      hCount++;
+      const label = ref.hymn || h;
+      const refLabel = `${label} 第${sStr}節第${nNum}行`;
+      const link = h ? `#/hymn/${encodeURIComponent(h)}?s=${encodeURIComponent(sStr)}&l=${encodeURIComponent(nNum)}` : '';
+      candidates.push({
+        id: `h${hCount}`,
+        type: 'hymn',
+        ref: truncateStr(refLabel, 80),
+        en: truncateStr(ref.en || '', 400),
+        zh: truncateStr(ref.zh || '', 400),
+        context: truncateStr(context, 600),
+        link: truncateStr(link, 200)
+      });
+    }
+
+    const seenVerseRefs = new Set();
+    let vCount = 0;
+    for (const h of uniqueKeys) {
+      if (vCount >= 12) break;
+      const hymnData = hymnDataMap.get(h);
+      if (!hymnData || !Array.isArray(hymnData.ann)) continue;
+      const allowedStanzas = stanzasByHymn.get(h) || new Set();
+      for (const ann of hymnData.ann) {
+        if (vCount >= 12) break;
+        if (!ann || ann.k !== 'scripture') continue;
+        if (!allowedStanzas.has(String(ann.s == null ? '' : ann.s))) continue;
+        const rawRef = String(ann.ref || '').trim();
+        if (!rawRef || seenVerseRefs.has(rawRef)) continue;
+        const parsed = parseBibleRef(rawRef, books);
+        if (!parsed) continue;
+        seenVerseRefs.add(rawRef);
+        vCount++;
+        const link = `#/bible/${encodeURIComponent(parsed.book)}/${parsed.chapter}?v=${parsed.verse}`;
+        candidates.push({
+          id: `v${vCount}`,
+          type: 'verse',
+          ref: truncateStr(rawRef, 80),
+          en: truncateStr(ann.en || '', 400),
+          zh: truncateStr(ann.zh || '', 400),
+          context: truncateStr(ann.note || '', 600),
+          link: truncateStr(link, 200)
+        });
+      }
+    }
+
+    return candidates.slice(0, 40);
   }
 
   let rhymeGroupsPromise = null;
@@ -1046,20 +1343,906 @@
     return new Set(fallbackStarts || []);
   }
 
+  let briefToastTimer = null;
+
+  function showBriefToast(msg) {
+    let el = document.getElementById('brief-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'brief-toast';
+      el.className = 'brief-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    if (briefToastTimer) {
+      clearTimeout(briefToastTimer);
+      briefToastTimer = null;
+    }
+    el.textContent = String(msg || '');
+    el.classList.remove('fading');
+    el.classList.add('visible');
+    briefToastTimer = setTimeout(() => {
+      el.classList.add('fading');
+      briefToastTimer = setTimeout(() => {
+        el.classList.remove('visible', 'fading');
+        briefToastTimer = null;
+      }, 320);
+    }, 1280);
+  }
+
+  const ROUNDS_STORAGE_KEY = 'hymn-rounds';
+  const transSession = {
+    sourceText: '',
+    direction: '',
+    counts: null,
+    rounds: [],
+    activeIdx: 0,
+    markMode: false,
+    onRetranslate: null,
+    onBusySync: null
+  };
+
+  function saveRoundsSession() {
+    if (!transSession.rounds.length) return;
+    try {
+      const payload = {
+        sourceText: transSession.sourceText,
+        direction: transSession.direction,
+        counts: transSession.counts,
+        activeIdx: transSession.activeIdx,
+        rounds: transSession.rounds.map(r => ({
+          round: r.round,
+          result: r.result,
+          meta: {
+            direction: r.meta && r.meta.direction || '',
+            refs: r.meta && Array.isArray(r.meta.refs) ? r.meta.refs : [],
+            prompt: r.meta && r.meta.prompt || '',
+            stanzaStarts: r.meta && Array.isArray(r.meta.stanzaStarts) ? r.meta.stanzaStarts : [],
+            candidates: r.meta && Array.isArray(r.meta.candidates) ? r.meta.candidates : []
+          },
+          marks: Array.isArray(r.marks) ? r.marks : []
+        }))
+      };
+      sessionStorage.setItem(ROUNDS_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  }
+
+  function loadRoundsSession() {
+    try {
+      const raw = sessionStorage.getItem(ROUNDS_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.rounds) || !parsed.rounds.length) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function collectRejectedTexts(rounds) {
+    const out = [];
+    const seen = new Set();
+    for (const r of (rounds || [])) {
+      for (const m of (r.marks || [])) {
+        const t = String(m && m.text || '').trim();
+        if (!t || seen.has(t)) continue;
+        seen.add(t);
+        out.push(t);
+        if (out.length >= 120) return out;
+      }
+    }
+    return out;
+  }
+
+  /* Basis tooltip (Task 3) */
+  let basisTooltipEl = null;
+  let basisTooltipAnchor = null;
+  let basisTooltipCloseTimer = null;
+  let basisTooltipPinned = false;
+  let basisGlobalListenersBound = false;
+
+  function clearBasisCloseTimer() {
+    if (basisTooltipCloseTimer) {
+      clearTimeout(basisTooltipCloseTimer);
+      basisTooltipCloseTimer = null;
+    }
+  }
+
+  function closeBasisTooltip() {
+    clearBasisCloseTimer();
+    basisTooltipPinned = false;
+    basisTooltipAnchor = null;
+    if (basisTooltipEl) {
+      basisTooltipEl.hidden = true;
+      basisTooltipEl.textContent = '';
+    }
+  }
+
+  function scheduleBasisTooltipClose() {
+    if (basisTooltipPinned) return;
+    clearBasisCloseTimer();
+    basisTooltipCloseTimer = setTimeout(() => {
+      closeBasisTooltip();
+    }, 180);
+  }
+
+  function ensureBasisTooltipDom() {
+    if (!basisTooltipEl) {
+      basisTooltipEl = document.createElement('div');
+      basisTooltipEl.id = 'basis-tooltip';
+      basisTooltipEl.className = 'basis-tooltip';
+      basisTooltipEl.setAttribute('role', 'tooltip');
+      basisTooltipEl.hidden = true;
+      basisTooltipEl.addEventListener('mouseenter', () => clearBasisCloseTimer());
+      basisTooltipEl.addEventListener('mouseleave', () => scheduleBasisTooltipClose());
+      document.body.appendChild(basisTooltipEl);
+    }
+    if (!basisGlobalListenersBound) {
+      basisGlobalListenersBound = true;
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && basisTooltipEl && !basisTooltipEl.hidden) {
+          const prev = basisTooltipAnchor;
+          closeBasisTooltip();
+          if (prev && document.contains(prev)) {
+            try { prev.focus({ preventScroll: true }); } catch (_) {}
+          }
+        }
+      });
+      document.addEventListener('pointerdown', (ev) => {
+        if (!basisTooltipEl || basisTooltipEl.hidden) return;
+        if (basisTooltipEl.contains(ev.target)) return;
+        if (basisTooltipAnchor && basisTooltipAnchor.contains(ev.target)) return;
+        closeBasisTooltip();
+      });
+      window.addEventListener('resize', () => {
+        if (basisTooltipEl && !basisTooltipEl.hidden && basisTooltipAnchor) {
+          positionBasisTooltip(basisTooltipAnchor);
+        }
+      });
+    }
+    return basisTooltipEl;
+  }
+
+  function positionBasisTooltip(anchor) {
+    if (!basisTooltipEl || !anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const margin = 10;
+    const gap = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    basisTooltipEl.style.left = '0px';
+    basisTooltipEl.style.top = '0px';
+    const tipRect = basisTooltipEl.getBoundingClientRect();
+    let left = rect.left + rect.width / 2 - tipRect.width / 2;
+    left = Math.max(margin, Math.min(vw - tipRect.width - margin, left));
+    const belowTop = rect.bottom + gap;
+    const aboveTop = rect.top - gap - tipRect.height;
+    let top;
+    if (belowTop + tipRect.height <= vh - margin) {
+      top = belowTop;
+    } else if (aboveTop >= margin) {
+      top = aboveTop;
+    } else {
+      top = Math.max(margin, Math.min(vh - tipRect.height - margin, belowTop));
+    }
+    basisTooltipEl.style.left = `${Math.round(left)}px`;
+    basisTooltipEl.style.top = `${Math.round(top)}px`;
+  }
+
+  function openBasisTooltip(anchor, spanData, pinned) {
+    if (transSession.markMode) return;
+    if (!anchor || !spanData) return;
+    clearBasisCloseTimer();
+    const tip = ensureBasisTooltipDom();
+    basisTooltipAnchor = anchor;
+    basisTooltipPinned = Boolean(pinned);
+    tip.textContent = '';
+
+    const head = document.createElement('div');
+    head.className = 'basis-tooltip-head';
+    const title = document.createElement('span');
+    title.className = 'basis-tooltip-title';
+    title.textContent = '依據';
+    head.appendChild(title);
+    const basisList = Array.isArray(spanData.basis) ? spanData.basis : [];
+    const isSelf = Boolean(spanData.self) || !basisList.length;
+    if (isSelf) {
+      const selfTag = document.createElement('span');
+      selfTag.className = 'basis-type-tag basis-type-self';
+      selfTag.textContent = '譯者自擬';
+      head.appendChild(selfTag);
+    }
+    tip.appendChild(head);
+
+    if (isSelf) {
+      const msg = document.createElement('p');
+      msg.className = 'basis-self-msg';
+      msg.textContent = '譯者自擬：此處沒有對應的語料或經文依據。';
+      tip.appendChild(msg);
+    } else {
+      const listEl = document.createElement('div');
+      listEl.className = 'basis-items';
+      for (const item of basisList) {
+        if (!item) continue;
+        const card = document.createElement('div');
+        card.className = 'basis-item';
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'basis-item-meta';
+        const typeTag = document.createElement('span');
+        typeTag.className = item.type === 'verse' ? 'basis-type-tag basis-type-verse' : 'basis-type-tag basis-type-hymn';
+        typeTag.textContent = item.type === 'verse' ? '經文' : '詩歌';
+        metaRow.appendChild(typeTag);
+        if (item.ref) {
+          const refEl = document.createElement('span');
+          refEl.className = 'basis-item-ref';
+          refEl.textContent = String(item.ref);
+          metaRow.appendChild(refEl);
+        }
+        card.appendChild(metaRow);
+
+        if (item.zh) {
+          const zhEl = document.createElement('div');
+          zhEl.className = 'basis-item-zh';
+          zhEl.textContent = String(item.zh);
+          card.appendChild(zhEl);
+        }
+        if (item.en) {
+          const enEl = document.createElement('div');
+          enEl.className = 'basis-item-en';
+          enEl.textContent = String(item.en);
+          card.appendChild(enEl);
+        }
+        if (item.context) {
+          const ctxEl = document.createElement('div');
+          ctxEl.className = 'basis-item-context';
+          ctxEl.textContent = String(item.context);
+          card.appendChild(ctxEl);
+        }
+        if (typeof item.link === 'string' && item.link.startsWith('#/')) {
+          const linkEl = document.createElement('a');
+          linkEl.className = 'basis-item-link';
+          linkEl.href = item.link;
+          linkEl.textContent = '前往出處 →';
+          linkEl.addEventListener('click', () => {
+            closeBasisTooltip();
+          });
+          card.appendChild(linkEl);
+        }
+        listEl.appendChild(card);
+      }
+      tip.appendChild(listEl);
+    }
+
+    tip.hidden = false;
+    positionBasisTooltip(anchor);
+  }
+
+  function findNonOverlappingMatches(text, items, getNeedle) {
+    const s = String(text || '');
+    if (!s || !Array.isArray(items) || !items.length) return [];
+    const sorted = items
+      .map((item, idx) => ({ item, idx, needle: String(getNeedle(item) || '') }))
+      .filter(x => x.needle.length > 0)
+      .sort((a, b) => b.needle.length - a.needle.length || a.idx - b.idx);
+
+    const ranges = [];
+    for (const entry of sorted) {
+      let pos = 0;
+      while (pos <= s.length - entry.needle.length) {
+        const found = s.indexOf(entry.needle, pos);
+        if (found === -1) break;
+        const end = found + entry.needle.length;
+        const overlaps = ranges.some(r => found < r.end && end > r.start);
+        if (!overlaps) {
+          ranges.push({ start: found, end, item: entry.item });
+          break;
+        }
+        pos = found + 1;
+      }
+    }
+    ranges.sort((a, b) => a.start - b.start);
+    return ranges;
+  }
+
+  function renderOutDisplayContent(container, text, lineIdx, spansForLine, marksForLine, options) {
+    const opts = options || {};
+    const s = String(text == null ? '' : text);
+    container.textContent = '';
+
+    const hasMarks = Array.isArray(marksForLine) && marksForLine.length > 0;
+    if (opts.markMode || hasMarks) {
+      const markMatches = findNonOverlappingMatches(s, marksForLine || [], m => m.text);
+      let cursor = 0;
+      for (const m of markMatches) {
+        if (m.start > cursor) {
+          container.appendChild(document.createTextNode(s.slice(cursor, m.start)));
+        }
+        const markEl = document.createElement('mark');
+        markEl.className = 'reject-mark';
+        const txtSpan = document.createElement('span');
+        txtSpan.textContent = s.slice(m.start, m.end);
+        markEl.appendChild(txtSpan);
+        if (!opts.readOnlyMarks && typeof opts.onRemoveMark === 'function') {
+          const rmBtn = document.createElement('button');
+          rmBtn.type = 'button';
+          rmBtn.className = 'mark-remove-btn';
+          rmBtn.textContent = '移除';
+          rmBtn.setAttribute('aria-label', '移除圈選');
+          rmBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            opts.onRemoveMark(lineIdx, m.item.text);
+          });
+          markEl.appendChild(rmBtn);
+        }
+        container.appendChild(markEl);
+        cursor = m.end;
+      }
+      if (cursor < s.length) {
+        container.appendChild(document.createTextNode(s.slice(cursor)));
+      }
+      if (!s) container.appendChild(document.createTextNode(''));
+      return;
+    }
+
+    const spanMatches = findNonOverlappingMatches(s, spansForLine || [], sp => sp.span.tgt_span);
+    if (!spanMatches.length) {
+      container.appendChild(document.createTextNode(s));
+      return;
+    }
+
+    let cursor = 0;
+    for (const m of spanMatches) {
+      if (m.start > cursor) {
+        container.appendChild(document.createTextNode(s.slice(cursor, m.start)));
+      }
+      const spObj = m.item.span;
+      const basisList = Array.isArray(spObj.basis) ? spObj.basis : [];
+      const isSelf = Boolean(spObj.self) || !basisList.length;
+      const el = document.createElement('span');
+      el.className = isSelf ? 'basis-span basis-self' : 'basis-span';
+      el.tabIndex = 0;
+      el.dataset.spanIdx = String(m.item.globalIdx);
+      el.textContent = s.slice(m.start, m.end);
+
+      el.addEventListener('mouseenter', () => {
+        if (!transSession.markMode) openBasisTooltip(el, spObj, false);
+      });
+      el.addEventListener('mouseleave', () => {
+        scheduleBasisTooltipClose();
+      });
+      el.addEventListener('focus', () => {
+        if (!transSession.markMode) openBasisTooltip(el, spObj, true);
+      });
+      el.addEventListener('click', (ev) => {
+        if (transSession.markMode) return;
+        ev.stopPropagation();
+        if (basisTooltipAnchor === el && basisTooltipEl && !basisTooltipEl.hidden && basisTooltipPinned) {
+          closeBasisTooltip();
+        } else {
+          openBasisTooltip(el, spObj, true);
+        }
+      });
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          if (transSession.markMode) return;
+          ev.preventDefault();
+          openBasisTooltip(el, spObj, true);
+        }
+      });
+      container.appendChild(el);
+      cursor = m.end;
+    }
+    if (cursor < s.length) {
+      container.appendChild(document.createTextNode(s.slice(cursor)));
+    }
+  }
+
+  /* Mark-mode floating button (Task 4) */
+  let markFloatBtnEl = null;
+  let pendingMarkSelection = null;
+  let markSelectionListenersBound = false;
+
+  function hideMarkFloatBtn() {
+    pendingMarkSelection = null;
+    if (markFloatBtnEl) markFloatBtnEl.hidden = true;
+  }
+
+  function extractCleanRangeText(range) {
+    const frag = range.cloneContents();
+    frag.querySelectorAll('.mark-remove-btn').forEach(btn => btn.remove());
+    return (frag.textContent || '').trim();
+  }
+
+  function evaluateMarkSelection() {
+    if (!transSession.markMode) {
+      hideMarkFloatBtn();
+      return;
+    }
+    const table = document.getElementById('trans-table');
+    if (!table) {
+      hideMarkFloatBtn();
+      return;
+    }
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      hideMarkFloatBtn();
+      return;
+    }
+    const rawRange = sel.getRangeAt(0);
+    if (!table.contains(rawRange.commonAncestorContainer) &&
+        !rawRange.intersectsNode(table)) {
+      hideMarkFloatBtn();
+      return;
+    }
+
+    const startNode = rawRange.startContainer;
+    const startEl = startNode.nodeType === 1 ? startNode : startNode.parentElement;
+    let firstOut = startEl ? startEl.closest('.out-display') : null;
+    if (!firstOut) {
+      const displays = table.querySelectorAll('.out-display');
+      for (const d of displays) {
+        if (rawRange.intersectsNode(d)) {
+          firstOut = d;
+          break;
+        }
+      }
+    }
+    if (!firstOut || !table.contains(firstOut)) {
+      hideMarkFloatBtn();
+      return;
+    }
+
+    const clipped = rawRange.cloneRange();
+    if (!firstOut.contains(clipped.startContainer)) {
+      clipped.setStart(firstOut, 0);
+    }
+    if (!firstOut.contains(clipped.endContainer)) {
+      clipped.setEnd(firstOut, firstOut.childNodes.length);
+    }
+
+    const text = extractCleanRangeText(clipped);
+    if (!text) {
+      hideMarkFloatBtn();
+      return;
+    }
+    const lineIdx = Number(firstOut.dataset.lineIdx);
+    if (!Number.isFinite(lineIdx)) {
+      hideMarkFloatBtn();
+      return;
+    }
+
+    const rect = clipped.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      hideMarkFloatBtn();
+      return;
+    }
+
+    pendingMarkSelection = { i: lineIdx, text };
+    if (!markFloatBtnEl) {
+      markFloatBtnEl = document.createElement('button');
+      markFloatBtnEl.type = 'button';
+      markFloatBtnEl.id = 'mark-float-btn';
+      markFloatBtnEl.className = 'mark-float-btn';
+      markFloatBtnEl.textContent = '圈選';
+      markFloatBtnEl.hidden = true;
+      markFloatBtnEl.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      markFloatBtnEl.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      markFloatBtnEl.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!pendingMarkSelection) return;
+        const { i, text: markedText } = pendingMarkSelection;
+        const activeRound = transSession.rounds[transSession.activeIdx];
+        if (activeRound && transSession.activeIdx === transSession.rounds.length - 1) {
+          if (!Array.isArray(activeRound.marks)) activeRound.marks = [];
+          const exists = activeRound.marks.some(m => Number(m.i) === i && m.text === markedText);
+          if (!exists) {
+            activeRound.marks.push({ i, text: markedText });
+            saveRoundsSession();
+          }
+          try {
+            const s2 = window.getSelection();
+            if (s2) s2.removeAllRanges();
+          } catch (_) {}
+          hideMarkFloatBtn();
+          renderActiveRound();
+        } else {
+          hideMarkFloatBtn();
+        }
+      });
+      document.body.appendChild(markFloatBtnEl);
+    }
+
+    markFloatBtnEl.hidden = false;
+    const btnRect = markFloatBtnEl.getBoundingClientRect();
+    const margin = 8;
+    let left = rect.left + rect.width / 2 - btnRect.width / 2;
+    left = Math.max(margin, Math.min(window.innerWidth - btnRect.width - margin, left));
+    let top = rect.top - btnRect.height - 8;
+    if (top < margin) top = rect.bottom + 8;
+    top = Math.max(margin, Math.min(window.innerHeight - btnRect.height - margin, top));
+    markFloatBtnEl.style.left = `${Math.round(left)}px`;
+    markFloatBtnEl.style.top = `${Math.round(top)}px`;
+  }
+
+  function ensureMarkSelectionListeners() {
+    if (markSelectionListenersBound) return;
+    markSelectionListenersBound = true;
+    document.addEventListener('selectionchange', () => {
+      if (transSession.markMode) evaluateMarkSelection();
+    });
+    document.addEventListener('pointerup', () => {
+      if (transSession.markMode) setTimeout(evaluateMarkSelection, 20);
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') hideMarkFloatBtn();
+    });
+  }
+
+  /* Canvas screenshot generator (Task 5) */
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const str = String(text == null ? '' : text).trim();
+    if (!str) return [''];
+    if (ctx.measureText(str).width <= maxWidth) return [str];
+    const hasSpaces = /\s/.test(str) && /[A-Za-z]/.test(str);
+    const lines = [];
+    if (hasSpaces) {
+      const words = str.split(/\s+/);
+      let current = '';
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (ctx.measureText(candidate).width <= maxWidth) {
+          current = candidate;
+        } else {
+          if (current) lines.push(current);
+          if (ctx.measureText(word).width <= maxWidth) {
+            current = word;
+          } else {
+            let chunk = '';
+            for (const ch of Array.from(word)) {
+              if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+                lines.push(chunk);
+                chunk = ch;
+              } else {
+                chunk += ch;
+              }
+            }
+            current = chunk;
+          }
+        }
+      }
+      if (current) lines.push(current);
+    } else {
+      let current = '';
+      for (const ch of Array.from(str)) {
+        if (ctx.measureText(current + ch).width > maxWidth && current) {
+          lines.push(current);
+          current = ch;
+        } else {
+          current += ch;
+        }
+      }
+      if (current) lines.push(current);
+    }
+    return lines.length ? lines : [''];
+  }
+
+  async function renderTranslationCanvasBlob(options) {
+    const opts = options || {};
+    const activeRound = transSession.rounds[transSession.activeIdx];
+    const result = opts.result || (activeRound && activeRound.result);
+    const meta = opts.meta || (activeRound && activeRound.meta) || {};
+    if (!result || !Array.isArray(result.lines) || !result.lines.length) {
+      throw new Error('目前沒有可截圖的翻譯結果');
+    }
+
+    try {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+    } catch (_) {}
+
+    const cs = getComputedStyle(document.documentElement);
+    const cssVar = (name, fallback) => (cs.getPropertyValue(name) || '').trim() || fallback;
+    const bgColor = cssVar('--bg', '#f5efe3');
+    const surfaceColor = cssVar('--surface', '#fbf7ee');
+    const textColor = cssVar('--text', '#2a211a');
+    const mutedColor = cssVar('--text-muted', '#6b5b48');
+    const borderColor = cssVar('--border', '#d8c8ae');
+    const ruleColor = cssVar('--rule', '#b08d57');
+    const accentColor = cssVar('--accent', '#9b3a26');
+    const accentTextColor = cssVar('--accent-text', '#fbf7ee');
+    const serifFont = cssVar('--font-serif', '"Noto Serif TC", Georgia, serif');
+    const enFont = cssVar('--font-en', 'Georgia, serif');
+
+    const includeSrc = typeof opts.includeSource === 'boolean'
+      ? opts.includeSource
+      : Boolean(document.getElementById('shot-include-src') && document.getElementById('shot-include-src').checked);
+
+    const info = await getVersionInfo();
+    const versionStr = info && info.version ? `v${info.version}` : '';
+    const footerText = versionStr ? `主恢復詩歌翻譯 ${versionStr}` : '主恢復詩歌翻譯';
+
+    const lines = result.lines;
+    const starts = resultStanzaStarts(result, meta.stanzaStarts);
+    const stanzas = [];
+    let curStanza = [];
+    lines.forEach((line, idx) => {
+      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+      if (starts.has(lineIdx) && idx !== 0 && curStanza.length) {
+        stanzas.push(curStanza);
+        curStanza = [];
+      }
+      curStanza.push({
+        src: String(line.src || '').trim(),
+        out: String(line.out || '').trim()
+      });
+    });
+    if (curStanza.length) stanzas.push(curStanza);
+
+    const firstSrc = lines[0] && lines[0].src ? String(lines[0].src).trim() : '';
+    const titleText = firstSrc || '詩歌初譯';
+
+    const cssWidth = 1080;
+    const scale = 2;
+    const outerPad = 56;
+    const cardPadX = 68;
+    const cardPadTop = 64;
+    const cardPadBottom = 56;
+    const cardWidth = cssWidth - outerPad * 2;
+    const contentWidth = cardWidth - cardPadX * 2;
+    const sealSize = 64;
+    const titleMaxWidth = contentWidth - sealSize - 24;
+
+    const scratch = document.createElement('canvas');
+    const mctx = scratch.getContext('2d');
+
+    const titleFont = `700 36px ${serifFont}`;
+    const stanzaLabelFont = `700 24px ${serifFont}`;
+    const outFont = `500 32px ${serifFont}`;
+    const srcFont = `400 22px ${enFont}`;
+    const footerFont = `400 20px ${serifFont}`;
+
+    mctx.font = titleFont;
+    const titleLines = wrapCanvasText(mctx, titleText, titleMaxWidth).slice(0, 2);
+
+    const layoutStanzas = stanzas.map((stLines, sIdx) => {
+      const items = stLines.map(item => {
+        mctx.font = outFont;
+        const wrappedOut = wrapCanvasText(mctx, item.out, contentWidth);
+        let wrappedSrc = [];
+        if (includeSrc && item.src) {
+          mctx.font = srcFont;
+          wrappedSrc = wrapCanvasText(mctx, item.src, contentWidth);
+        }
+        return { wrappedOut, wrappedSrc };
+      });
+      return {
+        label: `第${toChineseNumber(sIdx + 1)}節`,
+        items
+      };
+    });
+
+    let y = outerPad + cardPadTop;
+    const headerHeight = Math.max(sealSize, titleLines.length * 48);
+    y += headerHeight + 32;
+    y += 28; // decorative rule + gap
+
+    for (let sIdx = 0; sIdx < layoutStanzas.length; sIdx++) {
+      if (sIdx > 0) y += 28;
+      y += 38; // stanza label
+      for (const item of layoutStanzas[sIdx].items) {
+        y += item.wrappedOut.length * 48;
+        if (item.wrappedSrc.length) {
+          y += 6 + item.wrappedSrc.length * 32;
+        }
+        y += 14;
+      }
+    }
+
+    y += 28; // space before footer rule
+    y += 44; // footer text
+    const totalHeight = Math.ceil(y + cardPadBottom + outerPad);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cssWidth * scale;
+    canvas.height = totalHeight * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    // Outer paper/ink background
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, cssWidth, totalHeight);
+
+    // Inner classical card
+    const cardX = outerPad;
+    const cardY = outerPad;
+    const cardH = totalHeight - outerPad * 2;
+    ctx.fillStyle = surfaceColor;
+    ctx.fillRect(cardX, cardY, cardWidth, cardH);
+
+    // Card border + double top rule
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cardX, cardY, cardWidth, cardH);
+
+    ctx.fillStyle = ruleColor;
+    ctx.fillRect(cardX, cardY, cardWidth, 5);
+    ctx.fillRect(cardX, cardY + 9, cardWidth, 1.5);
+
+    // Vermilion seal square top-left
+    const contentX = cardX + cardPadX;
+    let curY = cardY + cardPadTop;
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(contentX, curY, sealSize, sealSize);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(contentX + 4, curY + 4, sealSize - 8, sealSize - 8);
+    ctx.fillStyle = accentTextColor;
+    ctx.font = `700 36px ${serifFont}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('詩', contentX + sealSize / 2, curY + sealSize / 2 + 1);
+
+    // Title
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = textColor;
+    ctx.font = titleFont;
+    const titleX = contentX + sealSize + 24;
+    const titleStartY = curY + Math.max(0, (sealSize - titleLines.length * 46) / 2);
+    titleLines.forEach((tl, idx) => {
+      ctx.fillText(tl, titleX, titleStartY + idx * 48);
+    });
+
+    curY += headerHeight + 32;
+
+    // Header divider
+    ctx.strokeStyle = ruleColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(contentX, curY);
+    ctx.lineTo(contentX + contentWidth, curY);
+    ctx.stroke();
+    curY += 28;
+
+    // Stanzas
+    for (let sIdx = 0; sIdx < layoutStanzas.length; sIdx++) {
+      const st = layoutStanzas[sIdx];
+      if (sIdx > 0) curY += 28;
+      ctx.fillStyle = accentColor;
+      ctx.font = stanzaLabelFont;
+      ctx.fillText(st.label, contentX, curY);
+      curY += 38;
+
+      for (const item of st.items) {
+        ctx.fillStyle = textColor;
+        ctx.font = outFont;
+        for (const ol of item.wrappedOut) {
+          ctx.fillText(ol, contentX, curY);
+          curY += 48;
+        }
+        if (item.wrappedSrc.length) {
+          curY += 6;
+          ctx.fillStyle = mutedColor;
+          ctx.font = srcFont;
+          for (const sl of item.wrappedSrc) {
+            ctx.fillText(sl, contentX, curY);
+            curY += 32;
+          }
+        }
+        curY += 14;
+      }
+    }
+
+    // Footer
+    curY += 28;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(contentX, curY);
+    ctx.lineTo(contentX + contentWidth, curY);
+    ctx.stroke();
+    curY += 18;
+
+    ctx.fillStyle = mutedColor;
+    ctx.font = footerFont;
+    ctx.textAlign = 'right';
+    ctx.fillText(footerText, contentX + contentWidth, curY);
+
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('無法產生圖片'));
+      }, 'image/png');
+    });
+  }
+
+  function formatShotFilename() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `hymn-translation-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.png`;
+  }
+
+  function renderActiveRound() {
+    const active = transSession.rounds[transSession.activeIdx];
+    if (!active) return;
+    renderTranslationResultInternal(active.result, active.meta || {}, {
+      roundIndex: transSession.activeIdx,
+      totalRounds: transSession.rounds.length,
+      marks: active.marks || []
+    });
+  }
+
   function renderTranslationResult(result, meta) {
+    const m = meta || {};
+    const roundEntry = {
+      round: 1,
+      result,
+      meta: m,
+      marks: []
+    };
+    transSession.rounds = [roundEntry];
+    transSession.activeIdx = 0;
+    transSession.markMode = false;
+    renderTranslationResultInternal(result, m, {
+      roundIndex: 0,
+      totalRounds: 1,
+      marks: []
+    });
+  }
+
+  function renderTranslationResultInternal(result, meta, roundCtx) {
+    closeBasisTooltip();
+    hideMarkFloatBtn();
+    ensureMarkSelectionListeners();
+
     const box = document.getElementById('trans-result');
     if (!box) return;
     const lines = Array.isArray(result.lines) ? result.lines : [];
-    const dir = result.direction || meta.direction;
-    const isEnToZh = dir === 'en->zh';
+    const dir = result.direction || meta.direction || 'en->zh';
     const starts = resultStanzaStarts(result, meta.stanzaStarts);
     const totalTarget = lines.reduce((sum, l) => sum + (Number(l.target) || 0), 0);
     const totalGot = lines.reduce((sum, l) => sum + (Number(l.got) || 0), 0);
     const okCount = lines.filter(l => l.ok !== false).length;
 
+    const roundIndex = roundCtx ? roundCtx.roundIndex : 0;
+    const totalRounds = roundCtx ? roundCtx.totalRounds : 1;
+    const isLatestRound = roundIndex === totalRounds - 1;
+    const marks = (roundCtx && Array.isArray(roundCtx.marks)) ? roundCtx.marks : [];
+    const effectiveMarkMode = isLatestRound && transSession.markMode;
+
+    const allSpans = Array.isArray(result.spans) ? result.spans : [];
+    const spansByLine = new Map();
+    allSpans.forEach((sp, globalIdx) => {
+      if (!sp || !sp.tgt_span) return;
+      const li = Number(sp.i);
+      if (!Number.isFinite(li)) return;
+      if (!spansByLine.has(li)) spansByLine.set(li, []);
+      spansByLine.get(li).push({ span: sp, globalIdx });
+    });
+
+    const marksByLine = new Map();
+    for (const m of marks) {
+      if (!m || !m.text) continue;
+      const li = Number(m.i);
+      if (!Number.isFinite(li)) continue;
+      if (!marksByLine.has(li)) marksByLine.set(li, []);
+      marksByLine.get(li).push(m);
+    }
+
     let html = '<div class="section-ornament"><span>初譯結果</span></div>';
     html += '<div class="result-summary">';
     html += directionBadge(dir);
+    html += `<span class="badge badge-round">第 ${roundIndex + 1} 輪</span>`;
     if (result.model) html += `<span>模型：${esc(result.model)}</span>`;
     html += `<span>${lines.length} 行</span>`;
     html += `<span>目標 ${fmtNum(totalTarget)}，實際 ${fmtNum(totalGot)}</span>`;
@@ -1070,27 +2253,36 @@
     }
     html += '</div>';
 
+    if (typeof result.rejected_hits === 'number' && result.rejected_hits > 0) {
+      html += `<p class="rejected-hits-note muted small">仍有 ${fmtNum(result.rejected_hits)} 行含先前排除的字句，可再圈選重譯</p>`;
+    }
+
     html += '<p class="draft-disclaimer">這是初譯草稿，字數／音節通過不代表語意、重音或押韻已驗收；仍需人工校譯與試唱。</p>';
 
-    html += '<div class="trans-table" id="trans-table">';
+    html += `<div class="trans-table${effectiveMarkMode ? ' mark-mode' : ''}" id="trans-table">`;
     html += '<div class="trans-head"><div>原文</div><div>初譯</div><div>目標</div><div>實際</div></div>';
 
+    const sortedStarts = Array.from(starts).sort((a, b) => a - b);
     lines.forEach((line, idx) => {
       const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
       if (starts.has(lineIdx) && idx !== 0) {
-        html += `<div class="stanza-break"><span>第${toChineseNumber(starts.size > 1 ? Array.from(starts).sort((a, b) => a - b).indexOf(lineIdx) + 1 : 1)}節</span></div>`;
+        const sPos = sortedStarts.indexOf(lineIdx);
+        const stanzaNum = sPos >= 0 ? sPos + 2 : 2;
+        html += `<div class="stanza-break"><span>第${toChineseNumber(stanzaNum)}節</span></div>`;
       }
       const target = Number(line.target) || 0;
       const got = Number(line.got) || 0;
       const ok = line.ok !== false && target === got;
-      html += `<div class="trans-row${ok ? '' : ' mismatch'}" data-line-idx="${esc(lineIdx)}" data-direction="${esc(dir)}" data-target="${target}">`;
+      html += `<div class="trans-row${ok ? '' : ' mismatch'}" data-line-idx="${esc(lineIdx)}" data-row-idx="${idx}" data-direction="${esc(dir)}" data-target="${target}">`;
       html += `<div class="trans-src">${esc(line.src || '')}</div>`;
-      html += `<div class="trans-out"><input class="out-edit" type="text" value="${esc(line.out || '')}" aria-label="第 ${idx + 1} 行初譯" data-original="${esc(line.out || '')}"></div>`;
-      html += `<div class="trans-target">${target || '—'}</div>`;
-      html += `<div class="trans-got"><span class="got-num">${got || '—'}</span>${ok ? '<span class="ok-mark" title="符合">○</span>' : '<span class="mismatch-badge">字數不符</span>'}</div>`;
+      html += `<div class="trans-out"><div class="out-display" data-line-idx="${esc(lineIdx)}" data-row-idx="${idx}"></div></div>`;
+      html += `<div class="trans-target" data-label="目標">${target || '—'}</div>`;
+      html += `<div class="trans-got" data-label="實際"><span class="got-num">${got || '—'}</span>${ok ? '<span class="ok-mark" title="符合">○</span>' : '<span class="mismatch-badge">字數不符</span>'}</div>`;
       html += '</div>';
     });
     html += '</div>';
+
+    html += '<p class="basis-legend">有底線的字句可看依據；標示「譯者自擬」者沒有語料依據。</p>';
 
     if (result.rhyme) {
       html += `<div class="result-notes"><p><strong>韻腳</strong>：<span class="rhyme-caution">模型建議（待核對）</span>${esc(typeof result.rhyme === 'string' ? result.rhyme : JSON.stringify(result.rhyme))}</p></div>`;
@@ -1105,9 +2297,24 @@
       html += '</div>';
     }
 
+    html += '<div class="retrans-panel" id="retrans-panel">';
+    html += '<div class="retrans-controls">';
+    html += `<button type="button" class="btn btn-secondary${effectiveMarkMode ? ' active' : ''}" id="toggle-mark-mode" aria-pressed="${effectiveMarkMode ? 'true' : 'false'}"${isLatestRound ? '' : ' disabled'}>圈選不滿意處</button>`;
+    html += `<button type="button" class="btn btn-primary" id="retranslate-btn"${isLatestRound ? '' : ' disabled'}>重新翻譯</button>`;
+    html += '<div class="rounds-bar" id="rounds-bar" role="group" aria-label="翻譯輪次">';
+    for (let r = 0; r < totalRounds; r++) {
+      html += `<button type="button" class="round-pill${r === roundIndex ? ' active' : ''}" data-round-idx="${r}" aria-pressed="${r === roundIndex ? 'true' : 'false'}">第 ${r + 1} 輪</button>`;
+    }
+    html += '</div>';
+    html += '</div>';
+    html += '<p class="retrans-hint">圈選處的原譯法會被排除，其餘會依整節重新斟酌（未圈選的字句也可能隨之調整）。未圈選任何字句時，會整首重新翻譯並避開上一版。</p>';
+    html += '</div>';
+
     html += '<div class="result-actions">';
-    html += '<button type="button" class="btn btn-primary" id="copy-draft">複製初譯</button>';
-    html += '<button type="button" class="btn btn-secondary" id="copy-compare">複製對照</button>';
+    html += '<button type="button" class="btn btn-primary" id="copy-draft">複製</button>';
+    html += '<button type="button" class="btn btn-secondary" id="copy-compare">複製中英對照</button>';
+    html += '<button type="button" class="btn btn-secondary" id="shot-btn">截圖</button>';
+    html += '<label class="shot-compare-label"><input type="checkbox" id="shot-include-src"> 截圖含原文對照</label>';
     html += '</div>';
 
     html += '<details class="refs-details"><summary>參考資料</summary>';
@@ -1115,10 +2322,15 @@
     if (meta.refs && meta.refs.length) {
       html += '<ul class="ref-list">';
       for (const ref of meta.refs) {
+        const refHref = ref.h
+          ? (ref.s != null && ref.n != null
+            ? `#/hymn/${esc(ref.h)}?s=${esc(ref.s)}&l=${esc(ref.n)}`
+            : `#/hymn/${esc(ref.h)}`)
+          : '';
         html += '<li class="ref-item">';
         html += `<div class="ref-en">${esc(ref.en || '')}</div>`;
         html += `<div>${esc(ref.zh || '')}</div>`;
-        html += `<div class="ref-meta">${ref.h ? `<a href="#/hymn/${esc(ref.h)}">${esc(ref.hymn || ref.h)}</a>` : esc(ref.hymn || '')}</div>`;
+        html += `<div class="ref-meta">${refHref ? `<a href="${refHref}">${esc(ref.hymn || ref.h)}</a>` : esc(ref.hymn || '')}</div>`;
         html += '</li>';
       }
       html += '</ul>';
@@ -1150,66 +2362,149 @@
     const promptPre = document.getElementById('prompt-pre');
     if (promptPre) promptPre.textContent = meta.prompt || '';
 
-    box.querySelectorAll('.out-edit').forEach(input => {
-      input.addEventListener('input', () => {
-        const row = input.closest('.trans-row');
-        if (!row) return;
-        const target = Number(row.dataset.target) || 0;
-        const dir2 = row.dataset.direction;
-        const val = input.value;
-        const got = dir2 === 'en->zh' ? countCjk(val) : countEnglishSyllables(val);
-        const ok = target === got;
-        row.classList.toggle('mismatch', !ok);
-        const gotNum = row.querySelector('.got-num');
-        if (gotNum) gotNum.textContent = got || '—';
-        const badge = row.querySelector('.mismatch-badge, .ok-mark');
-        if (badge) {
-          if (ok) {
-            badge.className = 'ok-mark';
-            badge.title = '符合';
-            badge.textContent = '○';
-          } else {
-            badge.className = 'mismatch-badge';
-            badge.removeAttribute('title');
-            badge.textContent = '字數不符';
+    const displays = box.querySelectorAll('.out-display');
+    displays.forEach((disp) => {
+      const rowIdx = Number(disp.dataset.rowIdx);
+      const lineIdx = Number(disp.dataset.lineIdx);
+      const lineObj = lines[rowIdx];
+      if (!lineObj) return;
+      renderOutDisplayContent(
+        disp,
+        lineObj.out || '',
+        lineIdx,
+        spansByLine.get(lineIdx) || [],
+        marksByLine.get(lineIdx) || [],
+        {
+          markMode: effectiveMarkMode,
+          readOnlyMarks: !isLatestRound,
+          onRemoveMark: (lIdx, txt) => {
+            const cur = transSession.rounds[transSession.activeIdx];
+            if (!cur || !Array.isArray(cur.marks)) return;
+            cur.marks = cur.marks.filter(m => !(Number(m.i) === lIdx && m.text === txt));
+            saveRoundsSession();
+            renderActiveRound();
           }
         }
+      );
+    });
+
+    const toggleMarkBtn = document.getElementById('toggle-mark-mode');
+    if (toggleMarkBtn) {
+      toggleMarkBtn.addEventListener('click', () => {
+        if (!isLatestRound) return;
+        transSession.markMode = !transSession.markMode;
+        if (transSession.markMode) closeBasisTooltip();
+        else hideMarkFloatBtn();
+        renderActiveRound();
+      });
+    }
+
+    const retransBtn = document.getElementById('retranslate-btn');
+    if (retransBtn) {
+      retransBtn.addEventListener('click', () => {
+        if (!isLatestRound) return;
+        if (typeof transSession.onRetranslate === 'function') {
+          transSession.onRetranslate();
+        }
+      });
+    }
+
+    box.querySelectorAll('.round-pill[data-round-idx]').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const nextIdx = Number(pill.dataset.roundIdx);
+        if (!Number.isFinite(nextIdx) || nextIdx < 0 || nextIdx >= transSession.rounds.length) return;
+        transSession.activeIdx = nextIdx;
+        if (nextIdx !== transSession.rounds.length - 1) {
+          transSession.markMode = false;
+        }
+        saveRoundsSession();
+        renderActiveRound();
       });
     });
 
     const copyDraft = document.getElementById('copy-draft');
     if (copyDraft) {
       copyDraft.addEventListener('click', async () => {
-        const rows = Array.from(box.querySelectorAll('.trans-row'));
         const parts = [];
-        const startSet = starts;
-        rows.forEach((row, idx) => {
-          const lineIdx = Number(row.dataset.lineIdx);
-          if (startSet.has(lineIdx) && idx !== 0) parts.push('');
-          const input = row.querySelector('.out-edit');
-          parts.push(input ? input.value : '');
+        lines.forEach((line, idx) => {
+          const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+          if (starts.has(lineIdx) && idx !== 0) parts.push('');
+          parts.push(String(line.out || ''));
         });
         const ok = await copyToClipboard(parts.join('\n'));
-        copyDraft.textContent = ok ? '已複製初譯' : '複製失敗，請手動選取';
-        setTimeout(() => { copyDraft.textContent = '複製初譯'; }, 1800);
+        showBriefToast(ok ? '已複製' : '複製失敗，請手動選取');
       });
     }
 
     const copyCompare = document.getElementById('copy-compare');
     if (copyCompare) {
       copyCompare.addEventListener('click', async () => {
-        const rows = Array.from(box.querySelectorAll('.trans-row'));
-        const parts = rows.map(row => {
-          const src = row.querySelector('.trans-src');
-          const input = row.querySelector('.out-edit');
-          return `${src ? src.textContent : ''}\t${input ? input.value : ''}`;
+        const parts = [];
+        lines.forEach((line, idx) => {
+          const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+          if (starts.has(lineIdx) && idx !== 0) parts.push('');
+          parts.push(String(line.src || ''));
+          parts.push(String(line.out || ''));
         });
         const ok = await copyToClipboard(parts.join('\n'));
-        copyCompare.textContent = ok ? '已複製對照' : '複製失敗，請手動選取';
-        setTimeout(() => { copyCompare.textContent = '複製對照'; }, 1800);
+        showBriefToast(ok ? '已複製' : '複製失敗，請手動選取');
       });
     }
+
+    const shotBtn = document.getElementById('shot-btn');
+    if (shotBtn) {
+      shotBtn.addEventListener('click', async () => {
+        shotBtn.disabled = true;
+        try {
+          const blob = await renderTranslationCanvasBlob();
+          const filename = formatShotFilename();
+          const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+          let shared = false;
+          if (isTouch && navigator.canShare && typeof File !== 'undefined') {
+            try {
+              const file = new File([blob], filename, { type: 'image/png' });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: SITE_TITLE });
+                shared = true;
+              }
+            } catch (shareErr) {
+              if (shareErr && shareErr.name === 'AbortError') shared = true;
+            }
+          }
+          if (!shared) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }
+        } catch (err) {
+          showBriefToast('截圖失敗：' + (err && err.message ? err.message : String(err)));
+        } finally {
+          shotBtn.disabled = false;
+        }
+      });
+    }
+
+    if (typeof transSession.onBusySync === 'function') {
+      transSession.onBusySync();
+    }
   }
+
+  window.__hymnResult = {
+    render(result, meta) {
+      renderTranslationResult(result, meta || {});
+    }
+  };
+
+  window.__hymnShot = {
+    toBlob(opts) {
+      return renderTranslationCanvasBlob(opts);
+    }
+  };
 
   function renderHome() {
     setTitle('詩歌初譯');
@@ -1276,6 +2571,7 @@
 
     const state = {
       refs: [],
+      candidates: [],
       prompt: '',
       result: null,
       stanzaStarts: [],
@@ -1336,6 +2632,10 @@
       if (!state.busy) {
         generateBtn.disabled = offline;
       }
+      const retransBtn = document.getElementById('retranslate-btn');
+      if (retransBtn && transSession.activeIdx === transSession.rounds.length - 1) {
+        retransBtn.disabled = state.busy || offline;
+      }
     }
 
     function setBusy(busy) {
@@ -1344,7 +2644,19 @@
       generateBtn.disabled = busy || offline;
       promptBtn.disabled = busy;
       dirSel.disabled = busy;
+      const retransBtn = document.getElementById('retranslate-btn');
+      if (retransBtn && transSession.activeIdx === transSession.rounds.length - 1) {
+        retransBtn.disabled = busy || offline;
+      }
     }
+
+    transSession.onBusySync = () => {
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const retransBtn = document.getElementById('retranslate-btn');
+      if (retransBtn && transSession.activeIdx === transSession.rounds.length - 1) {
+        retransBtn.disabled = state.busy || offline;
+      }
+    };
 
     async function makePrompt() {
       const text = ta.value.trim();
@@ -1390,14 +2702,14 @@
       }
     });
 
-    generateBtn.addEventListener('click', async () => {
+    async function executeTranslate(isRetranslate) {
       if (state.busy) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         status.textContent = '離線時無法產生初譯，可用「只複製提示詞」';
         syncOfflineNotice();
         return;
       }
-      const text = ta.value.trim();
+      const text = ta.value.trim() || (isRetranslate ? transSession.sourceText : '');
       if (!text) {
         status.textContent = '請先貼上詩歌原文。';
         ta.focus();
@@ -1418,7 +2730,7 @@
 
       setBusy(true);
       state.stanzaStarts = stanzaStartsFromText(text);
-      const dir = currentDirection();
+      const dir = currentDirection() || (isRetranslate ? transSession.direction : '');
       if (!dir) {
         status.textContent = '無法判斷翻譯方向，請改選「英譯中」或「中譯英」。';
         setBusy(false);
@@ -1429,28 +2741,65 @@
       let timer = null;
       let abort = null;
       try {
-        status.innerHTML = '<span class="spinner"></span>正在檢索語料庫…';
-        const built = await buildPromptForText(text, dir, counts.values);
-        state.refs = built.refs;
-        state.prompt = built.prompt;
+        let builtRefs = state.refs;
+        let builtPrompt = state.prompt;
+        let candidates = state.candidates;
 
-        const refs = built.refs.map(ref => ({
+        if (!isRetranslate || !builtRefs.length) {
+          status.innerHTML = '<span class="spinner"></span>正在檢索語料庫…';
+          const built = await buildPromptForText(text, dir, counts.values);
+          builtRefs = built.refs;
+          builtPrompt = built.prompt;
+          state.refs = builtRefs;
+          state.prompt = builtPrompt;
+          try {
+            candidates = await buildCandidatesForRefs(builtRefs);
+          } catch (_) {
+            candidates = [];
+          }
+          state.candidates = candidates;
+        }
+
+        const refs = builtRefs.map(ref => ({
           en: ref.en,
           zh: ref.zh,
           hymn: ref.hymn || ''
         }));
 
-        const payload = { text, direction: dirSel.value, refs };
+        const payload = {
+          text,
+          direction: dirSel.value,
+          refs,
+          candidates
+        };
         if (counts.values) payload.counts = counts.values;
+
+        if (isRetranslate && transSession.rounds.length) {
+          const curRound = transSession.rounds[transSession.activeIdx] || transSession.rounds[transSession.rounds.length - 1];
+          const prevLines = (curRound.result && Array.isArray(curRound.result.lines))
+            ? curRound.result.lines.map(l => String(l.out || ''))
+            : [];
+          const marked = Array.isArray(curRound.marks)
+            ? curRound.marks.map(m => ({ i: m.i, text: m.text }))
+            : [];
+          const rejected = collectRejectedTexts(transSession.rounds);
+          payload.retranslate = {
+            round: transSession.rounds.length + 1,
+            previous: prevLines,
+            marked,
+            rejected
+          };
+        }
 
         abort = new AbortController();
         state.abort = abort;
         const timeoutId = setTimeout(() => abort.abort(), 150000);
+        const actionLabel = isRetranslate ? '正在重新翻譯' : '正在參考語料庫產生初譯';
         timer = setInterval(() => {
           const sec = Math.floor((Date.now() - started) / 1000);
-          status.innerHTML = `<span class="spinner"></span>正在參考語料庫產生初譯，約需 10–60 秒…（${sec} 秒）`;
+          status.innerHTML = `<span class="spinner"></span>${actionLabel}，約需 10–60 秒…（${sec} 秒）`;
         }, 1000);
-        status.innerHTML = '<span class="spinner"></span>正在參考語料庫產生初譯，約需 10–60 秒…（0 秒）';
+        status.innerHTML = `<span class="spinner"></span>${actionLabel}，約需 10–60 秒…（0 秒）`;
 
         const res = await fetch(`${API_BASE}/api/translate`, {
           method: 'POST',
@@ -1476,14 +2825,42 @@
         }
 
         state.result = data;
-        const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-        status.textContent = `完成，共 ${data.lines.length} 行（${elapsed} 秒）。`;
-        renderTranslationResult(data, {
+        const roundMeta = {
           direction: dir,
-          refs: state.refs,
-          prompt: state.prompt,
-          stanzaStarts: state.stanzaStarts
-        });
+          refs: builtRefs,
+          prompt: builtPrompt,
+          stanzaStarts: state.stanzaStarts,
+          candidates
+        };
+
+        if (isRetranslate && transSession.rounds.length) {
+          const nextNum = transSession.rounds.length + 1;
+          transSession.rounds.push({
+            round: nextNum,
+            result: data,
+            meta: roundMeta,
+            marks: []
+          });
+          transSession.activeIdx = transSession.rounds.length - 1;
+          transSession.markMode = false;
+        } else {
+          transSession.sourceText = text;
+          transSession.direction = dir;
+          transSession.counts = counts.values || null;
+          transSession.rounds = [{
+            round: 1,
+            result: data,
+            meta: roundMeta,
+            marks: []
+          }];
+          transSession.activeIdx = 0;
+          transSession.markMode = false;
+        }
+        saveRoundsSession();
+
+        const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+        status.textContent = `完成（第 ${transSession.activeIdx + 1} 輪），共 ${data.lines.length} 行（${elapsed} 秒）。`;
+        renderActiveRound();
         const resultEl = document.getElementById('trans-result');
         if (resultEl) resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (err) {
@@ -1498,9 +2875,34 @@
         state.abort = null;
         setBusy(false);
       }
-    });
+    }
 
-    refresh();
+    transSession.onRetranslate = () => executeTranslate(true);
+    generateBtn.addEventListener('click', () => executeTranslate(false));
+
+    // Restore prior rounds from sessionStorage when returning to home
+    const saved = loadRoundsSession();
+    if (saved && saved.sourceText && saved.rounds.length) {
+      ta.value = saved.sourceText;
+      if (Array.isArray(saved.counts) && saved.counts.length) {
+        countsInput.value = saved.counts.join(',');
+      }
+      transSession.sourceText = saved.sourceText;
+      transSession.direction = saved.direction || '';
+      transSession.counts = saved.counts || null;
+      transSession.rounds = saved.rounds;
+      transSession.activeIdx = Math.max(0, Math.min(saved.rounds.length - 1, Number(saved.activeIdx) || 0));
+      transSession.markMode = false;
+      const curMeta = saved.rounds[transSession.activeIdx].meta || {};
+      state.refs = curMeta.refs || [];
+      state.candidates = curMeta.candidates || [];
+      state.prompt = curMeta.prompt || '';
+      state.stanzaStarts = curMeta.stanzaStarts || stanzaStartsFromText(saved.sourceText);
+      refresh();
+      renderActiveRound();
+    } else {
+      refresh();
+    }
     syncOfflineNotice();
   }
 
@@ -1972,7 +3374,27 @@
     return html;
   }
 
-  async function renderHymnDetail(key) {
+  function highlightDeepLinkTarget(el) {
+    if (!el) return;
+    el.classList.remove('line-highlight', 'line-highlight-fade');
+    void el.offsetWidth;
+    el.classList.add('line-highlight');
+    requestAnimationFrame(() => {
+      try {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (_) {
+        el.scrollIntoView();
+      }
+    });
+    setTimeout(() => {
+      el.classList.add('line-highlight-fade');
+      setTimeout(() => {
+        el.classList.remove('line-highlight', 'line-highlight-fade');
+      }, 650);
+    }, 2400);
+  }
+
+  async function renderHymnDetail(key, queryParams) {
     setTitle('詩歌');
     setActiveNav('hymns');
     showLoading();
@@ -2020,7 +3442,8 @@
     const stanzas = Array.isArray(hymn.stanzas) ? hymn.stanzas : [];
 
     for (const stanza of stanzas) {
-      html += '<section class="stanza-card">';
+      const sLabel = String(stanza.s == null ? '' : stanza.s);
+      html += `<section class="stanza-card" id="s-${esc(sLabel)}">`;
       html += `<div class="stanza-label">${esc(formatStanzaLabel(stanza.s))}</div>`;
       if (stanza.aligned) {
         const en = stanza.en || [];
@@ -2028,7 +3451,8 @@
         const n = Math.max(en.length, zh.length);
         html += '<div class="bilingual-rows">';
         for (let i = 0; i < n; i++) {
-          html += '<div class="bilingual-row">';
+          const lineNo = i + 1;
+          html += `<div class="bilingual-row" id="s-${esc(sLabel)}-l-${lineNo}" data-line="${lineNo}">`;
           html += `<div class="bilingual-cell"><span class="line-text">${esc(zh[i] || '')}</span><span class="line-count">${countCjk(zh[i] || '') || ''}</span></div>`;
           html += `<div class="bilingual-cell"><span class="line-text">${esc(en[i] || '')}</span><span class="line-count">${countEnglishSyllables(en[i] || '') || ''}</span></div>`;
           html += '</div>';
@@ -2039,17 +3463,20 @@
         const zh = stanza.zh || [];
         html += '<div class="unaligned-grid">';
         html += '<div><div class="unaligned-col-title">中文</div>';
-        for (const line of zh) {
-          html += `<div class="unaligned-line"><span class="line-text">${esc(line)}</span><span class="line-count">${countCjk(line)}</span></div>`;
-        }
+        zh.forEach((line, i) => {
+          const lineNo = i + 1;
+          html += `<div class="unaligned-line" id="s-${esc(sLabel)}-l-${lineNo}" data-line="${lineNo}"><span class="line-text">${esc(line)}</span><span class="line-count">${countCjk(line)}</span></div>`;
+        });
         html += '</div><div><div class="unaligned-col-title">English</div>';
-        for (const line of en) {
-          html += `<div class="unaligned-line"><span class="line-text">${esc(line)}</span><span class="line-count">${countEnglishSyllables(line)}</span></div>`;
-        }
+        en.forEach((line, i) => {
+          const lineNo = i + 1;
+          const idAttr = i >= zh.length ? ` id="s-${esc(sLabel)}-l-${lineNo}"` : '';
+          html += `<div class="unaligned-line"${idAttr} data-line="${lineNo}"><span class="line-text">${esc(line)}</span><span class="line-count">${countEnglishSyllables(line)}</span></div>`;
+        });
         html += '</div></div>';
       }
 
-      const stanzaAnns = anns.filter(a => String(a.s) === String(stanza.s));
+      const stanzaAnns = anns.filter(a => String(a.s) === sLabel);
       if (stanzaAnns.length) {
         html += `<details class="ann-details"><summary>翻譯註解（${stanzaAnns.length}）</summary>${renderAnnGroup(stanzaAnns)}</details>`;
       }
@@ -2062,7 +3489,22 @@
     html += '</div>';
 
     appEl.innerHTML = html;
-    window.scrollTo({ top: 0 });
+
+    const params = queryParams || searchParamsFromHash();
+    const targetS = params.get('s');
+    const targetL = params.get('l');
+    let targetEl = null;
+    if (targetS && targetL) {
+      targetEl = document.getElementById(`s-${targetS}-l-${targetL}`);
+    }
+    if (!targetEl && targetS) {
+      targetEl = document.getElementById(`s-${targetS}`);
+    }
+    if (targetEl) {
+      highlightDeepLinkTarget(targetEl);
+    } else {
+      window.scrollTo({ top: 0 });
+    }
   }
 
   const ZHUYIN_INITIALS = new Set('ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙ'.split(''));
@@ -2626,7 +4068,8 @@
     const params = searchParamsFromHash();
     return {
       book: params.get('book') || parts[0] || 'Gen',
-      chapter: Number(params.get('ch') || params.get('chapter') || parts[1] || 1)
+      chapter: Number(params.get('ch') || params.get('chapter') || parts[1] || 1),
+      verse: params.get('v') || ''
     };
   }
 
@@ -2646,7 +4089,7 @@
       return;
     }
 
-    let { book, chapter } = bibleParamsFromHash();
+    let { book, chapter, verse: initialVerse } = bibleParamsFromHash();
     if (!books.some(b => b.b === book)) book = books[0].b;
     const bookInfo = books.find(b => b.b === book) || books[0];
     if (!Number.isFinite(chapter) || chapter < 1) chapter = 1;
@@ -2697,30 +4140,38 @@
     const summaryEl = document.getElementById('bible-summary');
     const versesEl = document.getElementById('bible-verses');
 
-    async function loadChapter() {
+    async function loadChapter(targetVerse) {
       summaryEl.textContent = '載入中…';
       versesEl.innerHTML = '';
       try {
         const data = await fetchJson(`data/bible/${encodeURIComponent(book)}.json`);
         if (!appEl.contains(bookSel)) return;
+        const curBookInfo = books.find(b => b.b === book) || books[0];
         const verses = (data.c && data.c[String(chapter)]) || [];
-        summaryEl.innerHTML = `<strong>${esc(bookInfo.zhFull)}</strong> 第 ${chapter} 章｜${verses.length} 節`;
+        summaryEl.innerHTML = `<strong>${esc(curBookInfo.zhFull)}</strong> 第 ${chapter} 章｜${verses.length} 節`;
         if (!verses.length) {
           versesEl.innerHTML = '<div class="empty-state">這一章目前沒有資料。</div>';
           return;
         }
         let html = '';
         for (const v of verses) {
-          html += '<div class="verse-row">';
-          html += `<div class="verse-num">${esc(v[0])}</div>`;
+          const vNum = String(v[0] == null ? '' : v[0]);
+          html += `<div class="verse-row" id="v-${esc(vNum)}" data-verse="${esc(vNum)}">`;
+          html += `<div class="verse-num">${esc(vNum)}</div>`;
           html += `<div>${esc(v[2] || '')}</div>`;
           html += `<div class="verse-en">${esc(v[1] || '')}</div>`;
           html += '</div>';
         }
         versesEl.innerHTML = html;
+        const vQuery = targetVerse ? `?v=${encodeURIComponent(targetVerse)}` : '';
         try {
-          history.replaceState(null, '', `#/bible/${encodeURIComponent(book)}/${chapter}`);
+          history.replaceState(null, '', `#/bible/${encodeURIComponent(book)}/${chapter}${vQuery}`);
         } catch (_) {}
+        if (targetVerse) {
+          const cleanV = String(targetVerse).match(/^\d+/) ? String(targetVerse).match(/^\d+/)[0] : String(targetVerse);
+          const vEl = document.getElementById(`v-${targetVerse}`) || document.getElementById(`v-${cleanV}`);
+          if (vEl) highlightDeepLinkTarget(vEl);
+        }
       } catch (err) {
         summaryEl.textContent = '';
         versesEl.innerHTML = `<div class="empty-state">經文載入失敗：${esc(err && err.message ? err.message : String(err))}</div>`;
@@ -2747,7 +4198,7 @@
       const info = books[bIdx];
       bookSel.value = book;
       chSel.innerHTML = Array.from({ length: info.chapters }, (_, i) => `<option value="${i + 1}"${i + 1 === chapter ? ' selected' : ''}>第 ${i + 1} 章</option>`).join('');
-      loadChapter();
+      loadChapter('');
     }
 
     bookSel.addEventListener('change', () => {
@@ -2755,16 +4206,16 @@
       chapter = 1;
       const info = books.find(b => b.b === book) || books[0];
       chSel.innerHTML = Array.from({ length: info.chapters }, (_, i) => `<option value="${i + 1}"${i + 1 === chapter ? ' selected' : ''}>第 ${i + 1} 章</option>`).join('');
-      loadChapter();
+      loadChapter('');
     });
     chSel.addEventListener('change', () => {
       chapter = Number(chSel.value) || 1;
-      loadChapter();
+      loadChapter('');
     });
     prevBtn.addEventListener('click', () => go(-1));
     nextBtn.addEventListener('click', () => go(1));
 
-    loadChapter();
+    loadChapter(initialVerse);
   }
 
   function renderCounter() {
@@ -2882,7 +4333,7 @@
           <li><strong>每行音符數（選填）</strong>：若旋律的音符數與原文不同，可在「每行音符數」欄位以逗號分隔輸入（例如 <code>8,6,8,6</code>），數量必須與原文的<strong>非空行數相同</strong>；留空則沿用原文音節或字數。</li>
           <li><strong>產生初譯</strong>：按下「產生初譯」後，系統會先檢索站內語料庫，再呼叫語言模型生成初稿，大約需要 <strong>10–60 秒</strong>。</li>
           <li><strong>核對「目標／實際」與修改</strong>：結果表會並排顯示原文、譯文、目標字數／音節與實際計數；若不符會以底色與「字數不符」標示。每一行譯文都可<strong>直接點選修改</strong>，系統會即時重新計算字數或音節。</li>
-          <li><strong>複製結果</strong>：下方提供「複製初譯」（僅譯文，保留空行分節）與「複製對照」（原文與譯文並列）按鈕。</li>
+          <li><strong>複製結果</strong>：下方提供「複製」（僅譯文，保留空行分節）與「複製中英對照」（原文與譯文逐行並列）按鈕，以及「截圖」（產生古典風格的 PNG 圖檔）。</li>
           <li><strong>查看參考資料</strong>：展開「參考資料」可看到本次系統參考的語料庫相似句與 Isaiah 定稿範例，方便自行斟酌用詞。</li>
           <li><strong>只複製提示詞</strong>：若想貼到其他 AI 工具使用，或在離線狀態下整理素材，可按「只複製提示詞」，取得包含語料參考的完整提示詞。</li>
           <li><strong>使用限制與提醒</strong>：為維持服務穩定，初譯功能設有每人每分鐘與每日次數上限。此處產出僅為<strong>初譯草稿</strong>，仍須人工校譯、核對真理用詞並實際試唱。</li>
@@ -3106,6 +4557,8 @@
 
   function route() {
     closeAllNavMenus();
+    if (typeof closeBasisTooltip === 'function') closeBasisTooltip();
+    if (typeof hideMarkFloatBtn === 'function') hideMarkFloatBtn();
     const rawHash = location.hash || '#/';
     const qIdx = rawHash.indexOf('?');
     const path = (qIdx === -1 ? rawHash : rawHash.slice(0, qIdx)).replace(/^#/, '') || '/';
@@ -3120,7 +4573,7 @@
       renderHymns();
     } else if (normalized.startsWith('/hymn/')) {
       const key = decodeURIComponent(normalized.slice('/hymn/'.length));
-      renderHymnDetail(key);
+      renderHymnDetail(key, queryParams);
     } else if (normalized === '/rhyme') {
       renderRhyme(queryParams);
     } else if (normalized === '/bible' || normalized.startsWith('/bible/')) {
