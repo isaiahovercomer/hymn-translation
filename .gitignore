@@ -1,2 +1,6 @@
 .prompt_*.md
 .agy_*.log
+.rhyme-src/
+.private/
+.oc_*.log
+node_modules/

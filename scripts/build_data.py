@@ -164,6 +164,10 @@ def build() -> int:
     corpus_dir = Path(os.environ.get("CORPUS_DIR", "/workspace/daniel/corpus"))
     repo_root = Path(__file__).resolve().parent.parent
     data_dir = repo_root / "data"
+    private_env = os.environ.get("PRIVATE_DIR")
+    private_dir = Path(private_env) if private_env else repo_root / ".private"
+    if not private_dir.is_absolute():
+        private_dir = repo_root / private_dir
 
     # Delete and recreate ./data/
     if data_dir.exists():
@@ -376,7 +380,7 @@ def build() -> int:
         },
     )
 
-    # 5. data/isaiah.json
+    # 5. PRIVATE_DIR/isaiah.json
     isaiah_stanza_order: dict[tuple[str, str], int] = {}
     stanza_counters: dict[str, int] = defaultdict(int)
     for row in isaiah_pairs:
@@ -419,7 +423,7 @@ def build() -> int:
         )
 
     write_json(
-        data_dir / "isaiah.json",
+        private_dir / "isaiah.json",
         {
             "fields": [
                 "en_id",
@@ -463,6 +467,7 @@ def build() -> int:
         sub_maps[sheet][rhyme]["words"].append([word, cnt])
 
     write_json(data_dir / "rhymes.json", {"groups": rhyme_groups})
+    write_json(private_dir / "rhymes.json", {"groups": rhyme_groups})
 
     # 7. data/bible/books.json & 8. data/bible/<book>.json
     bible_dir = data_dir / "bible"
@@ -512,8 +517,8 @@ def build() -> int:
 
     write_json(bible_dir / "books.json", books_meta)
 
-    # 9. data/handbooks/<name>.md & data/handbooks/index.json
-    handbooks_dir = data_dir / "handbooks"
+    # 9. PRIVATE_DIR/handbooks/<name>.md & PRIVATE_DIR/handbooks/index.json
+    handbooks_dir = private_dir / "handbooks"
     handbooks_dir.mkdir(parents=True, exist_ok=True)
     handbook_index: list[dict[str, str]] = []
 
@@ -525,6 +530,16 @@ def build() -> int:
         handbook_index.append({"id": hb_id, "title": title, "file": out_name})
 
     write_json(handbooks_dir / "index.json", handbook_index)
+
+    # 10. data/rhyme_general/ (rebuilt after data/ was recreated)
+    import subprocess
+
+    rhyme_script = repo_root / "scripts" / "build_rhyme_general.py"
+    if rhyme_script.exists():
+        rc = subprocess.call([sys.executable, str(rhyme_script)], cwd=str(repo_root))
+        if rc != 0:
+            print("ERROR: build_rhyme_general.py failed", file=sys.stderr)
+            return 1
 
     # Summary & file size validation
     total_size = 0

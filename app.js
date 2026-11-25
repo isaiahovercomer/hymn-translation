@@ -2,10 +2,12 @@
   'use strict';
 
   const SITE_TITLE = '主恢復詩歌翻譯';
+  const CONFIG = window.HYMN_CONFIG || {};
+  const API_BASE = CONFIG.API_BASE || 'https://hymn-translation-api.isaiah-overcomer.workers.dev';
+  const ADMIN_URL = CONFIG.ADMIN_URL || (API_BASE + '/admin/');
   const appEl = document.getElementById('app');
   const navEl = document.getElementById('site-nav');
 
-  // In-memory data cache
   const cache = {
     json: new Map(),
     text: new Map(),
@@ -43,7 +45,6 @@
     }
   }
 
-  // HTML escaping
   function esc(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -100,7 +101,42 @@
     appEl.innerHTML = `<div class="error-box">${esc(msg || '資料載入失敗，請重新整理')}</div>`;
   }
 
-  // Direction helpers
+  let versionPromise = null;
+
+  function getVersionInfo() {
+    if (!versionPromise) {
+      versionPromise = (async () => {
+        try {
+          const res = await fetch('version.json', { cache: 'no-cache' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          return {
+            version: String(data.version || ''),
+            date: String(data.date || '')
+          };
+        } catch (_) {
+          return null;
+        }
+      })();
+    }
+    return versionPromise;
+  }
+
+  function versionLabel(info) {
+    if (!info || !info.version) return '版本未知';
+    return `v${info.version}${info.date ? `（${info.date}）` : ''}`;
+  }
+
+  async function initFooterVersion() {
+    const versionEl = document.getElementById('site-version');
+    const adminEl = document.getElementById('admin-link');
+    if (adminEl) adminEl.href = ADMIN_URL;
+    if (!versionEl) return;
+    const info = await getVersionInfo();
+    versionEl.textContent = versionLabel(info);
+    versionEl.title = '更新紀錄（CHANGELOG.md）';
+  }
+
   function directionLabel(dir) {
     if (dir === 'en->zh') return '英譯中';
     if (dir === 'zh->en') return '中譯英';
@@ -112,17 +148,28 @@
     return `<span class="badge ${cls}">${directionLabel(dir)}</span>`;
   }
 
-  // Stanza label formatting
+  const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+  function toChineseNumber(n) {
+    const v = Number(n);
+    if (!Number.isFinite(v) || v < 0) return String(n);
+    if (v < 10) return CN_DIGITS[v];
+    if (v < 20) return '十' + (v % 10 ? CN_DIGITS[v % 10] : '');
+    if (v < 100) {
+      return CN_DIGITS[Math.floor(v / 10)] + '十' + (v % 10 ? CN_DIGITS[v % 10] : '');
+    }
+    return String(v);
+  }
+
   function formatStanzaLabel(s) {
     const str = String(s == null ? '' : s).trim();
-    if (/^\d+$/.test(str)) return `第 ${str} 節`;
+    if (/^\d+$/.test(str)) return `第${toChineseNumber(Number(str))}節`;
     if (/^[cC]1?$/.test(str)) return '副歌';
-    if (/^[cC](\d+)$/.test(str)) return `副歌 ${str.slice(1)}`;
+    if (/^[cC](\d+)$/.test(str)) return `副歌${toChineseNumber(Number(str.slice(1)))}`;
     if (/^[cC]/.test(str)) return `副歌（${str}）`;
     return str || '詩節';
   }
 
-  // Annotation kind labels
   const ANN_KIND_LABELS = {
     terms: '用詞',
     verbs: '動詞',
@@ -135,9 +182,9 @@
 
   const ANN_KIND_ORDER = ['terms', 'verbs', 'clauses', 'rhetoric', 'additions_omissions', 'scripture', 'rhyme'];
 
-  // CJK & English syllable counting
   const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/g;
   const ZH_STRIP_RE = /[\s\u3000-\u303f\uff00-\uffef!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~—–…·•「」『』《》〈〉（）〔〕【】、。，；：？！“”‘’]/g;
+  const ZH_STRIP_TEST_RE = /[\s\u3000-\u303f\uff00-\uffef!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~—–…·•「」『』《》〈〉（）〔〕【】、。，；：？！“”‘’]/;
 
   function countCjk(str) {
     const m = String(str || '').match(CJK_RE);
@@ -199,7 +246,6 @@
     let word = w;
     let add = 0;
 
-    // Handle -le ending preceded by consonant (e.g., table, gentle)
     if (/[^aeiouy]le$/.test(word)) {
       add += 1;
       word = word.slice(0, -2);
@@ -207,10 +253,8 @@
       add += 1;
       word = word.slice(0, -3);
     } else if (word.endsWith('e') && !/[aeiouy]e$/.test(word)) {
-      // Silent final e
       word = word.slice(0, -1);
     } else if (word.endsWith('ed') && !/[td]ed$/.test(word) && word.length > 3) {
-      // Silent -ed unless preceded by t or d
       word = word.slice(0, -2);
     } else if (word.endsWith('es') && !/(s|x|z|ch|sh|g|c)es$/.test(word) && word.length > 3) {
       word = word.slice(0, -2);
@@ -219,11 +263,9 @@
     const groups = word.match(/[aeiouy]+/g);
     let count = (groups ? groups.length : 0) + add;
 
-    // Common hiatus patterns that add a syllable
     const hiatus = word.match(/(ia|io|eo|ua|uo|iu|ier|ying)/g);
     if (hiatus) count += hiatus.length;
 
-    // -tion / -sion / -cious / -tious already counted via io/iou hiatus above; adjust back
     const shuns = word.match(/(tion|sion|cious|tious|gious)/g);
     if (shuns) count -= shuns.length;
 
@@ -241,67 +283,56 @@
     return total;
   }
 
-  // Highlighting helpers
   function normalizeZh(str) {
     return String(str || '').replace(ZH_STRIP_RE, '');
   }
 
-  function highlightZh(text, rawQuery) {
-    const s = String(text || '');
-    const q = normalizeZh(rawQuery);
-    if (!q) return esc(s);
-
-    // Map normalized chars back to original string indices
-    const normChars = [];
-    const idxMap = [];
+  function buildZhNormMap(str) {
+    const s = String(str || '');
+    const chars = [];
+    const idx = [];
     for (let i = 0; i < s.length; i++) {
       const ch = s[i];
-      if (!ZH_STRIP_RE.test(ch)) {
-        normChars.push(ch);
-        idxMap.push(i);
+      if (!ZH_STRIP_TEST_RE.test(ch)) {
+        chars.push(ch);
+        idx.push(i);
       }
-      ZH_STRIP_RE.lastIndex = 0;
     }
-    const normStr = normChars.join('');
-    const ranges = [];
-    let pos = 0;
-    while (pos < normStr.length) {
-      const found = normStr.indexOf(q, pos);
-      if (found === -1) break;
-      const origStart = idxMap[found];
-      const origEnd = idxMap[found + q.length - 1] + 1;
-      ranges.push([origStart, origEnd]);
-      pos = found + q.length;
-    }
-    if (!ranges.length) return esc(s);
+    return { norm: chars.join(''), idx };
+  }
 
+  function escapeRegExp(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function mergeRanges(ranges) {
+    if (!ranges.length) return [];
+    const sorted = ranges.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const out = [sorted[0]];
+    for (let i = 1; i < sorted.length; i++) {
+      const cur = sorted[i];
+      const last = out[out.length - 1];
+      if (cur[0] <= last[1]) {
+        last[1] = Math.max(last[1], cur[1]);
+      } else {
+        out.push([cur[0], cur[1]]);
+      }
+    }
+    return out;
+  }
+
+  function escapeWithRanges(text, ranges) {
+    const s = String(text || '');
+    if (!ranges.length) return esc(s);
     let out = '';
     let last = 0;
     for (const [start, end] of ranges) {
+      if (start < last) continue;
       out += esc(s.slice(last, start));
       out += '<mark>' + esc(s.slice(start, end)) + '</mark>';
       last = end;
     }
     out += esc(s.slice(last));
-    return out;
-  }
-
-  function highlightEn(text, rawQuery) {
-    const s = String(text || '');
-    const q = String(rawQuery || '').trim();
-    if (!q) return esc(s);
-    const lowerS = s.toLowerCase();
-    const lowerQ = q.toLowerCase();
-    let out = '';
-    let pos = 0;
-    while (pos < s.length) {
-      const found = lowerS.indexOf(lowerQ, pos);
-      if (found === -1) break;
-      out += esc(s.slice(pos, found));
-      out += '<mark>' + esc(s.slice(found, found + q.length)) + '</mark>';
-      pos = found + q.length;
-    }
-    out += esc(s.slice(pos));
     return out;
   }
 
@@ -325,1685 +356,2505 @@
     return val >= range.min && val <= range.max;
   }
 
-  // Bible reference parser
-  const ZH_DIGITS = { '零': 0, '〇': 0, '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
-
-  function parseZhNumber(str) {
-    const s = String(str || '').trim();
-    if (!s) return null;
-    if (/^\d+$/.test(s)) return Number(s);
-    // Pure positional digits like 三六 -> 36, 一一九 -> 119
-    if (/^[零〇一二兩三四五六七八九]+$/.test(s)) {
-      let n = 0;
-      for (const ch of s) n = n * 10 + ZH_DIGITS[ch];
-      return n;
+  function termEnRegex(term, flags) {
+    const body = escapeRegExp(String(term.text || '').toLowerCase());
+    if (term.phrase) {
+      return new RegExp(body, flags);
     }
-    // Standard Chinese numerals with 十 / 百
-    let total = 0;
-    let cur = 0;
-    let seenUnit = false;
-    for (const ch of s) {
-      if (ch === '百') {
-        total += (cur || 1) * 100;
-        cur = 0;
-        seenUnit = true;
-      } else if (ch === '十') {
-        total += (cur || 1) * 10;
-        cur = 0;
-        seenUnit = true;
-      } else if (Object.prototype.hasOwnProperty.call(ZH_DIGITS, ch)) {
-        cur = ZH_DIGITS[ch];
+    if (term.prefix) {
+      return new RegExp('(^|[^a-z0-9])(' + body + '[a-z0-9]*)', flags);
+    }
+    return new RegExp('(^|[^a-z0-9])(' + body + '(?:[\'’]s)?)(?![a-z0-9])', flags);
+  }
+
+  function termMatches(term, zhNorm, enLower) {
+    const text = String(term.text || '');
+    if (!text) return false;
+
+    const zhNeedle = normalizeZh(text);
+    if (zhNeedle && zhNorm && zhNorm.includes(zhNeedle)) return true;
+
+    if (!/[a-zA-Z]/.test(text)) return false;
+    if (!enLower) return false;
+    return termEnRegex(term, 'i').test(enLower);
+  }
+
+  function parseQuery(query) {
+    const s = String(query || '');
+    const groups = [];
+    let current = [];
+    const excludes = [];
+    let pendingNot = false;
+    let i = 0;
+
+    function pushGroup() {
+      if (current.length) {
+        groups.push(current);
+        current = [];
+      }
+    }
+
+    while (i < s.length) {
+      const ch = s[i];
+
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+
+      if (ch === '|' || ch === '｜') {
+        pendingNot = false;
+        pushGroup();
+        i++;
+        continue;
+      }
+
+      if (ch === '+' || ch === '＋') {
+        i++;
+        continue;
+      }
+
+      if (ch === '(' || ch === ')' || ch === '（' || ch === '）') {
+        i++;
+        continue;
+      }
+
+      let excluded = false;
+      if (ch === '-' || ch === '－') {
+        excluded = true;
+        i++;
+        if (i >= s.length) break;
+      }
+
+      let phrase = false;
+      let text = '';
+
+      if (s[i] === '"' || s[i] === '「' || s[i] === '“') {
+        const open = s[i];
+        const close = open === '「' ? '」' : open === '“' ? '”' : '"';
+        i++;
+        const start = i;
+        while (i < s.length && s[i] !== close) i++;
+        text = s.slice(start, i);
+        if (i < s.length) i++;
+        phrase = true;
       } else {
-        return null;
-      }
-    }
-    total += cur;
-    return seenUnit || total > 0 ? total : null;
-  }
-
-  const EXTRA_BOOK_ALIASES = {
-    Gen: ['gn', 'ge', 'gen'],
-    Exod: ['ex', 'exo', 'exod'],
-    Lev: ['lv', 'le', 'lev'],
-    Num: ['nm', 'nu', 'num'],
-    Deut: ['dt', 'de', 'deu', 'deut'],
-    Josh: ['jos', 'josh'],
-    Judg: ['jdg', 'judg', 'jgs'],
-    Ruth: ['ru', 'rth', 'ruth'],
-    '1Sam': ['1sam', '1sa', '1sm', '撒上'],
-    '2Sam': ['2sam', '2sa', '2sm', '撒下'],
-    '1Kgs': ['1kgs', '1ki', '1kg', '王上'],
-    '2Kgs': ['2kgs', '2ki', '2kg', '王下'],
-    '1Chr': ['1chr', '1ch', '代上'],
-    '2Chr': ['2chr', '2ch', '代下'],
-    Ezra: ['ezr', 'ezra'],
-    Neh: ['ne', 'neh'],
-    Esth: ['est', 'esth'],
-    Job: ['jb', 'job'],
-    Ps: ['ps', 'psa', 'psm', 'psalm', 'psalms', '詩篇'],
-    Prov: ['pr', 'pro', 'prv', 'prov'],
-    Eccl: ['ec', 'ecc', 'eccl', 'qoh'],
-    Song: ['ss', 'sg', 'sos', 'sng', 'song', 'songofsongs', 'songofsolomon', '雅歌'],
-    Isa: ['is', 'isa'],
-    Jer: ['je', 'jer'],
-    Lam: ['la', 'lam'],
-    Ezek: ['ezk', 'eze', 'ezek'],
-    Dan: ['dn', 'da', 'dan'],
-    Hos: ['ho', 'hos'],
-    Joel: ['jl', 'joe', 'joel'],
-    Amos: ['am', 'amo', 'amos'],
-    Obad: ['ob', 'oba', 'obad'],
-    Jonah: ['jon', 'jnh', 'jonah'],
-    Mic: ['mi', 'mic'],
-    Nah: ['na', 'nah', 'nam'],
-    Hab: ['hb', 'hab'],
-    Zeph: ['zep', 'zeph'],
-    Hag: ['hg', 'hag'],
-    Zech: ['zc', 'zec', 'zech'],
-    Mal: ['ml', 'mal'],
-    Matt: ['mt', 'mat', 'matt'],
-    Mark: ['mk', 'mr', 'mrk', 'mark'],
-    Luke: ['lk', 'lu', 'luk', 'luke'],
-    John: ['jn', 'jhn', 'joh', 'john'],
-    Acts: ['ac', 'act', 'acts'],
-    Rom: ['rm', 'ro', 'rom'],
-    '1Cor': ['1cor', '1co', '林前'],
-    '2Cor': ['2cor', '2co', '林後'],
-    Gal: ['ga', 'gal'],
-    Eph: ['ep', 'eph'],
-    Phil: ['php', 'phl', 'phil'],
-    Col: ['cl', 'col'],
-    '1Thess': ['1thess', '1thes', '1th', '帖前'],
-    '2Thess': ['2thess', '2thes', '2th', '帖後'],
-    '1Tim': ['1tim', '1ti', '提前'],
-    '2Tim': ['2tim', '2ti', '提後'],
-    Titus: ['ti', 'tit', 'titus'],
-    Phlm: ['phm', 'phlm', 'philem'],
-    Heb: ['he', 'heb'],
-    Jas: ['jm', 'ja', 'jas', 'james'],
-    '1Pet': ['1pet', '1pe', '1pt', '彼前'],
-    '2Pet': ['2pet', '2pe', '2pt', '彼後'],
-    '1John': ['1jn', '1jhn', '1jo', '1john', '約壹'],
-    '2John': ['2jn', '2jhn', '2jo', '2john', '約貳'],
-    '3John': ['3jn', '3jhn', '3jo', '3john', '約參'],
-    Jude: ['jd', 'jud', 'jude'],
-    Rev: ['re', 'rv', 'rev']
-  };
-
-  function getBooksLookup(books) {
-    if (cache.booksLookup) return cache.booksLookup;
-    const entries = [];
-    for (const bk of books) {
-      const names = new Set([
-        bk.b.toLowerCase(),
-        bk.en.toLowerCase(),
-        bk.en.toLowerCase().replace(/\s+/g, ''),
-        bk.zh,
-        bk.zhFull
-      ]);
-      const extras = EXTRA_BOOK_ALIASES[bk.b] || [];
-      for (const ex of extras) names.add(ex.toLowerCase());
-      for (const name of names) {
-        if (name) entries.push({ key: name, book: bk });
-      }
-    }
-    // Sort longest key first so "約壹" matches before "約", "1 John" before "John"
-    entries.sort((a, b) => b.key.length - a.key.length);
-    cache.booksLookup = entries;
-    return entries;
-  }
-
-  function parseBibleRef(rawInput, books) {
-    if (!rawInput || !books) return null;
-    const input = String(rawInput).trim().replace(/[：]/g, ':').replace(/[－–—~～]/g, '-');
-    if (!input) return null;
-
-    const lookup = getBooksLookup(books);
-    const lower = input.toLowerCase();
-
-    let matchedBook = null;
-    let rest = '';
-
-    for (const item of lookup) {
-      const k = item.key;
-      // Match prefix; for ASCII keys allow optional period and require space/digit boundary
-      if (/^[a-z0-9]+$/.test(k)) {
-        const compactLower = lower.replace(/^(\d)\s+/, '$1');
-        if (compactLower.startsWith(k)) {
-          const after = compactLower.slice(k.length);
-          if (/^(\.|\s|\d|$)/.test(after)) {
-            matchedBook = item.book;
-            rest = after.replace(/^\./, '').trim();
+        const start = i;
+        while (i < s.length) {
+          const c = s[i];
+          if (/\s/.test(c) || c === '|' || c === '｜' || c === '+' || c === '＋' ||
+              c === '(' || c === ')' || c === '（' || c === '）' ||
+              c === '"' || c === '「' || c === '“') {
             break;
           }
+          i++;
         }
+        text = s.slice(start, i);
+      }
+
+      text = text.trim();
+      if (!text) {
+        pendingNot = false;
+        continue;
+      }
+
+      const isOperatorCandidate = !phrase && !excluded && !pendingNot;
+      if (isOperatorCandidate && text === 'AND') continue;
+      if (isOperatorCandidate && text === 'OR') {
+        pushGroup();
+        continue;
+      }
+      if (isOperatorCandidate && text === 'NOT') {
+        pendingNot = true;
+        continue;
+      }
+
+      let prefix = false;
+      if (!phrase && /[*＊]$/.test(text)) {
+        prefix = true;
+        text = text.replace(/[*＊]$/, '');
+      }
+      if (!text) {
+        pendingNot = false;
+        continue;
+      }
+
+      const term = { text, phrase, prefix };
+      if (excluded || pendingNot) {
+        excludes.push(term);
       } else {
-        if (input.startsWith(k)) {
-          matchedBook = item.book;
-          rest = input.slice(k.length).trim();
-          break;
+        current.push(term);
+      }
+      pendingNot = false;
+    }
+
+    if (current.length) groups.push(current);
+    return { groups, excludes };
+  }
+
+  function matchLine(parsed, zhNorm, enLower) {
+    if (!parsed) return true;
+    for (const term of (parsed.excludes || [])) {
+      if (termMatches(term, zhNorm, enLower)) return false;
+    }
+    if (!parsed.groups || !parsed.groups.length) return true;
+    return parsed.groups.some(group =>
+      group.every(term => termMatches(term, zhNorm, enLower))
+    );
+  }
+
+  function positiveTerms(parsed) {
+    if (!parsed || !parsed.groups) return [];
+    const out = [];
+    for (const group of parsed.groups) {
+      for (const term of group) out.push(term);
+    }
+    return out;
+  }
+
+  function highlightSearchText(text, parsed, lang) {
+    const s = String(text || '');
+    const terms = positiveTerms(parsed);
+    if (!terms.length) return esc(s);
+
+    if (lang === 'zh') {
+      const map = buildZhNormMap(s);
+      if (!map.norm) return esc(s);
+      const ranges = [];
+      for (const term of terms) {
+        const needle = normalizeZh(term.text);
+        if (!needle) continue;
+        let pos = 0;
+        while (pos < map.norm.length) {
+          const found = map.norm.indexOf(needle, pos);
+          if (found === -1) break;
+          ranges.push([map.idx[found], map.idx[found + needle.length - 1] + 1]);
+          pos = found + needle.length;
         }
       }
+      return escapeWithRanges(s, mergeRanges(ranges));
     }
 
-    if (!matchedBook) return null;
-
-    // Single-chapter books (e.g. Jude 5, Phlm 6)
-    let chapter = 1;
-    let verseStart = null;
-    let verseEnd = null;
-
-    if (!rest) {
-      return { book: matchedBook, chapter: 1, verseStart: null, verseEnd: null };
-    }
-
-    // Format: chapter:verse(-verseEnd)
-    let m = rest.match(/^([零〇一二兩三四五六七八九十百]+|\d+)\s*[:.]\s*(\d+)(?:\s*-\s*(\d+))?/);
-    if (m) {
-      chapter = parseZhNumber(m[1]);
-      verseStart = Number(m[2]);
-      verseEnd = m[3] ? Number(m[3]) : verseStart;
-    } else {
-      // Format: Chinese chapter + Arabic verse, e.g. "三16" or "十五45" or "三六8"
-      m = rest.match(/^([零〇一二兩三四五六七八九十百]+)\s*(\d+)(?:\s*-\s*(\d+))?/);
-      if (m) {
-        chapter = parseZhNumber(m[1]);
-        verseStart = Number(m[2]);
-        verseEnd = m[3] ? Number(m[3]) : verseStart;
-      } else {
-        // Format: chapter only (Arabic or Chinese)
-        m = rest.match(/^([零〇一二兩三四五六七八九十百]+|\d+)/);
-        if (m) {
-          const num = parseZhNumber(m[1]);
-          if (matchedBook.chapters === 1 && num > 1) {
-            chapter = 1;
-            verseStart = num;
-            verseEnd = num;
-          } else {
-            chapter = num;
-          }
-        } else {
-          return null;
+    if (lang === 'en') {
+      const lowered = s.toLowerCase();
+      const ranges = [];
+      for (const term of terms) {
+        if (!/[a-zA-Z]/.test(term.text)) continue;
+        const re = termEnRegex(term, 'gi');
+        let m;
+        while ((m = re.exec(lowered)) !== null) {
+          const start = m.index + (m[1] ? m[1].length : 0);
+          const end = m.index + m[0].length;
+          if (end > start) ranges.push([start, end]);
+          if (re.lastIndex === m.index) re.lastIndex++;
         }
       }
+      return escapeWithRanges(s, mergeRanges(ranges));
     }
 
-    if (!chapter || chapter < 1 || chapter > matchedBook.chapters) return null;
-    return { book: matchedBook, chapter, verseStart, verseEnd };
+    return esc(s);
   }
 
-  // URL hash parsing
-  function parseHash() {
-    const raw = location.hash.replace(/^#/, '') || '/';
-    const qIdx = raw.indexOf('?');
-    const path = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
-    const queryStr = qIdx >= 0 ? raw.slice(qIdx + 1) : '';
-    const params = new URLSearchParams(queryStr);
-    const cleanPath = path.startsWith('/') ? path : '/' + path;
-    return { path: cleanPath, params };
-  }
+  window.__hymnSearch = { parseQuery, matchLine };
 
-  function buildHash(path, params) {
-    const qs = params ? params.toString() : '';
-    return '#' + path + (qs ? '?' + qs : '');
-  }
+  const EN_STOPWORDS = new Set(('a an the and or but nor for so yet of to in on at by with from into onto over under ' +
+    'as is are was were be been being am do does did done have has had having i me my we our us you your he him his ' +
+    'she her it its they them their this that these those there here not no than then when while who whom whose which ' +
+    'what where why how all any both each few more most other some such only own same very can will just should now ' +
+    'o oh ye thee thy thou shall unto upon').split(/\s+/));
 
-  // Helper: hymns index
-  async function getHymnsData() {
-    const data = await fetchJson('data/hymns.json');
-    if (!cache.hymnIndexByKey) {
-      const map = new Map();
-      data.rows.forEach((row, idx) => {
-        map.set(row[0], { row, idx });
+  let booksPromise = null;
+  let hymnsPromise = null;
+  let linesPromise = null;
+
+  function loadBooks() {
+    if (!booksPromise) {
+      booksPromise = fetchJson('data/bible/books.json').catch(err => {
+        booksPromise = null;
+        throw err;
       });
-      cache.hymnIndexByKey = map;
     }
-    return data;
+    return booksPromise;
   }
 
-  // =========================================================
-  // PAGE 1: HOME (#/)
-  // =========================================================
-  async function renderHome() {
-    setTitle('');
-    setActiveNav('home');
-    showLoading();
+  function loadHymns() {
+    if (!hymnsPromise) {
+      hymnsPromise = (async () => {
+        const data = await fetchJson('data/hymns.json');
+        const fields = data.fields || [];
+        const rows = data.rows || [];
+        const idx = {};
+        for (let i = 0; i < fields.length; i++) idx[fields[i]] = i;
+        const items = rows.map(row => {
+          const obj = {};
+          for (const k of fields) obj[k] = row[idx[k]];
+          return obj;
+        });
+        const byKey = new Map();
+        for (const item of items) byKey.set(item.key, item);
+        cache.hymnIndexByKey = byKey;
+        return { fields, rows, items, byKey };
+      })().catch(err => {
+        hymnsPromise = null;
+        throw err;
+      });
+    }
+    return hymnsPromise;
+  }
 
+  function loadLines() {
+    if (!linesPromise) {
+      linesPromise = (async () => {
+        const data = await fetchJson('data/lines.json');
+        const fields = data.fields || [];
+        const idx = {};
+        for (let i = 0; i < fields.length; i++) idx[fields[i]] = i;
+        const rows = data.rows || [];
+        const items = new Array(rows.length);
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i];
+          items[i] = {
+            h: row[idx.h],
+            s: row[idx.s],
+            n: row[idx.n],
+            en: row[idx.en],
+            zh: row[idx.zh],
+            es: row[idx.es],
+            zc: row[idx.zc],
+            src: row[idx.src]
+          };
+        }
+        return { fields, rows, items };
+      })().catch(err => {
+        linesPromise = null;
+        throw err;
+      });
+    }
+    return linesPromise;
+  }
+
+  async function loadHymnTitleMap() {
     try {
-      const meta = await fetchJson('data/meta.json');
-      const c = meta.counts || {};
-      const updated = formatTaipeiTime(meta.generated_at);
-
-      appEl.innerHTML = `
-        <section class="hero">
-          <h1>主恢復詩歌翻譯</h1>
-          <p class="hero-intro">中英詩歌逐行對照語料庫，供翻譯詩歌時查用詞、節奏與押韻</p>
-          <form class="hero-search" id="home-search-form">
-            <input type="search" id="home-search-input" placeholder="輸入中文或英文歌詞片語（例如：得勝、grace、生命）…" aria-label="搜尋歌詞">
-            <button type="submit" class="btn btn-primary">搜尋歌詞</button>
-          </form>
-        </section>
-
-        <section class="stats-grid" aria-label="語料庫統計">
-          <div class="stat-item">
-            <div class="stat-num">${fmtNum(c.hymns)}</div>
-            <div class="stat-label">詩歌對數</div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-num">${fmtNum(c.pairs)}</div>
-            <div class="stat-label">逐行對照</div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-num">${fmtNum(c.annotations)}</div>
-            <div class="stat-label">翻譯註解</div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-num">${fmtNum(c.rhymes)}</div>
-            <div class="stat-label">韻腳詞</div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-num">${fmtNum(c.verses)}</div>
-            <div class="stat-label">經節</div>
-          </div>
-        </section>
-        ${updated ? `<p class="muted small" style="text-align:center;margin-top:-0.4rem;">資料更新時間：${esc(updated)}</p>` : ''}
-
-        <section class="quick-grid" aria-label="功能選單">
-          <a class="quick-card" href="#/search">
-            <h3>逐行搜尋</h3>
-            <p>依中英文詞彙、中文字數、英文音節篩選全庫歌詞對照。</p>
-          </a>
-          <a class="quick-card" href="#/hymns">
-            <h3>詩歌目錄</h3>
-            <p>依編號、歌名與翻譯方向瀏覽全部 ${fmtNum(c.hymns)} 首中英對照詩歌。</p>
-          </a>
-          <a class="quick-card" href="#/isaiah">
-            <h3>Isaiah 定稿譯文</h3>
-            <p>檢視 15 首 Isaiah 定稿詩歌譯文與逐行中英對照。</p>
-          </a>
-          <a class="quick-card" href="#/rhyme">
-            <h3>韻腳表</h3>
-            <p>依 16 韻部瀏覽並搜尋詩歌常用押韻詞彙與出現頻率。</p>
-          </a>
-          <a class="quick-card" href="#/bible">
-            <h3>恢復本經文</h3>
-            <p>中英對照查詢聖經恢復本經文，支援縮寫與章節跳轉。</p>
-          </a>
-          <a class="quick-card" href="#/handbook">
-            <h3>翻譯手冊</h3>
-            <p>中文詩歌寫法、去除翻譯腔、英文寫法與 Isaiah 翻譯原則。</p>
-          </a>
-          <a class="quick-card" href="#/counter">
-            <h3>字數／音節計算器</h3>
-            <p>即時計算中文字數、英文音節與旋律音符數對比。</p>
-          </a>
-          <a class="quick-card" href="#/about">
-            <h3>關於與來源</h3>
-            <p>語料來源、對齊方式、註解說明與資料統計。</p>
-          </a>
-        </section>
-      `;
-
-      const form = document.getElementById('home-search-form');
-      const input = document.getElementById('home-search-input');
-      form.addEventListener('submit', e => {
-        e.preventDefault();
-        const q = input.value.trim();
-        const params = new URLSearchParams();
-        if (q) params.set('q', q);
-        location.hash = buildHash('/search', params);
+      const hymns = await loadHymns();
+      const map = new Map();
+      hymns.items.forEach((item, i) => {
+        map.set(i, item);
+        map.set(item.key, item);
       });
+      return map;
     } catch (_) {
-      showError('資料載入失敗，請重新整理');
+      return new Map();
     }
   }
 
-  // =========================================================
-  // PAGE 2: BILINGUAL LINE SEARCH (#/search)
-  // =========================================================
-  async function renderSearch(params) {
-    setTitle('逐行搜尋');
-    setActiveNav('search');
+  function hymnTitleFor(map, key) {
+    const item = map.get(key);
+    if (!item) return key || '';
+    return item.zh_title || item.en_title || key;
+  }
 
-    const initQ = params.get('q') || '';
-    const initF = ['zh', 'en', 'both'].includes(params.get('f')) ? params.get('f') : 'both';
-    const initZc = params.get('zc') || '';
-    const initEs = params.get('es') || '';
-    const initSrc = params.get('src') === 'all' ? 'all' : 'p';
+  function detectDirection(text) {
+    const s = String(text || '');
+    const zh = countCjk(s);
+    const enWords = (s.match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g) || []).length;
+    if (!zh && enWords) return 'en->zh';
+    if (zh && !enWords) return 'zh->en';
+    if (!zh && !enWords) return '';
+    if (zh >= enWords * 2) return 'zh->en';
+    return 'en->zh';
+  }
 
+  function translationSourceLines(text) {
+    return String(text || '').replace(/\r\n?/g, '\n').split('\n').map(l => l.trim());
+  }
+
+  function translationContentLines(text) {
+    return translationSourceLines(text).filter(l => l !== '');
+  }
+
+  function targetCountForLine(line, direction, overrides) {
+    if (direction === 'en->zh') return countEnglishSyllables(line, overrides);
+    if (direction === 'zh->en') return countCjk(line);
+    return 0;
+  }
+
+  function sourceCountForLine(line, direction) {
+    if (direction === 'en->zh') return countCjk(line);
+    if (direction === 'zh->en') return countEnglishSyllables(line);
+    return 0;
+  }
+
+  function buildBigrams(norm) {
+    const out = new Set();
+    if (!norm) return out;
+    if (norm.length === 1) out.add(norm);
+    for (let i = 0; i < norm.length - 1; i++) {
+      out.add(norm.slice(i, i + 2));
+    }
+    return out;
+  }
+
+  function diceScore(aSet, bSet) {
+    if (!aSet.size || !bSet.size) return 0;
+    let common = 0;
+    for (const g of aSet) if (bSet.has(g)) common++;
+    return (2 * common) / (aSet.size + bSet.size);
+  }
+
+  function englishTokens(line) {
+    const words = String(line || '').toLowerCase().match(/[a-z]+(?:['’][a-z]+)?/g) || [];
+    const out = new Set();
+    for (const w of words) {
+      const base = w.replace(/['’]s$/, '');
+      if (base.length < 2) continue;
+      if (EN_STOPWORDS.has(base)) continue;
+      out.add(base);
+    }
+    return out;
+  }
+
+  async function retrieveSimilarRefs(text, direction, maxTotal) {
+    const content = translationContentLines(text);
+    if (!content.length) return [];
+    const linesData = await loadLines();
+    const titleMap = await loadHymnTitleMap();
+    const all = linesData.items;
+    const isEnToZh = direction === 'en->zh';
+    const targetField = isEnToZh ? 'zh' : 'en';
+    const sourceField = isEnToZh ? 'en' : 'zh';
+    const prepared = all.map(item => ({
+      item,
+      tokens: isEnToZh ? englishTokens(item[sourceField]) : buildBigrams(normalizeZh(item[sourceField]))
+    }));
+
+    const seen = new Set();
+    const refs = [];
+    const cap = maxTotal || 40;
+
+    for (const srcLine of content) {
+      const qSet = isEnToZh ? englishTokens(srcLine) : buildBigrams(normalizeZh(srcLine));
+      if (!qSet.size) continue;
+      const wanted = targetCountForLine(srcLine, direction);
+      const candidates = prepared.map(entry => {
+        const item = entry.item;
+        const tSet = entry.tokens;
+        let score = 0;
+        if (isEnToZh) {
+          let common = 0;
+          for (const w of qSet) if (tSet.has(w)) common++;
+          const overlap = common / Math.sqrt(qSet.size * Math.max(1, tSet.size));
+          score = overlap + Math.min(common, 4) * 0.015;
+          if (wanted && Number(item.zc) === wanted) score += 0.02;
+        } else {
+          score = diceScore(qSet, tSet);
+          if (wanted && Number(item.es) === wanted) score += 0.02;
+        }
+        return { item, score };
+      });
+
+      candidates.sort((a, b) => b.score - a.score || String(a.item[sourceField]).localeCompare(String(b.item[sourceField])));
+      let added = 0;
+      for (const cand of candidates) {
+        if (added >= 3) break;
+        if (!cand.score || cand.score < 0.06) break;
+        const item = cand.item;
+        const key = item.h + '|' + item.s + '|' + item.n;
+        if (seen.has(key)) continue;
+        const sourceText = String(item[sourceField] || '');
+        const targetText = String(item[targetField] || '');
+        if (!sourceText || !targetText) continue;
+        seen.add(key);
+        const meta = titleMap.get(item.h);
+        let hymnLabel = String(item.h);
+        if (meta) {
+          const title = meta.zh_title || meta.en_title || item.h;
+          const ids = [meta.zh_id, meta.en_id].filter(Boolean).join(' / ');
+          hymnLabel = ids ? `${title} ${ids}` : String(title);
+        }
+        refs.push({
+          en: item.en,
+          zh: item.zh,
+          hymn: hymnLabel,
+          h: item.h,
+          s: item.s,
+          n: item.n
+        });
+        added++;
+        if (refs.length >= cap) break;
+      }
+      if (refs.length >= cap) break;
+    }
+
+    return refs;
+  }
+
+  let rhymeGroupsPromise = null;
+
+  function loadRhymeGroups() {
+    if (!rhymeGroupsPromise) {
+      rhymeGroupsPromise = fetchJson('data/rhymes.json').then(data => {
+        const groups = (data.groups || []).map(group => {
+          const entries = [];
+          for (const sub of (group.subs || [])) {
+            for (const pair of (sub.words || [])) {
+              const word = pair[0];
+              const freqStr = String(pair[1] || '');
+              const freq = freqStr
+                ? Math.max.apply(null, freqStr.split(',').map(x => Number(x) || 0))
+                : 0;
+              entries.push({ word, reading: sub.r, freq });
+            }
+          }
+          entries.sort((a, b) => b.freq - a.freq);
+          return { key: group.g, entries };
+        });
+        return groups;
+      }).catch(err => {
+        rhymeGroupsPromise = null;
+        throw err;
+      });
+    }
+    return rhymeGroupsPromise;
+  }
+
+  async function buildRhymeHints(limitPerGroup) {
+    const groups = await loadRhymeGroups();
+    const out = [];
+    for (const group of groups) {
+      const words = [];
+      for (const entry of group.entries) {
+        if (!entry.word) continue;
+        if (words.includes(entry.word)) continue;
+        words.push(entry.word);
+        if (words.length >= (limitPerGroup || 8)) break;
+      }
+      if (words.length) out.push({ key: group.key, words });
+    }
+    return out;
+  }
+
+  function buildTranslationPrompt() {
+    return '';
+  }
+
+  async function buildPromptForText(text, direction, countValues) {
+    const dir = direction || detectDirection(text);
+    const content = translationContentLines(text);
+    const counts = content.map((line, i) => {
+      if (countValues && countValues[i]) return countValues[i];
+      return targetCountForLine(line, dir);
+    });
+    let refs = [];
+    let rhymeHints = [];
+    try {
+      refs = await retrieveSimilarRefs(text, dir, 40);
+    } catch (_) {
+      refs = [];
+    }
+    if (dir === 'en->zh') {
+      try {
+        rhymeHints = await buildRhymeHints(8);
+      } catch (_) {
+        rhymeHints = [];
+      }
+    }
+    return {
+      prompt: buildTranslationPrompt(text, dir, refs, rhymeHints, counts),
+      refs,
+      counts,
+      direction: dir
+    };
+  }
+
+  async function copyToClipboard(text) {
+    const value = String(text == null ? '' : text);
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function parseCountsInput(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return { values: null, error: '' };
+    const parts = s.split(/[\s,，、;；]+/).filter(Boolean);
+    const values = [];
+    for (const p of parts) {
+      if (!/^\d+$/.test(p)) {
+        return { values: null, error: '音符數請用逗號分隔的正整數，例如 8,6,8,6' };
+      }
+      const n = Number(p);
+      if (!n || n > 200) {
+        return { values: null, error: '音符數需介於 1 到 200 之間' };
+      }
+      values.push(n);
+    }
+    return { values, error: '' };
+  }
+
+  function stanzaStartsFromText(text) {
+    const lines = translationSourceLines(text);
+    const starts = [];
+    let sawContent = false;
+    let pendingBreak = false;
+    let contentIdx = 0;
+    for (const line of lines) {
+      if (line === '') {
+        if (sawContent) pendingBreak = true;
+        continue;
+      }
+      if (pendingBreak) {
+        starts.push(contentIdx);
+        pendingBreak = false;
+      }
+      sawContent = true;
+      contentIdx++;
+    }
+    return starts;
+  }
+
+  function resultStanzaStarts(result, fallbackStarts) {
+    const raw = result && Array.isArray(result.stanza_breaks) ? result.stanza_breaks : null;
+    if (raw && raw.length) {
+      const nums = raw.map(x => Number(x)).filter(x => Number.isFinite(x) && x >= 0);
+      if (nums.length) return new Set(nums);
+    }
+    return new Set(fallbackStarts || []);
+  }
+
+  function renderTranslationResult(result, meta) {
+    const box = document.getElementById('trans-result');
+    if (!box) return;
+    const lines = Array.isArray(result.lines) ? result.lines : [];
+    const dir = result.direction || meta.direction;
+    const isEnToZh = dir === 'en->zh';
+    const starts = resultStanzaStarts(result, meta.stanzaStarts);
+    const totalTarget = lines.reduce((sum, l) => sum + (Number(l.target) || 0), 0);
+    const totalGot = lines.reduce((sum, l) => sum + (Number(l.got) || 0), 0);
+    const okCount = lines.filter(l => l.ok !== false).length;
+
+    let html = '<div class="section-ornament"><span>初譯結果</span></div>';
+    html += '<div class="result-summary">';
+    html += directionBadge(dir);
+    if (result.model) html += `<span>模型：${esc(result.model)}</span>`;
+    html += `<span>${lines.length} 行</span>`;
+    html += `<span>目標 ${fmtNum(totalTarget)}，實際 ${fmtNum(totalGot)}</span>`;
+    html += `<span>符合 ${fmtNum(okCount)}／${fmtNum(lines.length)}</span>`;
+    if (typeof result.elapsed_ms === 'number') html += `<span>${(result.elapsed_ms / 1000).toFixed(1)} 秒</span>`;
+    if (typeof result.repair_rounds === 'number' && result.repair_rounds > 0) {
+      html += `<span>自動修整 ${fmtNum(result.repair_rounds)} 輪</span>`;
+    }
+    html += '</div>';
+
+    html += '<div class="trans-table" id="trans-table">';
+    html += '<div class="trans-head"><div>原文</div><div>初譯</div><div>目標</div><div>實際</div></div>';
+
+    lines.forEach((line, idx) => {
+      const lineIdx = Number.isFinite(Number(line.i)) ? Number(line.i) : idx;
+      if (starts.has(lineIdx) && idx !== 0) {
+        html += `<div class="stanza-break"><span>第${toChineseNumber(starts.size > 1 ? Array.from(starts).sort((a, b) => a - b).indexOf(lineIdx) + 1 : 1)}節</span></div>`;
+      }
+      const target = Number(line.target) || 0;
+      const got = Number(line.got) || 0;
+      const ok = line.ok !== false && target === got;
+      html += `<div class="trans-row${ok ? '' : ' mismatch'}" data-line-idx="${esc(lineIdx)}" data-direction="${esc(dir)}" data-target="${target}">`;
+      html += `<div class="trans-src">${esc(line.src || '')}</div>`;
+      html += `<div class="trans-out"><input class="out-edit" type="text" value="${esc(line.out || '')}" aria-label="第 ${idx + 1} 行初譯" data-original="${esc(line.out || '')}"></div>`;
+      html += `<div class="trans-target">${target || '—'}</div>`;
+      html += `<div class="trans-got"><span class="got-num">${got || '—'}</span>${ok ? '<span class="ok-mark" title="符合">○</span>' : '<span class="mismatch-badge">字數不符</span>'}</div>`;
+      html += '</div>';
+    });
+    html += '</div>';
+
+    if (result.rhyme) {
+      html += `<div class="result-notes"><p><strong>韻腳</strong>：${esc(typeof result.rhyme === 'string' ? result.rhyme : JSON.stringify(result.rhyme))}</p></div>`;
+    }
+    if (result.notes) {
+      const notes = Array.isArray(result.notes) ? result.notes : [result.notes];
+      html += '<div class="result-notes">';
+      for (const n of notes) {
+        if (!n) continue;
+        html += `<p><strong>校譯提示</strong>：${esc(typeof n === 'string' ? n : JSON.stringify(n))}</p>`;
+      }
+      html += '</div>';
+    }
+
+    html += '<div class="result-actions">';
+    html += '<button type="button" class="btn btn-primary" id="copy-draft">複製初譯</button>';
+    html += '<button type="button" class="btn btn-secondary" id="copy-compare">複製對照</button>';
+    html += '</div>';
+
+    html += '<details class="refs-details"><summary>參考資料</summary>';
+    html += '<div class="refs-section"><h3>語料庫相似句</h3>';
+    if (meta.refs && meta.refs.length) {
+      html += '<ul class="ref-list">';
+      for (const ref of meta.refs) {
+        html += '<li class="ref-item">';
+        html += `<div class="ref-en">${esc(ref.en || '')}</div>`;
+        html += `<div>${esc(ref.zh || '')}</div>`;
+        html += `<div class="ref-meta">${ref.h ? `<a href="#/hymn/${esc(ref.h)}">${esc(ref.hymn || ref.h)}</a>` : esc(ref.hymn || '')}</div>`;
+        html += '</li>';
+      }
+      html += '</ul>';
+    } else {
+      html += '<p class="muted small">目前沒有找到相近的語料句。</p>';
+    }
+    html += '</div>';
+
+    html += '<div class="refs-section"><h3>Isaiah 定稿範例</h3>';
+    const isaiahRefs = Array.isArray(result.isaiah_refs) ? result.isaiah_refs : [];
+    if (isaiahRefs.length) {
+      html += '<ul class="isaiah-ref-list">';
+      for (const ref of isaiahRefs) {
+        html += '<li class="ref-item">';
+        if (ref.title) html += `<div class="ref-meta">${esc(ref.title)}</div>`;
+        if (ref.en) html += `<div class="ref-en">${esc(ref.en)}</div>`;
+        if (ref.zh) html += `<div>${esc(ref.zh)}</div>`;
+        html += '</li>';
+      }
+      html += '</ul>';
+    } else {
+      html += '<p class="muted small">本次沒有回傳定稿範例。</p>';
+    }
+    html += '</div></details>';
+
+    html += '<details class="prompt-details" id="prompt-box"><summary>本次使用的提示詞</summary><pre class="prompt-pre" id="prompt-pre"></pre></details>';
+    box.innerHTML = html;
+
+    const promptPre = document.getElementById('prompt-pre');
+    if (promptPre) promptPre.textContent = meta.prompt || '';
+
+    box.querySelectorAll('.out-edit').forEach(input => {
+      input.addEventListener('input', () => {
+        const row = input.closest('.trans-row');
+        if (!row) return;
+        const target = Number(row.dataset.target) || 0;
+        const dir2 = row.dataset.direction;
+        const val = input.value;
+        const got = dir2 === 'en->zh' ? countCjk(val) : countEnglishSyllables(val);
+        const ok = target === got;
+        row.classList.toggle('mismatch', !ok);
+        const gotNum = row.querySelector('.got-num');
+        if (gotNum) gotNum.textContent = got || '—';
+        const badge = row.querySelector('.mismatch-badge, .ok-mark');
+        if (badge) {
+          if (ok) {
+            badge.className = 'ok-mark';
+            badge.title = '符合';
+            badge.textContent = '○';
+          } else {
+            badge.className = 'mismatch-badge';
+            badge.removeAttribute('title');
+            badge.textContent = '字數不符';
+          }
+        }
+      });
+    });
+
+    const copyDraft = document.getElementById('copy-draft');
+    if (copyDraft) {
+      copyDraft.addEventListener('click', async () => {
+        const rows = Array.from(box.querySelectorAll('.trans-row'));
+        const parts = [];
+        const startSet = starts;
+        rows.forEach((row, idx) => {
+          const lineIdx = Number(row.dataset.lineIdx);
+          if (startSet.has(lineIdx) && idx !== 0) parts.push('');
+          const input = row.querySelector('.out-edit');
+          parts.push(input ? input.value : '');
+        });
+        const ok = await copyToClipboard(parts.join('\n'));
+        copyDraft.textContent = ok ? '已複製初譯' : '複製失敗，請手動選取';
+        setTimeout(() => { copyDraft.textContent = '複製初譯'; }, 1800);
+      });
+    }
+
+    const copyCompare = document.getElementById('copy-compare');
+    if (copyCompare) {
+      copyCompare.addEventListener('click', async () => {
+        const rows = Array.from(box.querySelectorAll('.trans-row'));
+        const parts = rows.map(row => {
+          const src = row.querySelector('.trans-src');
+          const input = row.querySelector('.out-edit');
+          return `${src ? src.textContent : ''}\t${input ? input.value : ''}`;
+        });
+        const ok = await copyToClipboard(parts.join('\n'));
+        copyCompare.textContent = ok ? '已複製對照' : '複製失敗，請手動選取';
+        setTimeout(() => { copyCompare.textContent = '複製對照'; }, 1800);
+      });
+    }
+  }
+
+  function renderHome() {
+    setTitle('詩歌初譯');
+    setActiveNav('home');
     appEl.innerHTML = `
-      <h1>逐行搜尋</h1>
-      <div class="filter-bar">
-        <div class="filter-field grow">
-          <label for="s-q">關鍵詞（中文忽略標點空白，英文不分大小寫）</label>
-          <input type="search" id="s-q" value="${esc(initQ)}" placeholder="輸入中文或英文詞句，或留空僅用字數／音節篩選">
+      <section class="home-hero">
+        <p class="hero-kicker">詩歌初譯</p>
+        <h1>把一首詩歌，譯成可唱的初稿</h1>
+        <p class="hero-intro">貼上一首詩歌（中文或英文），自動判斷翻譯方向，參考語料庫產生可唱的初譯稿；每行字數／音節盡量與原文相同，或依你輸入的音符數。</p>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-field">
+          <label for="hymn-text">詩歌原文</label>
+          <textarea id="hymn-text" class="hymn-input" placeholder="在此貼上詩歌。空行代表新的一節。&#10;&#10;O Jesus Christ, grow Thou in me,&#10;And all things else recede;..."></textarea>
         </div>
-        <div class="filter-field">
-          <label for="s-f">搜尋範圍</label>
-          <select id="s-f">
-            <option value="both"${initF === 'both' ? ' selected' : ''}>中英皆搜</option>
-            <option value="zh"${initF === 'zh' ? ' selected' : ''}>僅搜中文</option>
-            <option value="en"${initF === 'en' ? ' selected' : ''}>僅搜英文</option>
-          </select>
+
+        <div class="trans-controls">
+          <div class="filter-field">
+            <label for="trans-direction">翻譯方向</label>
+            <select id="trans-direction">
+              <option value="auto">自動判斷</option>
+              <option value="en->zh">英譯中</option>
+              <option value="zh->en">中譯英</option>
+            </select>
+          </div>
+          <div class="filter-field grow">
+            <label for="note-counts">每行音符數（選填）</label>
+            <input id="note-counts" type="text" inputmode="numeric" placeholder="例如 8,6,8,6；留空則用原文音節／字數">
+          </div>
         </div>
-        <div class="filter-field">
-          <label for="s-zc">中文字數</label>
-          <input type="text" id="s-zc" value="${esc(initZc)}" placeholder="如 7 或 7-9">
+
+        <p class="tool-hint" id="trans-hint">貼上詩歌後，會自動偵測方向與行數。</p>
+        <div class="source-preview" id="source-preview" hidden></div>
+
+        <div class="tool-actions">
+          <button type="button" class="btn btn-primary" id="generate-btn">產生初譯</button>
+          <button type="button" class="btn btn-secondary" id="prompt-btn">只複製提示詞</button>
         </div>
-        <div class="filter-field">
-          <label for="s-es">英文音節</label>
-          <input type="text" id="s-es" value="${esc(initEs)}" placeholder="如 8 或 6-8">
-        </div>
-        <div class="filter-field">
-          <label for="s-src">對齊來源</label>
-          <select id="s-src">
-            <option value="p"${initSrc === 'p' ? ' selected' : ''}>只看逐行對齊</option>
-            <option value="all"${initSrc === 'all' ? ' selected' : ''}>含模糊對齊</option>
-          </select>
-        </div>
+        <div class="gen-status" id="gen-status" role="status"></div>
+        <div id="trans-result"></div>
+      </section>
+
+      <div class="section-ornament"><span>其他工具</span></div>
+      <div class="quick-grid">
+        <a class="quick-card" href="#/search"><h3>逐行搜尋</h3><p>用中英關鍵詞、字數與音節條件，找到詩歌中的對應行。</p></a>
+        <a class="quick-card" href="#/hymns"><h3>詩歌目錄</h3><p>依分類瀏覽中英詩歌，查看逐行對照與註解。</p></a>
+        <a class="quick-card" href="#/rhyme"><h3>韻腳檢索</h3><p>查主恢復詩歌常用韻腳，或一般華語韻腳。</p></a>
+        <a class="quick-card" href="#/bible"><h3>恢復本經文</h3><p>查考恢復本聖經，對照英文經文。</p></a>
       </div>
-      <div id="search-status" class="muted small" style="margin-bottom:0.75rem;">載入語料庫中…</div>
-      <div id="search-results" class="result-list"></div>
-      <div id="search-more" class="pagination"></div>
     `;
 
-    const qEl = document.getElementById('s-q');
-    const fEl = document.getElementById('s-f');
-    const zcEl = document.getElementById('s-zc');
-    const esEl = document.getElementById('s-es');
-    const srcEl = document.getElementById('s-src');
-    const statusEl = document.getElementById('search-status');
-    const resultsEl = document.getElementById('search-results');
-    const moreEl = document.getElementById('search-more');
+    const ta = document.getElementById('hymn-text');
+    const dirSel = document.getElementById('trans-direction');
+    const countsInput = document.getElementById('note-counts');
+    const hint = document.getElementById('trans-hint');
+    const preview = document.getElementById('source-preview');
+    const status = document.getElementById('gen-status');
+    const resultBox = document.getElementById('trans-result');
+    const generateBtn = document.getElementById('generate-btn');
+    const promptBtn = document.getElementById('prompt-btn');
 
-    let hymnsData, linesData;
-    try {
-      [hymnsData, linesData] = await Promise.all([
-        getHymnsData(),
-        fetchJson('data/lines.json')
-      ]);
-    } catch (_) {
-      statusEl.innerHTML = '<div class="error-box">資料載入失敗，請重新整理</div>';
-      return;
+    const state = {
+      refs: [],
+      prompt: '',
+      result: null,
+      stanzaStarts: [],
+      abort: null,
+      busy: false
+    };
+
+    function currentDirection() {
+      return dirSel.value === 'auto' ? detectDirection(ta.value) : dirSel.value;
     }
 
-    const hymnRows = hymnsData.rows;
-    const lineRows = linesData.rows;
+    function refresh() {
+      const text = ta.value;
+      const detected = detectDirection(text);
+      const content = translationContentLines(text);
+      const dir = dirSel.value === 'auto' ? detected : dirSel.value;
+      const counts = parseCountsInput(countsInput.value);
 
-    // Precompute normalized Chinese & lowercase English once per session
-    if (!linesData._normZh) {
-      const n = lineRows.length;
-      const normZh = new Array(n);
-      const lowerEn = new Array(n);
-      for (let i = 0; i < n; i++) {
-        normZh[i] = normalizeZh(lineRows[i][4]);
-        lowerEn[i] = String(lineRows[i][3] || '').toLowerCase();
+      let msg = '';
+      if (!text.trim()) {
+        msg = '貼上詩歌後，會自動偵測方向與行數。';
+      } else {
+        msg = `偵測：${directionLabel(detected)}，共 ${content.length} 行`;
+        if (dirSel.value !== 'auto') msg = `採用：${directionLabel(dirSel.value)}，共 ${content.length} 行`;
+        if (counts.error) msg += `｜${counts.error}`;
+        else if (counts.values) {
+          msg += counts.values.length === content.length
+            ? `｜音符數 ${counts.values.length} 個，與行數相符`
+            : `｜音符數 ${counts.values.length} 個，與 ${content.length} 行不符`;
+        }
       }
-      linesData._normZh = normZh;
-      linesData._lowerEn = lowerEn;
-    }
+      hint.innerHTML = esc(msg).replace(/偵測：([^，]+)/, '偵測：<strong>$1</strong>');
+      hint.classList.toggle('error-text', Boolean(counts.error));
 
-    const normZhArr = linesData._normZh;
-    const lowerEnArr = linesData._lowerEn;
-
-    let currentMatches = [];
-    let renderedCount = 0;
-    const PAGE_SIZE = 200;
-
-    function syncUrl() {
-      const p = new URLSearchParams();
-      const q = qEl.value.trim();
-      if (q) p.set('q', q);
-      if (fEl.value !== 'both') p.set('f', fEl.value);
-      if (zcEl.value.trim()) p.set('zc', zcEl.value.trim());
-      if (esEl.value.trim()) p.set('es', esEl.value.trim());
-      if (srcEl.value !== 'p') p.set('src', srcEl.value);
-      const newHash = buildHash('/search', p);
-      if (location.hash !== newHash) {
-        history.replaceState(null, '', newHash);
+      if (!content.length) {
+        preview.hidden = true;
+        preview.innerHTML = '';
+        return;
       }
+
+      preview.hidden = false;
+      let html = `<div class="source-preview-head">逐行原文與${dir === 'en->zh' ? '音節' : '字數'}</div>`;
+      content.forEach((line, idx) => {
+        const count = targetCountForLine(line, dir);
+        html += `<div class="source-line"><span class="source-line-no">${idx + 1}</span><span class="source-line-text">${esc(line)}</span><span class="source-count">${count || '—'}</span></div>`;
+      });
+      preview.innerHTML = html;
     }
 
-    function renderBatch(q, scope) {
-      const end = Math.min(renderedCount + PAGE_SIZE, currentMatches.length);
-      const frag = [];
-      for (let k = renderedCount; k < end; k++) {
-        const idx = currentMatches[k];
-        const row = lineRows[idx];
-        const [hIdx, stanza, lineNo, en, zh, es, zc, src] = row;
-        const h = hymnRows[hIdx] || [];
-        const key = h[0] || '';
-        const enId = h[1] || '';
-        const zhId = h[2] || '';
-        const enTitle = h[3] || '';
-        const zhTitle = h[4] || '';
+    ta.addEventListener('input', refresh);
+    dirSel.addEventListener('change', refresh);
+    countsInput.addEventListener('input', refresh);
 
-        const zhHtml = (q && (scope === 'both' || scope === 'zh')) ? highlightZh(zh, q) : esc(zh);
-        const enHtml = (q && (scope === 'both' || scope === 'en')) ? highlightEn(en, q) : esc(en);
+    function setBusy(busy) {
+      state.busy = busy;
+      generateBtn.disabled = busy;
+      promptBtn.disabled = busy;
+      dirSel.disabled = busy;
+    }
 
-        let fuzzyBadge = '';
-        if (src && src !== 'p') {
-          const conf = src.replace(/^x:/, '');
-          const confZh = conf === 'high' ? '高' : conf === 'medium' ? '中' : conf === 'low' ? '低' : conf;
-          fuzzyBadge = `<span class="badge badge-fuzzy">模糊對齊（${esc(confZh)}）</span>`;
+    async function makePrompt() {
+      const text = ta.value.trim();
+      if (!text) {
+        status.textContent = '請先貼上詩歌原文。';
+        return null;
+      }
+      const counts = parseCountsInput(countsInput.value);
+      if (counts.error) {
+        status.textContent = counts.error;
+        return null;
+      }
+      const content = translationContentLines(text);
+      if (counts.values && counts.values.length !== content.length) {
+        status.textContent = `音符數有 ${counts.values.length} 個，但原文有 ${content.length} 行；請調整後再試。`;
+        return null;
+      }
+      const dir = currentDirection();
+      if (!dir) {
+        status.textContent = '無法判斷翻譯方向，請改選「英譯中」或「中譯英」。';
+        return null;
+      }
+      status.innerHTML = '<span class="spinner"></span>正在檢索語料庫並整理提示詞…';
+      const built = await buildPromptForText(text, dir, counts.values);
+      state.refs = built.refs;
+      state.prompt = built.prompt;
+      return built;
+    }
+
+    promptBtn.addEventListener('click', async () => {
+      if (state.busy) return;
+      setBusy(true);
+      try {
+        const built = await makePrompt();
+        if (!built) return;
+        const ok = await copyToClipboard(built.prompt);
+        status.textContent = ok ? '提示詞已複製到剪貼簿。' : '無法自動複製，請從下方提示詞手動選取。';
+        resultBox.innerHTML = `<div class="section-ornament"><span>提示詞</span></div><details class="prompt-details" open><summary>已整理的完整提示詞</summary><textarea class="prompt-fallback visible" readonly>${esc(built.prompt)}</textarea></details>`;
+      } catch (err) {
+        status.textContent = '整理提示詞時發生錯誤：' + (err && err.message ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    generateBtn.addEventListener('click', async () => {
+      if (state.busy) return;
+      const text = ta.value.trim();
+      if (!text) {
+        status.textContent = '請先貼上詩歌原文。';
+        ta.focus();
+        return;
+      }
+      const counts = parseCountsInput(countsInput.value);
+      if (counts.error) {
+        status.textContent = counts.error;
+        countsInput.focus();
+        return;
+      }
+      const content = translationContentLines(text);
+      if (counts.values && counts.values.length !== content.length) {
+        status.textContent = `音符數有 ${counts.values.length} 個，但原文有 ${content.length} 行；請調整後再試。`;
+        countsInput.focus();
+        return;
+      }
+
+      setBusy(true);
+      state.stanzaStarts = stanzaStartsFromText(text);
+      const dir = currentDirection();
+      if (!dir) {
+        status.textContent = '無法判斷翻譯方向，請改選「英譯中」或「中譯英」。';
+        setBusy(false);
+        return;
+      }
+
+      const started = Date.now();
+      let timer = null;
+      let abort = null;
+      try {
+        status.innerHTML = '<span class="spinner"></span>正在檢索語料庫…';
+        const built = await buildPromptForText(text, dir, counts.values);
+        state.refs = built.refs;
+        state.prompt = built.prompt;
+
+        const refs = built.refs.map(ref => ({
+          en: ref.en,
+          zh: ref.zh,
+          hymn: ref.hymn || ''
+        }));
+
+        const payload = { text, direction: dirSel.value, refs };
+        if (counts.values) payload.counts = counts.values;
+
+        abort = new AbortController();
+        state.abort = abort;
+        const timeoutId = setTimeout(() => abort.abort(), 150000);
+        timer = setInterval(() => {
+          const sec = Math.floor((Date.now() - started) / 1000);
+          status.innerHTML = `<span class="spinner"></span>正在參考語料庫產生初譯，約需 10–60 秒…（${sec} 秒）`;
+        }, 1000);
+        status.innerHTML = '<span class="spinner"></span>正在參考語料庫產生初譯，約需 10–60 秒…（0 秒）';
+
+        const res = await fetch(`${API_BASE}/api/translate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: abort.signal
+        });
+        clearTimeout(timeoutId);
+
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {
+          data = null;
         }
 
-        const link = `#/hymn/${encodeURIComponent(key)}?s=${encodeURIComponent(stanza)}&n=${encodeURIComponent(lineNo)}`;
-        frag.push(`
-          <article class="result-item">
-            <div class="result-lines">
-              <div class="result-zh">${zhHtml}</div>
-              <div class="result-en">${enHtml}</div>
-            </div>
-            <div class="result-meta">
-              <a href="${link}"><strong>${esc(zhTitle || enTitle || key)}</strong></a>
-              <span>${esc(zhId)}${zhId && enId ? ' / ' : ''}${esc(enId)}</span>
-              <span>${esc(formatStanzaLabel(stanza))} 第 ${esc(lineNo)} 行</span>
-              ${zc != null ? `<span class="badge badge-count">${esc(zc)} 字</span>` : ''}
-              ${es != null ? `<span class="badge badge-count">${esc(es)} 音節</span>` : ''}
-              ${fuzzyBadge}
-            </div>
-          </article>
-        `);
-      }
+        if (!res.ok) {
+          const msg = data && data.error ? data.error : '生成服務暫時無法使用';
+          throw new Error(msg);
+        }
+        if (!data || !Array.isArray(data.lines)) {
+          throw new Error('生成服務回傳格式不完整，請稍後再試。');
+        }
 
-      resultsEl.insertAdjacentHTML('beforeend', frag.join(''));
-      renderedCount = end;
-
-      if (renderedCount < currentMatches.length) {
-        moreEl.innerHTML = `<button type="button" class="btn" id="btn-load-more">顯示更多（已顯示 ${fmtNum(renderedCount)} / ${fmtNum(currentMatches.length)}）</button>`;
-        document.getElementById('btn-load-more').addEventListener('click', () => renderBatch(q, scope));
-      } else {
-        moreEl.innerHTML = '';
+        state.result = data;
+        const elapsed = ((Date.now() - started) / 1000).toFixed(1);
+        status.textContent = `完成，共 ${data.lines.length} 行（${elapsed} 秒）。`;
+        renderTranslationResult(data, {
+          direction: dir,
+          refs: state.refs,
+          prompt: state.prompt,
+          stanzaStarts: state.stanzaStarts
+        });
+        const resultEl = document.getElementById('trans-result');
+        if (resultEl) resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          status.textContent = '生成逾時（150 秒）。可先按「只複製提示詞」，把提示詞貼到其他工具使用。';
+        } else {
+          const msg = err && err.message ? err.message : '生成服務暫時無法使用';
+          status.textContent = `${msg}。可先按「只複製提示詞」，把提示詞貼到其他工具使用。`;
+        }
+      } finally {
+        if (timer) clearInterval(timer);
+        state.abort = null;
+        setBusy(false);
       }
+    });
+
+    refresh();
+  }
+
+  function hymnTitleMatches(parsed, hymns) {
+    const terms = positiveTerms(parsed);
+    if (!terms.length) return [];
+    const out = [];
+    for (const item of hymns.items) {
+      const zhNorm = normalizeZh(item.zh_title || '');
+      const enLower = String(item.en_title || '').toLowerCase();
+      const ids = `${item.zh_id || ''} ${item.en_id || ''} ${item.key || ''}`;
+      let hit = false;
+      for (const term of terms) {
+        const zhNeedle = normalizeZh(term.text);
+        if (zhNeedle && zhNorm.includes(zhNeedle)) { hit = true; break; }
+        if (/[a-zA-Z]/.test(term.text) && termEnRegex(term, 'i').test(enLower)) { hit = true; break; }
+        if (/^\d+$/.test(term.text) && ids.includes(term.text)) { hit = true; break; }
+      }
+      if (hit) {
+        out.push(item);
+        if (out.length >= 10) break;
+      }
+    }
+    return out;
+  }
+
+  function searchParamsFromHash() {
+    const hash = location.hash || '#/';
+    const qIndex = hash.indexOf('?');
+    if (qIndex === -1) return new URLSearchParams();
+    return new URLSearchParams(hash.slice(qIndex + 1));
+  }
+
+  function renderSearch() {
+    setTitle('搜尋');
+    setActiveNav('search');
+    const params = searchParamsFromHash();
+    const initial = {
+      q: params.get('q') || '',
+      scope: params.get('scope') || 'both',
+      zh: params.get('zh') || '',
+      en: params.get('en') || '',
+      align: params.get('align') || 'all',
+      dir: params.get('dir') || 'all'
+    };
+
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">逐行搜尋</p>
+        <h1>在詩歌裏尋找一句話</h1>
+        <p class="hero-intro">同時搜尋中文與英文詩歌行，支援交集、聯集、排除、完整詞組與英文字首查詢。</p>
+      </section>
+
+      <section class="card">
+        <div class="tool-field">
+          <label for="search-q">搜尋詞</label>
+          <input id="search-q" type="search" class="search-input" placeholder="例如：恩典 平安、恩典 OR 慈愛、&quot;the Lord&quot;、grac*" value="${esc(initial.q)}" autocomplete="off">
+        </div>
+        <p class="search-help">空格或 AND：同時包含（恩典 平安）｜OR 或 ｜：任一（恩典 OR 慈愛）｜-詞 或 NOT 詞：排除（恩典 -平安）｜"引號"：完整詞組（"the Lord"）｜英文字尾加 * 可查字首（grac*）</p>
+
+        <div class="filter-bar">
+          <div class="filter-field">
+            <label for="search-scope">搜尋範圍</label>
+            <select id="search-scope">
+              <option value="both">中英皆搜</option>
+              <option value="zh">僅中文</option>
+              <option value="en">僅英文</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="search-zh">中文字數</label>
+            <input id="search-zh" type="text" inputmode="numeric" placeholder="n 或 n-m" value="${esc(initial.zh)}">
+          </div>
+          <div class="filter-field">
+            <label for="search-en">英文音節</label>
+            <input id="search-en" type="text" inputmode="numeric" placeholder="n 或 n-m" value="${esc(initial.en)}">
+          </div>
+          <div class="filter-field">
+            <label for="search-align">對齊來源</label>
+            <select id="search-align">
+              <option value="all">全部</option>
+              <option value="aligned">只看逐行對齊</option>
+              <option value="fuzzy">含模糊對齊</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="search-dir">翻譯方向</label>
+            <select id="search-dir">
+              <option value="all">全部</option>
+              <option value="en->zh">英譯中</option>
+              <option value="zh->en">中譯英</option>
+              <option value="unknown">方向未定</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="result-summary" id="search-summary"></div>
+        <div id="search-title-matches"></div>
+        <div id="search-results"></div>
+        <div class="result-actions" id="search-more-wrap" hidden>
+          <button type="button" class="btn btn-secondary" id="search-more">顯示更多</button>
+        </div>
+      </section>
+    `;
+
+    const qEl = document.getElementById('search-q');
+    const scopeEl = document.getElementById('search-scope');
+    const zhEl = document.getElementById('search-zh');
+    const enEl = document.getElementById('search-en');
+    const alignEl = document.getElementById('search-align');
+    const dirEl = document.getElementById('search-dir');
+    const summaryEl = document.getElementById('search-summary');
+    const titlesEl = document.getElementById('search-title-matches');
+    const resultsEl = document.getElementById('search-results');
+    const moreWrap = document.getElementById('search-more-wrap');
+    const moreBtn = document.getElementById('search-more');
+
+    scopeEl.value = initial.scope;
+    alignEl.value = initial.align;
+    dirEl.value = initial.dir;
+
+    const state = {
+      lines: null,
+      hymns: null,
+      filtered: [],
+      shown: 0,
+      pageSize: 50,
+      parsed: null,
+      timer: null,
+      token: 0
+    };
+
+    function readForm() {
+      return {
+        q: qEl.value,
+        scope: scopeEl.value,
+        zh: zhEl.value,
+        en: enEl.value,
+        align: alignEl.value,
+        dir: dirEl.value
+      };
+    }
+
+    function syncUrl(form) {
+      const p = new URLSearchParams();
+      if (form.q.trim()) p.set('q', form.q.trim());
+      if (form.scope !== 'both') p.set('scope', form.scope);
+      if (form.zh.trim()) p.set('zh', form.zh.trim());
+      if (form.en.trim()) p.set('en', form.en.trim());
+      if (form.align !== 'all') p.set('align', form.align);
+      if (form.dir !== 'all') p.set('dir', form.dir);
+      const qs = p.toString();
+      const newHash = '#/search' + (qs ? '?' + qs : '');
+      try {
+        history.replaceState(null, '', newHash);
+      } catch (_) {}
     }
 
     function runSearch() {
-      syncUrl();
-      const q = qEl.value.trim();
-      const scope = fEl.value;
-      const zcRange = parseRange(zcEl.value);
-      const esRange = parseRange(esEl.value);
-      const onlyExact = srcEl.value === 'p';
+      const form = readForm();
+      syncUrl(form);
+      const parsed = parseQuery(form.q);
+      state.parsed = parsed;
+      const zhRange = parseRange(form.zh);
+      const enRange = parseRange(form.en);
+      const hasQuery = form.q.trim() !== '';
+      const hasFilter = Boolean(zhRange || enRange || form.align !== 'all' || form.dir !== 'all');
 
-      const qZh = normalizeZh(q);
-      const qEn = q.toLowerCase();
+      const token = ++state.token;
 
-      resultsEl.innerHTML = '';
-      moreEl.innerHTML = '';
-      renderedCount = 0;
-
-      if (!q && !zcRange && !esRange) {
-        statusEl.textContent = `共載入 ${fmtNum(lineRows.length)} 行歌詞。請輸入關鍵詞，或設定中文字數／英文音節條件開始搜尋。`;
+      if (!hasQuery && !hasFilter) {
+        state.filtered = [];
+        state.shown = 0;
+        summaryEl.textContent = '輸入關鍵詞，或設定字數／音節條件後開始搜尋。';
+        titlesEl.innerHTML = '';
+        resultsEl.innerHTML = '';
+        moreWrap.hidden = true;
         return;
       }
 
-      const matches = [];
-      for (let i = 0; i < lineRows.length; i++) {
-        const row = lineRows[i];
-        if (onlyExact && row[7] !== 'p') continue;
-        if (zcRange && !inRange(row[6], zcRange)) continue;
-        if (esRange && !inRange(row[5], esRange)) continue;
+      const filtered = [];
+      const allLines = state.lines.items;
+      for (let i = 0; i < allLines.length; i++) {
+        const item = allLines[i];
+        if (zhRange && !inRange(item.zc, zhRange)) continue;
+        if (enRange && !inRange(item.es, enRange)) continue;
+        if (form.align === 'aligned' && item.src !== 'p') continue;
+        if (form.align === 'fuzzy' && item.src === 'p') continue;
 
-        if (q) {
-          let hit = false;
-          if ((scope === 'both' || scope === 'zh') && qZh && normZhArr[i].includes(qZh)) {
-            hit = true;
+        if (form.dir !== 'all') {
+          const hymn = state.hymns.items[item.h];
+          const d = hymn ? hymn.direction : 'unknown';
+          if (form.dir === 'unknown') {
+            if (d && d !== 'unknown') continue;
+          } else if (d !== form.dir) {
+            continue;
           }
-          if (!hit && (scope === 'both' || scope === 'en') && qEn && lowerEnArr[i].includes(qEn)) {
-            hit = true;
-          }
-          if (!hit) continue;
         }
-        matches.push(i);
+
+        const zhText = form.scope === 'en' ? '' : item.zh;
+        const enText = form.scope === 'zh' ? '' : item.en;
+        const lineZhNorm = normalizeZh(zhText);
+        const lineEnLower = String(enText || '').toLowerCase();
+        if (!matchLine(parsed, lineZhNorm, lineEnLower)) continue;
+        filtered.push(item);
       }
 
-      currentMatches = matches;
-      if (!matches.length) {
-        statusEl.textContent = '找不到符合條件的詩歌行。';
+      if (token !== state.token) return;
+      state.filtered = filtered;
+      state.shown = Math.min(state.pageSize, filtered.length);
+
+      summaryEl.innerHTML = `找到 <strong>${fmtNum(filtered.length)}</strong> 行`;
+      if (zhRange) summaryEl.innerHTML += `｜中文字數 ${esc(form.zh)}`;
+      if (enRange) summaryEl.innerHTML += `｜英文音節 ${esc(form.en)}`;
+
+      const titleMatches = hymnTitleMatches(parsed, state.hymns);
+      if (titleMatches.length) {
+        let th = '<div class="title-matches"><div class="title-matches-box"><h2>詩歌標題符合</h2><div class="title-match-list">';
+        for (const item of titleMatches) {
+          th += `<a class="badge" href="#/hymn/${esc(item.key)}">${esc(item.zh_title || item.en_title || item.key)}</a>`;
+        }
+        th += '</div></div></div>';
+        titlesEl.innerHTML = th;
+      } else {
+        titlesEl.innerHTML = '';
+      }
+
+      renderResults();
+    }
+
+    function renderResults() {
+      const list = state.filtered.slice(0, state.shown);
+      if (!list.length) {
+        resultsEl.innerHTML = '<div class="empty-state">沒有符合的詩歌行。可試試減少關鍵詞、放寬字數範圍，或改用 OR。</div>';
+        moreWrap.hidden = true;
         return;
       }
 
-      statusEl.textContent = `共找到 ${fmtNum(matches.length)} 筆符合結果。`;
-      renderBatch(q, scope);
+      let html = '<div class="result-list">';
+      for (const item of list) {
+        const hymn = state.hymns.items[item.h];
+        const zhHtml = highlightSearchText(item.zh, state.parsed, 'zh');
+        const enHtml = highlightSearchText(item.en, state.parsed, 'en');
+        const title = hymn ? (hymn.zh_title || hymn.en_title || hymn.key) : '';
+        const key = hymn ? hymn.key : '';
+        html += '<div class="result-item">';
+        html += '<div class="result-lines">';
+        html += `<div class="result-zh">${zhHtml}</div>`;
+        html += `<div class="result-en">${enHtml}</div>`;
+        html += '</div>';
+        html += '<div class="result-meta">';
+        if (key) html += `<a href="#/hymn/${esc(key)}">${esc(title)}</a>`;
+        else html += esc(title);
+        html += ` <span class="muted">· ${esc(formatStanzaLabel(item.s))} · 第 ${esc(item.n)} 行</span>`;
+        html += `<span class="badge badge-count">${esc(item.zc)} 字 / ${esc(item.es)} 音節</span>`;
+        if (item.src !== 'p') html += '<span class="badge badge-fuzzy">模糊對齊</span>';
+        html += '</div></div>';
+      }
+      html += '</div>';
+      resultsEl.innerHTML = html;
+      moreWrap.hidden = state.shown >= state.filtered.length;
     }
 
-    let timer = null;
-    function debouncedSearch() {
-      clearTimeout(timer);
-      timer = setTimeout(runSearch, 250);
+    moreBtn.addEventListener('click', () => {
+      state.shown = Math.min(state.shown + state.pageSize, state.filtered.length);
+      renderResults();
+    });
+
+    function schedule() {
+      clearTimeout(state.timer);
+      state.timer = setTimeout(runSearch, 250);
     }
 
-    qEl.addEventListener('input', debouncedSearch);
-    zcEl.addEventListener('input', debouncedSearch);
-    esEl.addEventListener('input', debouncedSearch);
-    fEl.addEventListener('change', runSearch);
-    srcEl.addEventListener('change', runSearch);
+    [qEl, zhEl, enEl].forEach(el => el.addEventListener('input', schedule));
+    [scopeEl, alignEl, dirEl].forEach(el => el.addEventListener('change', runSearch));
 
-    runSearch();
+    summaryEl.textContent = '正在載入搜尋資料…';
+    (async () => {
+      try {
+        const [lines, hymns] = await Promise.all([loadLines(), loadHymns()]);
+        state.lines = lines;
+        state.hymns = hymns;
+        if (!appEl.contains(qEl)) return;
+        runSearch();
+      } catch (err) {
+        if (!appEl.contains(qEl)) return;
+        summaryEl.textContent = '';
+        resultsEl.innerHTML = `<div class="empty-state">搜尋資料載入失敗：${esc(err && err.message ? err.message : String(err))}</div>`;
+      }
+    })();
   }
 
-  // =========================================================
-  // PAGE 3: HYMNS DIRECTORY (#/hymns)
-  // =========================================================
-  async function renderHymns(params) {
+  function renderHymns() {
     setTitle('詩歌目錄');
     setActiveNav('hymns');
-    showLoading();
-
-    try {
-      const data = await getHymnsData();
-      const rows = data.rows;
-      const initQ = params.get('q') || '';
-      const initDir = params.get('dir') || 'all';
-      let currentPage = Math.max(1, Number(params.get('page')) || 1);
-      const PER_PAGE = 100;
-
-      appEl.innerHTML = `
-        <h1>詩歌目錄</h1>
-        <div class="filter-bar">
-          <div class="filter-field grow">
-            <label for="h-q">篩選編號或標題（中文／英文）</label>
-            <input type="search" id="h-q" value="${esc(initQ)}" placeholder="例如：395、ch/298、主、Jesus">
-          </div>
-          <div class="filter-field">
-            <label for="h-dir">翻譯方向</label>
-            <select id="h-dir">
-              <option value="all"${initDir === 'all' ? ' selected' : ''}>全部方向</option>
-              <option value="en->zh"${initDir === 'en->zh' ? ' selected' : ''}>英譯中</option>
-              <option value="zh->en"${initDir === 'zh->en' ? ' selected' : ''}>中譯英</option>
-              <option value="unknown"${initDir === 'unknown' ? ' selected' : ''}>方向未定</option>
-            </select>
-          </div>
-        </div>
-        <div id="h-status" class="muted small" style="margin-bottom:0.6rem;"></div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>中文標題</th>
-                <th>English Title</th>
-                <th>編號</th>
-                <th>方向</th>
-                <th>節／註</th>
-              </tr>
-            </thead>
-            <tbody id="h-tbody"></tbody>
-          </table>
-        </div>
-        <div id="h-pager" class="pagination"></div>
-      `;
-
-      const qEl = document.getElementById('h-q');
-      const dirEl = document.getElementById('h-dir');
-      const statusEl = document.getElementById('h-status');
-      const tbodyEl = document.getElementById('h-tbody');
-      const pagerEl = document.getElementById('h-pager');
-
-      function update(resetPage) {
-        if (resetPage) currentPage = 1;
-        const q = qEl.value.trim().toLowerCase();
-        const dir = dirEl.value;
-
-        const filtered = rows.filter(r => {
-          if (dir !== 'all' && r[7] !== dir) return false;
-          if (!q) return true;
-          return (
-            String(r[1] || '').toLowerCase().includes(q) ||
-            String(r[2] || '').toLowerCase().includes(q) ||
-            String(r[3] || '').toLowerCase().includes(q) ||
-            String(r[4] || '').toLowerCase().includes(q)
-          );
-        });
-
-        const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
-        if (currentPage > totalPages) currentPage = totalPages;
-
-        const p = new URLSearchParams();
-        if (qEl.value.trim()) p.set('q', qEl.value.trim());
-        if (dir !== 'all') p.set('dir', dir);
-        if (currentPage > 1) p.set('page', String(currentPage));
-        const newHash = buildHash('/hymns', p);
-        if (location.hash !== newHash) history.replaceState(null, '', newHash);
-
-        const start = (currentPage - 1) * PER_PAGE;
-        const slice = filtered.slice(start, start + PER_PAGE);
-
-        statusEl.textContent = `共 ${fmtNum(filtered.length)} 首詩歌（第 ${currentPage} / ${totalPages} 頁）`;
-
-        if (!slice.length) {
-          tbodyEl.innerHTML = '<tr><td colspan="5" class="empty-state">找不到符合條件的詩歌。</td></tr>';
-          pagerEl.innerHTML = '';
-          return;
-        }
-
-        tbodyEl.innerHTML = slice.map(r => {
-          const [key, enId, zhId, enTitle, zhTitle, , , rDir, , , , , nStanzas, nAnn] = r;
-          const href = `#/hymn/${encodeURIComponent(key)}`;
-          return `
-            <tr>
-              <td><a href="${href}"><strong>${esc(zhTitle || '（無中文標題）')}</strong></a></td>
-              <td><a href="${href}">${esc(enTitle || '')}</a></td>
-              <td class="small muted">${esc(zhId)}${zhId && enId ? ' / ' : ''}${esc(enId)}</td>
-              <td>${directionBadge(rDir)}</td>
-              <td class="small muted">${esc(nStanzas)} 節 / ${esc(nAnn)} 註</td>
-            </tr>
-          `;
-        }).join('');
-
-        if (totalPages > 1) {
-          pagerEl.innerHTML = `
-            <button type="button" class="btn" id="h-prev"${currentPage <= 1 ? ' disabled' : ''}>上一頁</button>
-            <span class="small muted">第 ${currentPage} / ${totalPages} 頁</span>
-            <button type="button" class="btn" id="h-next"${currentPage >= totalPages ? ' disabled' : ''}>下一頁</button>
-          `;
-          document.getElementById('h-prev').addEventListener('click', () => {
-            if (currentPage > 1) {
-              currentPage--;
-              update(false);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          });
-          document.getElementById('h-next').addEventListener('click', () => {
-            if (currentPage < totalPages) {
-              currentPage++;
-              update(false);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          });
-        } else {
-          pagerEl.innerHTML = '';
-        }
-      }
-
-      let timer = null;
-      qEl.addEventListener('input', () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => update(true), 200);
-      });
-      dirEl.addEventListener('change', () => update(true));
-      update(false);
-    } catch (_) {
-      showError('資料載入失敗，請重新整理');
-    }
-  }
-
-  // =========================================================
-  // PAGE 4: HYMN DETAIL (#/hymn/<key>)
-  // =========================================================
-  async function renderHymnDetail(key, params) {
-    setTitle('詩歌對照');
-    setActiveNav('hymns');
-    showLoading();
-
-    const targetStanza = params.get('s');
-    const targetLine = params.get('n') ? Number(params.get('n')) : null;
-
-    try {
-      const [hymnsData, hymnDetail, books] = await Promise.all([
-        getHymnsData(),
-        fetchJson(`data/hymn/${encodeURIComponent(key)}.json`),
-        fetchJson('data/bible/books.json')
-      ]);
-
-      const entry = cache.hymnIndexByKey.get(key);
-      const row = entry ? entry.row : null;
-      const idx = entry ? entry.idx : -1;
-      const prevRow = idx > 0 ? hymnsData.rows[idx - 1] : null;
-      const nextRow = idx >= 0 && idx < hymnsData.rows.length - 1 ? hymnsData.rows[idx + 1] : null;
-
-      const enId = row ? row[1] : hymnDetail.en_id;
-      const zhId = row ? row[2] : hymnDetail.zh_id;
-      const enTitle = row ? row[3] : '';
-      const zhTitle = row ? row[4] : '';
-      const meter = row ? row[5] : '';
-      const category = row ? row[6] : '';
-      const dir = row ? row[7] : 'unknown';
-      const enUrl = row ? row[8] : '';
-      const zhUrl = row ? row[9] : '';
-      const enCredit = row ? row[10] : '';
-      const zhCredit = row ? row[11] : '';
-
-      setTitle(zhTitle || enTitle || key);
-
-      // Group annotations by stanza
-      const annByStanza = new Map();
-      for (const a of (hymnDetail.ann || [])) {
-        const sKey = String(a.s || '');
-        if (!annByStanza.has(sKey)) annByStanza.set(sKey, []);
-        annByStanza.get(sKey).push(a);
-      }
-
-      function renderRefHtml(ref) {
-        if (!ref) return '';
-        const parsed = parseBibleRef(ref, books);
-        if (parsed) {
-          const p = new URLSearchParams();
-          if (parsed.verseStart) {
-            p.set('v', parsed.verseEnd && parsed.verseEnd !== parsed.verseStart
-              ? `${parsed.verseStart}-${parsed.verseEnd}`
-              : String(parsed.verseStart));
-          }
-          const href = buildHash(`/bible/${parsed.book.b}/${parsed.chapter}`, p);
-          return `<a class="ann-ref" href="${href}">[經文：${esc(ref)}]</a>`;
-        }
-        return `<span class="ann-ref muted">[經文：${esc(ref)}]</span>`;
-      }
-
-      function renderStanzaAnnotations(stanzaKey) {
-        const list = annByStanza.get(String(stanzaKey)) || [];
-        if (!list.length) return '';
-
-        const grouped = new Map();
-        for (const a of list) {
-          const k = a.k || 'terms';
-          if (!grouped.has(k)) grouped.set(k, []);
-          grouped.get(k).push(a);
-        }
-
-        const kinds = [...grouped.keys()].sort((a, b) => {
-          const ia = ANN_KIND_ORDER.indexOf(a);
-          const ib = ANN_KIND_ORDER.indexOf(b);
-          return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-        });
-
-        const groupsHtml = kinds.map(k => {
-          const items = grouped.get(k);
-          const itemsHtml = items.map(a => {
-            const pair = a.en || a.zh
-              ? `<div class="ann-pair">${esc(a.en || '')}${a.en && a.zh ? ' → ' : ''}${esc(a.zh || '')}${renderRefHtml(a.ref)}</div>`
-              : (a.ref ? `<div class="ann-pair">${renderRefHtml(a.ref)}</div>` : '');
-            const note = a.note ? `<div class="ann-note">${esc(a.note)}</div>` : '';
-            return `<li class="ann-item">${pair}${note}</li>`;
-          }).join('');
-          return `
-            <div class="ann-group">
-              <div class="ann-kind">${esc(ANN_KIND_LABELS[k] || k)}</div>
-              <ul class="ann-list">${itemsHtml}</ul>
-            </div>
-          `;
-        }).join('');
-
-        return `
-          <details class="ann-details">
-            <summary>翻譯註解 (${list.length})</summary>
-            ${groupsHtml}
-          </details>
-        `;
-      }
-
-      const stanzasHtml = (hymnDetail.stanzas || []).map(st => {
-        const sLabel = String(st.s || '');
-        const zhLines = st.zh || [];
-        const enLines = st.en || [];
-        const isAligned = st.aligned !== 0;
-
-        let bodyHtml = '';
-        if (isAligned) {
-          const maxLen = Math.max(zhLines.length, enLines.length);
-          const rowsHtml = [];
-          for (let i = 0; i < maxLen; i++) {
-            const zh = zhLines[i] || '';
-            const en = enLines[i] || '';
-            const lineNo = i + 1;
-            const isTarget = targetStanza === sLabel && targetLine === lineNo;
-            const zc = countCjk(zh);
-            const es = countEnglishSyllables(en);
-            rowsHtml.push(`
-              <div class="bilingual-row${isTarget ? ' highlighted' : ''}"${isTarget ? ' id="target-line"' : ''}>
-                <div class="bilingual-cell">
-                  <span class="line-text">${esc(zh)}</span>
-                  ${zh ? `<span class="line-count">${zc} 字</span>` : ''}
-                </div>
-                <div class="bilingual-cell">
-                  <span class="line-text">${esc(en)}</span>
-                  ${en ? `<span class="line-count">${es} 音節</span>` : ''}
-                </div>
-              </div>
-            `);
-          }
-          bodyHtml = `<div class="bilingual-rows">${rowsHtml.join('')}</div>`;
-        } else {
-          const zhHtml = zhLines.map((zh, i) => {
-            const isTarget = targetStanza === sLabel && targetLine === i + 1;
-            return `
-              <div class="unaligned-line${isTarget ? ' highlighted' : ''}"${isTarget ? ' id="target-line"' : ''}>
-                <span class="line-text">${esc(zh)}</span>
-                <span class="line-count">${countCjk(zh)} 字</span>
-              </div>
-            `;
-          }).join('');
-          const enHtml = enLines.map(en => `
-            <div class="unaligned-line">
-              <span class="line-text">${esc(en)}</span>
-              <span class="line-count">${countEnglishSyllables(en)} 音節</span>
-            </div>
-          `).join('');
-          bodyHtml = `
-            <div class="notice-box">本節中英行數不同，只並列顯示，未逐行對齊</div>
-            <div class="unaligned-grid">
-              <div>
-                <div class="unaligned-col-title">中文（${zhLines.length} 行）</div>
-                ${zhHtml}
-              </div>
-              <div>
-                <div class="unaligned-col-title">English（${enLines.length} 行）</div>
-                ${enHtml}
-              </div>
-            </div>
-          `;
-        }
-
-        return `
-          <section class="stanza-card">
-            <h2 class="stanza-label">${esc(formatStanzaLabel(sLabel))}</h2>
-            ${bodyHtml}
-            ${renderStanzaAnnotations(sLabel)}
-          </section>
-        `;
-      }).join('');
-
-      const creditText = zhCredit && enCredit && zhCredit !== enCredit
-        ? `${zhCredit} / ${enCredit}`
-        : (zhCredit || enCredit);
-
-      appEl.innerHTML = `
-        <header class="hymn-header">
-          <h1 class="hymn-title-zh">${esc(zhTitle || enTitle || key)}</h1>
-          ${enTitle && zhTitle ? `<div class="hymn-title-en">${esc(enTitle)}</div>` : ''}
-          <div class="meta-list">
-            <span>${directionBadge(dir)}</span>
-            ${zhId || enId ? `<span>編號：${esc(zhId)}${zhId && enId ? ' / ' : ''}${esc(enId)}</span>` : ''}
-            ${meter ? `<span>格律：${esc(meter)}</span>` : ''}
-            ${category ? `<span>分類：${esc(category)}</span>` : ''}
-            ${creditText ? `<span>作者：${esc(creditText)}</span>` : ''}
-          </div>
-          <div class="hymn-links">
-            ${zhUrl ? `<a class="btn" href="${esc(zhUrl)}" target="_blank" rel="noopener">hymnal.net 中文原頁</a>` : ''}
-            ${enUrl ? `<a class="btn" href="${esc(enUrl)}" target="_blank" rel="noopener">hymnal.net English</a>` : ''}
-            <a class="btn" href="#/hymns">返回詩歌目錄</a>
-          </div>
-        </header>
-
-        ${stanzasHtml}
-
-        <nav class="hymn-nav" aria-label="上下首詩歌">
-          ${prevRow ? `<a class="btn" href="#/hymn/${encodeURIComponent(prevRow[0])}">上一首：${esc(prevRow[4] || prevRow[3] || prevRow[0])}</a>` : '<span></span>'}
-          ${nextRow ? `<a class="btn" href="#/hymn/${encodeURIComponent(nextRow[0])}">下一首：${esc(nextRow[4] || nextRow[3] || nextRow[0])}</a>` : '<span></span>'}
-        </nav>
-      `;
-
-      const targetEl = document.getElementById('target-line');
-      if (targetEl) {
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    } catch (_) {
-      showError('找不到此詩歌或資料載入失敗，請重新整理');
-    }
-  }
-
-  // =========================================================
-  // PAGE 5: ISAIAH FINALIZED TRANSLATIONS (#/isaiah)
-  // =========================================================
-  async function renderIsaiah(songSlug) {
-    setTitle('Isaiah 定稿譯文');
-    setActiveNav('isaiah');
-    showLoading();
-
-    try {
-      const data = await fetchJson('data/isaiah.json');
-      // Group rows by zh_id, then stanza
-      const songsMap = new Map();
-      for (const r of data.rows) {
-        const [enId, zhId, enTitle, zhTitle, source, stanza, lineNo, en, zh, es, zc] = r;
-        if (!songsMap.has(zhId)) {
-          songsMap.set(zhId, { enId, zhId, enTitle, zhTitle, source, stanzas: new Map(), lineCount: 0 });
-        }
-        const song = songsMap.get(zhId);
-        if (!song.stanzas.has(stanza)) song.stanzas.set(stanza, []);
-        song.stanzas.get(stanza).push({ lineNo, en, zh, es, zc });
-        song.lineCount++;
-      }
-
-      const songs = [...songsMap.values()];
-
-      if (songSlug) {
-        const decoded = decodeURIComponent(songSlug);
-        const song = songsMap.get(decoded);
-        if (!song) {
-          showError('找不到指定的譯文。');
-          return;
-        }
-        setTitle(`${song.zhTitle || song.enTitle} — Isaiah 定稿譯文`);
-
-        const stanzasHtml = [...song.stanzas.entries()].map(([stLabel, lines]) => {
-          const rowsHtml = lines.map(l => `
-            <div class="bilingual-row">
-              <div class="bilingual-cell">
-                <span class="line-text">${esc(l.zh)}</span>
-                <span class="line-count">${l.zc != null ? l.zc : countCjk(l.zh)} 字</span>
-              </div>
-              <div class="bilingual-cell">
-                <span class="line-text">${esc(l.en)}</span>
-                <span class="line-count">${l.es != null ? l.es : countEnglishSyllables(l.en)} 音節</span>
-              </div>
-            </div>
-          `).join('');
-          return `
-            <section class="stanza-card">
-              <h2 class="stanza-label">${esc(formatStanzaLabel(stLabel))}</h2>
-              <div class="bilingual-rows">${rowsHtml}</div>
-            </section>
-          `;
-        }).join('');
-
-        appEl.innerHTML = `
-          <div style="margin-bottom:0.85rem;">
-            <a class="btn" href="#/isaiah">返回 Isaiah 定稿譯文列表</a>
-          </div>
-          <header class="hymn-header">
-            <h1 class="hymn-title-zh">${esc(song.zhTitle)}</h1>
-            ${song.enTitle ? `<div class="hymn-title-en">${esc(song.enTitle)}</div>` : ''}
-            <div class="meta-list">
-              <span>來源：${esc(song.source)}</span>
-              <span>編號：${esc(song.zhId)}</span>
-              <span>共 ${song.stanzas.size} 節、${song.lineCount} 行</span>
-            </div>
-          </header>
-          ${stanzasHtml}
-        `;
-        return;
-      }
-
-      const cardsHtml = songs.map(s => `
-        <a class="quick-card" href="#/isaiah/${encodeURIComponent(s.zhId)}">
-          <h3>${esc(s.zhTitle || s.enTitle)}</h3>
-          ${s.enTitle ? `<p style="margin-bottom:0.35rem;color:var(--text);">${esc(s.enTitle)}</p>` : ''}
-          <p>${esc(s.source)} ｜ ${s.stanzas.size} 節・${s.lineCount} 行</p>
-        </a>
-      `).join('');
-
-      appEl.innerHTML = `
-        <h1>Isaiah 定稿譯文</h1>
-        <p class="muted">共收錄 ${songs.length} 首定稿譯文，點擊任一首檢視完整中英逐行對照與字數／音節統計。</p>
-        <div class="quick-grid">${cardsHtml}</div>
-      `;
-    } catch (_) {
-      showError('資料載入失敗，請重新整理');
-    }
-  }
-
-  // =========================================================
-  // PAGE 6: RHYME TABLE (#/rhyme)
-  // =========================================================
-  async function renderRhyme(params) {
-    setTitle('韻腳表');
-    setActiveNav('rhyme');
-    showLoading();
-
-    try {
-      const data = await fetchJson('data/rhymes.json');
-      const groups = data.groups || [];
-      let activeGroup = params.get('g') || (groups[0] ? groups[0].g : '');
-      const initQ = params.get('q') || '';
-
-      function parseCountWeight(cntStr) {
-        if (!cntStr) return 0;
-        const nums = String(cntStr).split(',').map(s => Number(s.trim())).filter(n => !isNaN(n));
-        if (!nums.length) return 0;
-        return Math.max(...nums);
-      }
-
-      function tierClass(cntStr) {
-        const w = parseCountWeight(cntStr);
-        if (w >= 20) return 'rhyme-tier-3';
-        if (w >= 6) return 'rhyme-tier-2';
-        if (w >= 1) return 'rhyme-tier-1';
-        return '';
-      }
-
-      function renderChip(word, cntStr) {
-        const cls = tierClass(cntStr);
-        const sup = cntStr ? `<sup>(${esc(cntStr)})</sup>` : '';
-        return `<span class="rhyme-chip ${cls}">${esc(word)}${sup}</span>`;
-      }
-
-      appEl.innerHTML = `
-        <h1>韻腳表</h1>
-        <p class="muted small">括號數字是該韻腳在詩歌本出現的次數，越常見越優先。</p>
-        <div class="filter-bar">
-          <div class="filter-field grow">
-            <label for="r-q">搜尋韻腳字或詞（跨全部 16 韻部查詢）</label>
-            <input type="search" id="r-q" value="${esc(initQ)}" placeholder="輸入單字或詞彙（例如：愛、光、心、無比）">
-          </div>
-        </div>
-        <div id="r-search-results"></div>
-        <div id="r-tabs" class="rhyme-tabs" role="tablist"></div>
-        <div id="r-content"></div>
-      `;
-
-      const qEl = document.getElementById('r-q');
-      const searchResEl = document.getElementById('r-search-results');
-      const tabsEl = document.getElementById('r-tabs');
-      const contentEl = document.getElementById('r-content');
-
-      function renderTabs() {
-        tabsEl.innerHTML = groups.map(grp => `
-          <button type="button" class="rhyme-tab${grp.g === activeGroup ? ' active' : ''}" data-g="${esc(grp.g)}" role="tab" aria-selected="${grp.g === activeGroup}">
-            ${esc(grp.g)}
-          </button>
-        `).join('');
-        tabsEl.querySelectorAll('.rhyme-tab').forEach(btn => {
-          btn.addEventListener('click', () => {
-            activeGroup = btn.dataset.g;
-            renderTabs();
-            renderGroupContent();
-          });
-        });
-      }
-
-      function renderGroupContent() {
-        const grp = groups.find(x => x.g === activeGroup) || groups[0];
-        if (!grp) {
-          contentEl.innerHTML = '';
-          return;
-        }
-        contentEl.innerHTML = (grp.subs || []).map(sub => `
-          <section class="rhyme-sub">
-            <h2 class="rhyme-sub-title">${esc(sub.r)}</h2>
-            <div class="rhyme-chips">
-              ${(sub.words || []).map(([w, cnt]) => renderChip(w, cnt)).join('')}
-            </div>
-          </section>
-        `).join('');
-      }
-
-      function runRhymeSearch() {
-        const q = qEl.value.trim();
-        if (!q) {
-          searchResEl.innerHTML = '';
-          tabsEl.style.display = '';
-          contentEl.style.display = '';
-          return;
-        }
-        tabsEl.style.display = 'none';
-        contentEl.style.display = 'none';
-
-        const hits = [];
-        for (const grp of groups) {
-          for (const sub of (grp.subs || [])) {
-            const matchedWords = (sub.words || []).filter(([w]) => String(w).includes(q));
-            if (matchedWords.length) {
-              hits.push({ g: grp.g, r: sub.r, words: matchedWords });
-            }
-          }
-        }
-
-        if (!hits.length) {
-          searchResEl.innerHTML = '<div class="empty-state">韻腳表裏找不到包含此字詞的項目。</div>';
-          return;
-        }
-
-        searchResEl.innerHTML = `
-          <p class="muted small">共在 ${hits.length} 個韻部裏找到符合「${esc(q)}」的韻腳詞：</p>
-          ${hits.map(h => `
-            <section class="rhyme-sub">
-              <h2 class="rhyme-sub-title">韻部 ${esc(h.g)} ／ ${esc(h.r)}</h2>
-              <div class="rhyme-chips">
-                ${h.words.map(([w, cnt]) => renderChip(w, cnt)).join('')}
-              </div>
-            </section>
-          `).join('')}
-        `;
-      }
-
-      qEl.addEventListener('input', runRhymeSearch);
-      renderTabs();
-      renderGroupContent();
-      if (initQ) runRhymeSearch();
-    } catch (_) {
-      showError('資料載入失敗，請重新整理');
-    }
-  }
-
-  // =========================================================
-  // PAGE 7: BIBLE (#/bible and #/bible/<b>/<chapter>?v=16)
-  // =========================================================
-  async function renderBible(bookCode, chapterStr, params) {
-    setTitle('恢復本經文');
-    setActiveNav('bible');
-    showLoading();
-
-    try {
-      const books = await fetchJson('data/bible/books.json');
-      const currentBook = books.find(b => b.b.toLowerCase() === String(bookCode || '').toLowerCase()) || books.find(b => b.b === 'John') || books[0];
-      let currentChapter = Math.max(1, Math.min(currentBook.chapters, Number(chapterStr) || 1));
-
-      const vParam = params.get('v') || '';
-      let hlStart = null;
-      let hlEnd = null;
-      if (vParam) {
-        const m = vParam.match(/^(\d+)(?:-(\d+))?$/);
-        if (m) {
-          hlStart = Number(m[1]);
-          hlEnd = m[2] ? Number(m[2]) : hlStart;
-        }
-      }
-
-      setTitle(`${currentBook.zhFull} 第 ${currentChapter} 章 — 恢復本經文`);
-
-      const otOptions = books.filter(b => b.t === 'OT').map(b =>
-        `<option value="${esc(b.b)}"${b.b === currentBook.b ? ' selected' : ''}>${esc(b.zhFull)} (${esc(b.en)})</option>`
-      ).join('');
-      const ntOptions = books.filter(b => b.t === 'NT').map(b =>
-        `<option value="${esc(b.b)}"${b.b === currentBook.b ? ' selected' : ''}>${esc(b.zhFull)} (${esc(b.en)})</option>`
-      ).join('');
-
-      const chOptions = [];
-      for (let c = 1; c <= currentBook.chapters; c++) {
-        chOptions.push(`<option value="${c}"${c === currentChapter ? ' selected' : ''}>第 ${c} 章</option>`);
-      }
-
-      appEl.innerHTML = `
-        <h1>恢復本經文查詢</h1>
-        <div class="filter-bar">
-          <div class="filter-field grow">
-            <label for="b-ref">快速跳轉經節（如 約3:16、約三16、John 3:16、Jn 3:16-18、羅8、Rom 8:28）</label>
-            <div style="display:flex;gap:0.45rem;">
-              <input type="text" id="b-ref" placeholder="輸入書卷章節…" style="flex:1;">
-              <button type="button" class="btn btn-primary" id="b-ref-go">跳轉</button>
-            </div>
-          </div>
-          <div class="filter-field">
-            <label for="b-book">書卷</label>
-            <select id="b-book">
-              <optgroup label="舊約">${otOptions}</optgroup>
-              <optgroup label="新約">${ntOptions}</optgroup>
-            </select>
-          </div>
-          <div class="filter-field">
-            <label for="b-ch">章</label>
-            <select id="b-ch">${chOptions.join('')}</select>
-          </div>
-        </div>
-        <div id="b-ref-err" class="muted small" style="color:var(--err-text);margin:-0.5rem 0 0.75rem;"></div>
-
-        <div class="filter-bar">
-          <div class="filter-field grow">
-            <label for="b-kw">在本卷書（${esc(currentBook.zhFull)}）內搜尋關鍵詞（中文或英文）</label>
-            <input type="search" id="b-kw" placeholder="輸入關鍵詞於本書卷裏搜尋…">
-          </div>
-        </div>
-        <div id="b-kw-results"></div>
-
-        <div id="b-chapter-view">
-          <div class="loading">載入經文中…</div>
-        </div>
-
-        <p class="muted small" style="margin-top:1rem;">經文：聖經恢復本（Living Stream Ministry）</p>
-      `;
-
-      const refInput = document.getElementById('b-ref');
-      const refGo = document.getElementById('b-ref-go');
-      const refErr = document.getElementById('b-ref-err');
-      const bookSel = document.getElementById('b-book');
-      const chSel = document.getElementById('b-ch');
-      const kwInput = document.getElementById('b-kw');
-      const kwResEl = document.getElementById('b-kw-results');
-      const chViewEl = document.getElementById('b-chapter-view');
-
-      function jumpRef() {
-        refErr.textContent = '';
-        const parsed = parseBibleRef(refInput.value, books);
-        if (!parsed) {
-          refErr.textContent = '無法辨識此經節格式，請試試如「約3:16」、「約三16」或「Rom 8:28」。';
-          return;
-        }
-        const p = new URLSearchParams();
-        if (parsed.verseStart) {
-          p.set('v', parsed.verseEnd && parsed.verseEnd !== parsed.verseStart
-            ? `${parsed.verseStart}-${parsed.verseEnd}`
-            : String(parsed.verseStart));
-        }
-        location.hash = buildHash(`/bible/${parsed.book.b}/${parsed.chapter}`, p);
-      }
-
-      refGo.addEventListener('click', jumpRef);
-      refInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') jumpRef();
-      });
-
-      bookSel.addEventListener('change', () => {
-        location.hash = `#/bible/${encodeURIComponent(bookSel.value)}/1`;
-      });
-
-      chSel.addEventListener('change', () => {
-        location.hash = `#/bible/${encodeURIComponent(currentBook.b)}/${chSel.value}`;
-      });
-
-      const bookData = await fetchJson(`data/bible/${encodeURIComponent(currentBook.b)}.json`);
-      const verses = (bookData.c && bookData.c[String(currentChapter)]) || [];
-
-      const prevCh = currentChapter > 1 ? currentChapter - 1 : null;
-      const nextCh = currentChapter < currentBook.chapters ? currentChapter + 1 : null;
-
-      chViewEl.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
-          <h2 style="margin:0;">${esc(currentBook.zhFull)} ${esc(currentBook.en)} 第 ${currentChapter} 章</h2>
-          <div style="display:flex;gap:0.4rem;">
-            ${prevCh ? `<a class="btn" href="#/bible/${encodeURIComponent(currentBook.b)}/${prevCh}">上一章</a>` : ''}
-            ${nextCh ? `<a class="btn" href="#/bible/${encodeURIComponent(currentBook.b)}/${nextCh}">下一章</a>` : ''}
-          </div>
-        </div>
-        <div class="verse-list">
-          ${verses.map(([vNum, en, zh]) => {
-            const isHl = hlStart != null && vNum >= hlStart && vNum <= hlEnd;
-            const isFirstHl = hlStart != null && vNum === hlStart;
-            return `
-              <div class="verse-row${isHl ? ' highlighted' : ''}"${isFirstHl ? ' id="target-verse"' : ''}>
-                <div class="verse-num">${esc(vNum)}</div>
-                <div class="verse-zh">${esc(zh)}</div>
-                <div class="verse-en">${esc(en)}</div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-
-      const targetVerseEl = document.getElementById('target-verse');
-      if (targetVerseEl) {
-        targetVerseEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-
-      // Keyword search within loaded book
-      let kwTimer = null;
-      kwInput.addEventListener('input', () => {
-        clearTimeout(kwTimer);
-        kwTimer = setTimeout(() => {
-          const q = kwInput.value.trim();
-          if (!q) {
-            kwResEl.innerHTML = '';
-            chViewEl.style.display = '';
-            return;
-          }
-          chViewEl.style.display = 'none';
-          const qZh = normalizeZh(q);
-          const qEn = q.toLowerCase();
-          const hits = [];
-          const chapters = Object.keys(bookData.c || {}).map(Number).sort((a, b) => a - b);
-          for (const ch of chapters) {
-            for (const [vNum, en, zh] of bookData.c[String(ch)]) {
-              const zhHit = qZh && normalizeZh(zh).includes(qZh);
-              const enHit = qEn && String(en).toLowerCase().includes(qEn);
-              if (zhHit || enHit) {
-                hits.push({ ch, vNum, en, zh });
-              }
-            }
-          }
-          if (!hits.length) {
-            kwResEl.innerHTML = `<div class="empty-state">在${esc(currentBook.zhFull)}裏找不到「${esc(q)}」。</div>`;
-            return;
-          }
-          const shown = hits.slice(0, 150);
-          kwResEl.innerHTML = `
-            <p class="muted small">在${esc(currentBook.zhFull)}裏找到 ${fmtNum(hits.length)} 節${hits.length > 150 ? '（顯示前 150 節）' : ''}：</p>
-            <div class="verse-list">
-              ${shown.map(h => `
-                <div class="verse-row">
-                  <div class="verse-num"><a href="#/bible/${encodeURIComponent(currentBook.b)}/${h.ch}?v=${h.vNum}">${h.ch}:${h.vNum}</a></div>
-                  <div class="verse-zh">${highlightZh(h.zh, q)}</div>
-                  <div class="verse-en">${highlightEn(h.en, q)}</div>
-                </div>
-              `).join('')}
-            </div>
-          `;
-        }, 200);
-      });
-    } catch (_) {
-      showError('經文資料載入失敗，請重新整理');
-    }
-  }
-
-  // =========================================================
-  // PAGE 8: HANDBOOK (#/handbook and #/handbook/<id>)
-  // =========================================================
-  async function renderHandbook(id) {
-    setTitle('翻譯手冊');
-    setActiveNav('handbook');
-    showLoading();
-
-    try {
-      const list = await fetchJson('data/handbooks/index.json');
-
-      if (!id) {
-        appEl.innerHTML = `
-          <h1>翻譯手冊</h1>
-          <p class="muted">收錄四份詩歌翻譯參考手冊，點擊閱讀全文與目錄。</p>
-          <div class="quick-grid">
-            ${list.map(item => `
-              <a class="quick-card" href="#/handbook/${encodeURIComponent(item.id)}">
-                <h3>${esc(item.title)}</h3>
-                <p>${esc(item.file)}</p>
-              </a>
-            `).join('')}
-          </div>
-        `;
-        return;
-      }
-
-      const doc = list.find(x => x.id === id);
-      if (!doc) {
-        showError('找不到指定的翻譯手冊。');
-        return;
-      }
-
-      setTitle(`${doc.title} — 翻譯手冊`);
-      const mdText = await fetchText(`data/handbooks/${encodeURIComponent(doc.file)}`);
-      const rendered = window.MarkdownRenderer.render(mdText);
-
-      const navLinks = list.map(item => `
-        <a class="btn${item.id === id ? ' btn-primary' : ''}" href="#/handbook/${encodeURIComponent(item.id)}">${esc(item.title)}</a>
-      `).join('');
-
-      const tocHtml = rendered.toc.length ? `
-        <aside class="toc-box" aria-label="手冊目錄">
-          <div class="toc-title">本篇目錄</div>
-          <ul class="toc-list">
-            ${rendered.toc.map(t => `
-              <li class="toc-h${t.level}">
-                <a href="javascript:void(0)" data-scroll-to="${esc(t.id)}">${esc(t.title)}</a>
-              </li>
-            `).join('')}
-          </ul>
-        </aside>
-      ` : '';
-
-      appEl.innerHTML = `
-        <div style="display:flex;flex-wrap:wrap;gap:0.45rem;margin-bottom:1rem;">
-          ${navLinks}
-        </div>
-        <div class="${rendered.toc.length ? 'handbook-layout' : ''}">
-          ${tocHtml}
-          <article class="markdown-body">${rendered.html}</article>
-        </div>
-      `;
-
-      appEl.querySelectorAll('[data-scroll-to]').forEach(a => {
-        a.addEventListener('click', e => {
-          e.preventDefault();
-          const target = document.getElementById(a.dataset.scrollTo);
-          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-      });
-    } catch (_) {
-      showError('手冊資料載入失敗，請重新整理');
-    }
-  }
-
-  // =========================================================
-  // PAGE 9: COUNTER (#/counter)
-  // =========================================================
-  function renderCounter() {
-    setTitle('字數／音節計算器');
-    setActiveNav('counter');
-
-    const defaultOverrideText = [
-      'every=2',
-      'heaven=2',
-      'spirit=2',
-      'jesus=2',
-      'fire=1',
-      'our=1',
-      'hour=1',
-      'power=2',
-      'lord=1',
-      'glory=2',
-      'the=1'
-    ].join(', ');
-
     appEl.innerHTML = `
-      <h1>字數／音節計算器</h1>
-      <p class="muted small">中文僅計算漢字（忽略標點與空白）；英文音節為程式估算，可能與實際唱法差 1，可在下方自訂例外詞表。</p>
-
-      <div class="counter-inputs">
-        <div class="card">
-          <label for="c-zh" style="display:block;font-weight:600;margin-bottom:0.4rem;">中文歌詞（每行一句）</label>
-          <textarea id="c-zh" rows="7" placeholder="貼上中文歌詞，每行一句…"></textarea>
+      <section class="home-hero">
+        <p class="hero-kicker">詩歌目錄</p>
+        <h1>按卷瀏覽中英詩歌</h1>
+        <p class="hero-intro">共收錄一千餘首詩歌，可依標題、編號、分類與翻譯方向篩選；點入可看逐行對照與翻譯註解。</p>
+      </section>
+      <section class="card">
+        <div class="filter-bar">
+          <div class="filter-field grow">
+            <label for="hymns-q">標題或編號</label>
+            <input id="hymns-q" type="search" placeholder="例如：恩典、h/395、ch/298" autocomplete="off">
+          </div>
+          <div class="filter-field grow">
+            <label for="hymns-cat">分類</label>
+            <select id="hymns-cat"><option value="">全部分類</option></select>
+          </div>
+          <div class="filter-field">
+            <label for="hymns-dir">翻譯方向</label>
+            <select id="hymns-dir">
+              <option value="all">全部</option>
+              <option value="en->zh">英譯中</option>
+              <option value="zh->en">中譯英</option>
+              <option value="unknown">方向未定</option>
+            </select>
+          </div>
         </div>
-        <div class="card">
-          <label for="c-en" style="display:block;font-weight:600;margin-bottom:0.4rem;">English Lyrics（每行一句）</label>
-          <textarea id="c-en" rows="7" placeholder="Paste English lyrics, one line per row..."></textarea>
-        </div>
-      </div>
-
-      <div class="filter-bar">
-        <div class="filter-field grow">
-          <label for="c-melody">旋律音符數（選填，以逗號分隔每行音符數，例如：8,6,8,6）</label>
-          <input type="text" id="c-melody" placeholder="例如：8,6,8,6">
-        </div>
-        <div class="filter-field grow">
-          <label for="c-overrides">英文音節自訂例外（格式 word=N，逗號分隔）</label>
-          <input type="text" id="c-overrides" value="${esc(defaultOverrideText)}">
-        </div>
-      </div>
-
-      <div id="c-summary" class="muted small" style="margin-bottom:0.65rem;"></div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>行</th>
-              <th>中文</th>
-              <th>字數</th>
-              <th>English</th>
-              <th>音節（估）</th>
-              <th>旋律</th>
-              <th>對比</th>
-            </tr>
-          </thead>
-          <tbody id="c-tbody"></tbody>
-        </table>
-      </div>
+        <div class="result-summary" id="hymns-summary"></div>
+        <div id="hymns-list"></div>
+        <div class="pagination" id="hymns-pagination"></div>
+      </section>
     `;
 
-    const zhEl = document.getElementById('c-zh');
-    const enEl = document.getElementById('c-en');
-    const melEl = document.getElementById('c-melody');
-    const ovEl = document.getElementById('c-overrides');
-    const sumEl = document.getElementById('c-summary');
-    const tbodyEl = document.getElementById('c-tbody');
+    const qEl = document.getElementById('hymns-q');
+    const catEl = document.getElementById('hymns-cat');
+    const dirEl = document.getElementById('hymns-dir');
+    const summaryEl = document.getElementById('hymns-summary');
+    const listEl = document.getElementById('hymns-list');
+    const pagEl = document.getElementById('hymns-pagination');
 
-    function parseOverrides(str) {
-      const map = Object.assign({}, DEFAULT_SYLLABLE_OVERRIDES);
-      const parts = String(str || '').split(/[,，\n]+/);
-      for (const part of parts) {
-        const m = part.trim().match(/^([a-zA-Z]+)\s*=\s*(\d+)$/);
-        if (m) map[m[1].toLowerCase()] = Number(m[2]);
-      }
-      return map;
+    const state = {
+      hymns: null,
+      filtered: [],
+      page: 0,
+      pageSize: 40,
+      timer: null
+    };
+
+    function apply() {
+      if (!state.hymns) return;
+      const q = qEl.value.trim().toLowerCase();
+      const cat = catEl.value;
+      const dir = dirEl.value;
+      const items = state.hymns.items.filter(item => {
+        if (cat && item.category !== cat) return false;
+        if (dir !== 'all') {
+          const d = item.direction || 'unknown';
+          if (dir === 'unknown') {
+            if (d !== 'unknown') return false;
+          } else if (d !== dir) return false;
+        }
+        if (!q) return true;
+        const hay = [
+          item.key,
+          item.en_id,
+          item.zh_id,
+          item.en_title,
+          item.zh_title,
+          item.category,
+          item.meter
+        ].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+      state.filtered = items;
+      state.page = 0;
+      render();
     }
 
-    function recalc() {
-      const zhLines = zhEl.value ? zhEl.value.replace(/\r\n?/g, '\n').split('\n') : [];
-      const enLines = enEl.value ? enEl.value.replace(/\r\n?/g, '\n').split('\n') : [];
-      const melNums = melEl.value.trim()
-        ? melEl.value.split(/[,，\s]+/).map(s => Number(s.trim())).filter(n => !isNaN(n) && n > 0)
-        : [];
-      const overrides = parseOverrides(ovEl.value);
+    function render() {
+      const total = state.filtered.length;
+      const start = state.page * state.pageSize;
+      const pageItems = state.filtered.slice(start, start + state.pageSize);
+      summaryEl.innerHTML = `共 <strong>${fmtNum(total)}</strong> 首${total !== state.hymns.items.length ? `（全部 ${fmtNum(state.hymns.items.length)} 首）` : ''}`;
 
-      const maxLines = Math.max(zhLines.length, enLines.length, melNums.length);
-      if (maxLines === 0) {
-        sumEl.textContent = '請在上方輸入中文或英文歌詞以即時計算。';
-        tbodyEl.innerHTML = '<tr><td colspan="7" class="empty-state">尚未輸入歌詞。</td></tr>';
+      if (!pageItems.length) {
+        listEl.innerHTML = '<div class="empty-state">沒有符合的詩歌，請調整篩選條件。</div>';
+        pagEl.innerHTML = '';
         return;
       }
 
-      let totalZh = 0;
-      let totalEn = 0;
-      let totalMel = 0;
-      let mismatches = 0;
-      const hasBoth = zhLines.some(l => l.trim()) && enLines.some(l => l.trim());
-      const rows = [];
+      let html = '<div class="result-list">';
+      for (const item of pageItems) {
+        html += '<div class="result-item">';
+        html += '<div class="result-lines">';
+        html += `<div class="result-zh"><a href="#/hymn/${esc(item.key)}">${esc(item.zh_title || item.key)}</a></div>`;
+        html += `<div class="result-en">${esc(item.en_title || '')}</div>`;
+        html += '</div>';
+        html += '<div class="result-meta">';
+        html += `<span class="badge badge-count">${esc(item.zh_id || '')}</span>`;
+        html += `<span class="badge badge-count">${esc(item.en_id || '')}</span>`;
+        if (item.category) html += `<span>${esc(item.category)}</span>`;
+        html += directionBadge(item.direction || 'unknown');
+        html += `<span class="muted">${esc(item.n_stanzas || 0)} 節</span>`;
+        html += '</div></div>';
+      }
+      html += '</div>';
+      listEl.innerHTML = html;
 
-      for (let i = 0; i < maxLines; i++) {
-        const zh = zhLines[i] || '';
-        const en = enLines[i] || '';
-        const zc = zh.trim() ? countCjk(zh) : 0;
-        const es = en.trim() ? countEnglishSyllables(en, overrides) : 0;
-        const mel = i < melNums.length ? melNums[i] : null;
+      const pages = Math.ceil(total / state.pageSize);
+      if (pages <= 1) {
+        pagEl.innerHTML = '';
+        return;
+      }
+      pagEl.innerHTML = `
+        <button type="button" class="btn btn-secondary" id="hymns-prev" ${state.page === 0 ? 'disabled' : ''}>上一頁</button>
+        <span class="muted">第 ${state.page + 1} / ${pages} 頁</span>
+        <button type="button" class="btn btn-secondary" id="hymns-next" ${state.page >= pages - 1 ? 'disabled' : ''}>下一頁</button>
+      `;
+      const prev = document.getElementById('hymns-prev');
+      const next = document.getElementById('hymns-next');
+      if (prev) prev.addEventListener('click', () => { state.page--; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      if (next) next.addEventListener('click', () => { state.page++; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    }
 
-        totalZh += zc;
-        totalEn += es;
-        if (mel != null) totalMel += mel;
+    function schedule() {
+      clearTimeout(state.timer);
+      state.timer = setTimeout(apply, 200);
+    }
 
-        const notes = [];
-        let mismatch = false;
-        if (hasBoth && zh.trim() && en.trim() && zc !== es) {
-          mismatch = true;
-          const diff = zc - es;
-          notes.push(`中英差 ${diff > 0 ? '+' + diff : diff}`);
+    qEl.addEventListener('input', schedule);
+    catEl.addEventListener('change', apply);
+    dirEl.addEventListener('change', apply);
+
+    (async () => {
+      try {
+        const hymns = await loadHymns();
+        if (!appEl.contains(qEl)) return;
+        state.hymns = hymns;
+        const categories = Array.from(new Set(hymns.items.map(x => x.category).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+        catEl.innerHTML = '<option value="">全部分類</option>' + categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+        apply();
+      } catch (err) {
+        showError('詩歌目錄載入失敗：' + (err && err.message ? err.message : String(err)));
+      }
+    })();
+  }
+
+  function renderAnnGroup(anns) {
+    const byKind = new Map();
+    for (const ann of anns) {
+      const kind = ann.k || 'terms';
+      if (!byKind.has(kind)) byKind.set(kind, []);
+      byKind.get(kind).push(ann);
+    }
+    const kinds = Array.from(byKind.keys()).sort((a, b) => {
+      const ia = ANN_KIND_ORDER.indexOf(a);
+      const ib = ANN_KIND_ORDER.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    let html = '';
+    for (const kind of kinds) {
+      html += '<div class="ann-group">';
+      html += `<div class="ann-kind">${esc(ANN_KIND_LABELS[kind] || kind)}</div>`;
+      html += '<ul class="ann-list">';
+      for (const ann of byKind.get(kind)) {
+        html += '<li class="ann-item">';
+        const pair = [ann.en, ann.zh].filter(Boolean).join(' → ');
+        if (pair) html += `<div class="ann-pair">${esc(pair)}</div>`;
+        if (ann.note) html += `<div class="ann-note">${esc(ann.note)}</div>`;
+        if (ann.ref) html += `<span class="ann-ref">經文出處：${esc(ann.ref)}</span>`;
+        html += '</li>';
+      }
+      html += '</ul></div>';
+    }
+    return html;
+  }
+
+  async function renderHymnDetail(key) {
+    setTitle('詩歌');
+    setActiveNav('hymns');
+    showLoading();
+    let hymns = null;
+    let hymn = null;
+    try {
+      hymns = await loadHymns();
+      hymn = await fetchJson(`data/hymn/${encodeURIComponent(key)}.json`);
+    } catch (err) {
+      appEl.innerHTML = `<div class="empty-state">找不到這首詩歌（${esc(key)}）。<a href="#/hymns">回到詩歌目錄</a></div>`;
+      return;
+    }
+
+    const idx = hymns.items.findIndex(x => x.key === key);
+    const meta = idx >= 0 ? hymns.items[idx] : {};
+    const prev = idx > 0 ? hymns.items[idx - 1] : null;
+    const next = idx >= 0 && idx < hymns.items.length - 1 ? hymns.items[idx + 1] : null;
+
+    const zhTitle = meta.zh_title || hymn.zh_id || key;
+    const enTitle = meta.en_title || hymn.en_id || '';
+    setTitle(zhTitle);
+
+    let html = '<section class="hymn-header">';
+    html += `<h1 class="hymn-title-zh">${esc(zhTitle)}</h1>`;
+    if (enTitle) html += `<p class="hymn-title-en">${esc(enTitle)}</p>`;
+    html += '<div class="meta-list">';
+    if (meta.zh_id) html += `<span>${esc(meta.zh_id)}</span>`;
+    if (meta.en_id) html += `<span>${esc(meta.en_id)}</span>`;
+    if (meta.meter) html += `<span>${esc(meta.meter)}</span>`;
+    if (meta.category) html += `<span>${esc(meta.category)}</span>`;
+    html += directionBadge(meta.direction || 'unknown');
+    html += `<span>${esc((hymn.stanzas || []).length)} 節</span>`;
+    html += '</div>';
+    html += '<div class="hymn-links">';
+    if (meta.zh_url) html += `<a class="btn btn-secondary" href="${esc(meta.zh_url)}" target="_blank" rel="noopener">hymnal.net 中文</a>`;
+    if (meta.en_url) html += `<a class="btn btn-secondary" href="${esc(meta.en_url)}" target="_blank" rel="noopener">hymnal.net 英文</a>`;
+    html += '<a class="btn btn-secondary" href="#/hymns">回目錄</a>';
+    html += '</div>';
+    if (meta.zh_credit || meta.en_credit) {
+      html += `<p class="credit-line muted small">${esc([meta.zh_credit, meta.en_credit].filter(Boolean).join('｜'))}</p>`;
+    }
+    html += '</section>';
+
+    const anns = Array.isArray(hymn.ann) ? hymn.ann : [];
+    const stanzas = Array.isArray(hymn.stanzas) ? hymn.stanzas : [];
+
+    for (const stanza of stanzas) {
+      html += '<section class="stanza-card">';
+      html += `<div class="stanza-label">${esc(formatStanzaLabel(stanza.s))}</div>`;
+      if (stanza.aligned) {
+        const en = stanza.en || [];
+        const zh = stanza.zh || [];
+        const n = Math.max(en.length, zh.length);
+        html += '<div class="bilingual-rows">';
+        for (let i = 0; i < n; i++) {
+          html += '<div class="bilingual-row">';
+          html += `<div class="bilingual-cell"><span class="line-text">${esc(zh[i] || '')}</span><span class="line-count">${countCjk(zh[i] || '') || ''}</span></div>`;
+          html += `<div class="bilingual-cell"><span class="line-text">${esc(en[i] || '')}</span><span class="line-count">${countEnglishSyllables(en[i] || '') || ''}</span></div>`;
+          html += '</div>';
         }
-        if (mel != null) {
-          if (zh.trim() && zc !== mel) {
-            mismatch = true;
-            notes.push(`中文≠旋律(${mel})`);
-          }
-          if (en.trim() && es !== mel) {
-            mismatch = true;
-            notes.push(`英文≠旋律(${mel})`);
-          }
+        html += '</div>';
+      } else {
+        const en = stanza.en || [];
+        const zh = stanza.zh || [];
+        html += '<div class="unaligned-grid">';
+        html += '<div><div class="unaligned-col-title">中文</div>';
+        for (const line of zh) {
+          html += `<div class="unaligned-line"><span class="line-text">${esc(line)}</span><span class="line-count">${countCjk(line)}</span></div>`;
         }
-        if (mismatch) mismatches++;
-
-        rows.push(`
-          <tr class="${mismatch ? 'row-mismatch' : ''}">
-            <td class="muted small">${i + 1}</td>
-            <td>${esc(zh)}</td>
-            <td><strong>${zh.trim() ? zc : '—'}</strong></td>
-            <td>${esc(en)}</td>
-            <td><strong>${en.trim() ? es : '—'}</strong></td>
-            <td>${mel != null ? mel : '—'}</td>
-            <td class="small">${notes.length ? esc(notes.join('；')) : (zh.trim() || en.trim() ? '一致' : '—')}</td>
-          </tr>
-        `);
+        html += '</div><div><div class="unaligned-col-title">English</div>';
+        for (const line of en) {
+          html += `<div class="unaligned-line"><span class="line-text">${esc(line)}</span><span class="line-count">${countEnglishSyllables(line)}</span></div>`;
+        }
+        html += '</div></div>';
       }
 
-      rows.push(`
-        <tr style="background:var(--surface-alt);font-weight:700;">
-          <td>合計</td>
-          <td>共 ${maxLines} 行</td>
-          <td>${totalZh}</td>
-          <td></td>
-          <td>${totalEn}</td>
-          <td>${melNums.length ? totalMel : '—'}</td>
-          <td class="small">${mismatches ? `${mismatches} 行不合` : '全部一致'}</td>
-        </tr>
-      `);
-
-      sumEl.textContent = `合計：中文 ${totalZh} 字｜英文約 ${totalEn} 音節${melNums.length ? `｜旋律 ${totalMel} 音符` : ''}${mismatches ? `｜${mismatches} 行有差異` : ''}`;
-      tbodyEl.innerHTML = rows.join('');
+      const stanzaAnns = anns.filter(a => String(a.s) === String(stanza.s));
+      if (stanzaAnns.length) {
+        html += `<details class="ann-details"><summary>翻譯註解（${stanzaAnns.length}）</summary>${renderAnnGroup(stanzaAnns)}</details>`;
+      }
+      html += '</section>';
     }
 
-    zhEl.addEventListener('input', recalc);
-    enEl.addEventListener('input', recalc);
-    melEl.addEventListener('input', recalc);
-    ovEl.addEventListener('input', recalc);
-    recalc();
+    html += '<div class="hymn-nav">';
+    html += prev ? `<a class="btn btn-secondary" href="#/hymn/${esc(prev.key)}">上一首：${esc(prev.zh_title || prev.key)}</a>` : '<span></span>';
+    html += next ? `<a class="btn btn-secondary" href="#/hymn/${esc(next.key)}">下一首：${esc(next.zh_title || next.key)}</a>` : '<span></span>';
+    html += '</div>';
+
+    appEl.innerHTML = html;
+    window.scrollTo({ top: 0 });
   }
 
-  // =========================================================
-  // PAGE 10: ABOUT (#/about)
-  // =========================================================
-  async function renderAbout() {
-    setTitle('關於與來源');
-    setActiveNav('about');
-    showLoading();
+  const ZHUYIN_INITIALS = new Set('ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙ'.split(''));
+  const ZHUYIN_MEDIALS = new Set('ㄧㄨㄩ'.split(''));
+  const ZHUYIN_FINALS = new Set('ㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ'.split(''));
 
-    try {
-      const meta = await fetchJson('data/meta.json');
-      const c = meta.counts || {};
-      const updated = formatTaipeiTime(meta.generated_at);
+  function zhuyinTone(syllable) {
+    const s = String(syllable || '');
+    if (s.includes('ˊ')) return 2;
+    if (s.includes('ˇ')) return 3;
+    if (s.includes('ˋ')) return 4;
+    if (s.includes('˙')) return 5;
+    return 1;
+  }
 
-      appEl.innerHTML = `
-        <h1>關於與來源</h1>
-        <div class="card">
-          <h2>資料來源</h2>
-          <ul>
-            <li>詩歌歌詞來源：<a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a>（Living Stream Ministry 水流職事站）。</li>
-            <li>聖經經文來源：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本（Living Stream Ministry）</a>。</li>
-          </ul>
+  function zhuyinParts(syllable) {
+    const raw = String(syllable || '').replace(/[ˉˊˇˋ˙]/g, '');
+    let initial = '';
+    let medial = '';
+    let final = '';
+    let i = 0;
+    if (i < raw.length && ZHUYIN_INITIALS.has(raw[i])) {
+      initial = raw[i];
+      i++;
+    }
+    while (i < raw.length && ZHUYIN_MEDIALS.has(raw[i])) {
+      medial += raw[i];
+      i++;
+    }
+    while (i < raw.length && ZHUYIN_FINALS.has(raw[i])) {
+      final += raw[i];
+      i++;
+    }
+    return {
+      initial,
+      medial,
+      final,
+      tone: zhuyinTone(syllable),
+      key: (medial + final) || 'ㄭ'
+    };
+  }
 
-          <h2>使用說明與限制</h2>
-          <ul>
-            <li><strong>翻譯註解</strong>：本站詩歌頁裏的翻譯註解由 AI 協助產生，並經部分人工檢核，<strong>只供翻譯參考，不是官方定譯</strong>。</li>
-            <li><strong>逐行對齊</strong>：中英歌詞主要依行次位置對齊；由於中文詩歌常跨行調動語序，部分語意對應可能分布在相鄰行內。行數不同的詩節則並列顯示，未強制逐行對齊。</li>
-            <li><strong>英文音節估算</strong>：英文音節數由程式規則估算，實際唱詩時可能因連讀或分音而與估算值相差 1。</li>
-          </ul>
+  function readingSyllables(reading) {
+    return String(reading || '').trim().split(/\s+/).filter(Boolean);
+  }
 
-          <h2>語料庫統計</h2>
-          <div class="stats-grid">
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.hymns)}</div><div class="stat-label">詩歌對數</div></div>
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.stanzas)}</div><div class="stat-label">詩節數</div></div>
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.pairs)}</div><div class="stat-label">逐行對照</div></div>
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.pairs_extra)}</div><div class="stat-label">模糊對齊</div></div>
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.isaiah_pairs)}</div><div class="stat-label">Isaiah 譯文行數</div></div>
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.annotations)}</div><div class="stat-label">翻譯註解</div></div>
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.rhymes)}</div><div class="stat-label">韻腳詞</div></div>
-            <div class="stat-item"><div class="stat-num">${fmtNum(c.verses)}</div><div class="stat-label">恢復本經節</div></div>
+  function lastSyllableParts(reading) {
+    const parts = readingSyllables(reading);
+    return parts.length ? zhuyinParts(parts[parts.length - 1]) : null;
+  }
+
+  let generalRhymeIndexPromise = null;
+  let generalRhymeFilePromises = new Map();
+  const generalReadingCache = new Map();
+  const generalSingleCharCache = new Map();
+
+  function loadGeneralRhymeIndex() {
+    if (!generalRhymeIndexPromise) {
+      generalRhymeIndexPromise = fetchJson('data/rhyme_general/index.json').catch(err => {
+        generalRhymeIndexPromise = null;
+        throw err;
+      });
+    }
+    return generalRhymeIndexPromise;
+  }
+
+  function loadGeneralRhymeFile(file) {
+    if (!generalRhymeFilePromises.has(file)) {
+      const p = fetchJson(`data/rhyme_general/${encodeURIComponent(file)}`).catch(err => {
+        generalRhymeFilePromises.delete(file);
+        throw err;
+      });
+      generalRhymeFilePromises.set(file, p);
+    }
+    return generalRhymeFilePromises.get(file);
+  }
+
+  async function findGeneralReadingForWord(word) {
+    const w = String(word || '').trim();
+    if (!w) return null;
+    if (generalReadingCache.has(w)) return generalReadingCache.get(w);
+    const index = await loadGeneralRhymeIndex();
+    const keys = (index.keys || []).slice();
+    const isSingle = Array.from(w).length === 1;
+    for (const entry of keys) {
+      const data = await loadGeneralRhymeFile(entry.file);
+      const rows = Array.isArray(data.rows) ? data.rows : [];
+      for (const row of rows) {
+        const rowWord = row[0];
+        if (rowWord !== w) continue;
+        if (isSingle && Array.from(rowWord).length !== 1) continue;
+        const reading = row[1];
+        generalReadingCache.set(w, reading);
+        return reading;
+      }
+      if (isSingle) {
+        for (const row of rows) {
+          const rowWord = row[0];
+          if (Array.from(rowWord).length === 1 && !generalSingleCharCache.has(rowWord)) {
+            generalSingleCharCache.set(rowWord, row[1]);
+          }
+        }
+      }
+    }
+    generalReadingCache.set(w, null);
+    return null;
+  }
+
+  function generalKeyFromSelection(medial, final) {
+    if (!medial && !final) return 'ㄭ';
+    return medial + final;
+  }
+
+  function aggregateGeneralRows(rows, options) {
+    const byWord = new Map();
+    for (const row of rows) {
+      const word = row[0];
+      const reading = row[1];
+      const freq = Number(row[2]) || 0;
+      const parts = lastSyllableParts(reading);
+      if (!parts) continue;
+
+      if (options.tone && parts.tone !== options.tone) continue;
+      if (options.initial && parts.initial !== options.initial) continue;
+      if (options.length) {
+        const len = Array.from(word).length;
+        if (options.length === 5 ? len < 5 : len !== options.length) continue;
+      }
+      if (options.doubleRhyme && options.doubleKey) {
+        const sylls = readingSyllables(reading);
+        if (sylls.length < 2) continue;
+        const second = zhuyinParts(sylls[sylls.length - 2]);
+        if (second.key !== options.doubleKey) continue;
+      }
+
+      if (!byWord.has(word)) {
+        byWord.set(word, { word, readings: new Set(), freq: 0 });
+      }
+      const rec = byWord.get(word);
+      rec.readings.add(reading);
+      if (freq > rec.freq) rec.freq = freq;
+    }
+    const out = Array.from(byWord.values());
+    out.sort((a, b) => b.freq - a.freq || a.word.localeCompare(b.word));
+    return out;
+  }
+
+  function renderGeneralRhymePanel() {
+    return `
+      <div class="rhyme-general-panel">
+        <div class="rhyme-lookup">
+          <div class="filter-field grow">
+            <label for="rg-word">查字或詞</label>
+            <input id="rg-word" type="text" placeholder="例如：光、榮耀、生命" autocomplete="off">
           </div>
-          ${updated ? `<p class="muted small">資料更新時間：${esc(updated)}</p>` : ''}
+          <button type="button" class="btn btn-secondary" id="rg-lookup-btn">查韻腳</button>
         </div>
-      `;
-    } catch (_) {
-      showError('資料載入失敗，請重新整理');
-    }
+        <div class="rhyme-lookup-status" id="rg-status"></div>
+
+        <div class="rhyme-picker">
+          <div class="picker-row">
+            <span class="picker-label">介音</span>
+            <div class="seg-buttons" id="rg-medials">
+              <button type="button" class="seg-btn active" data-medial="">無</button>
+              <button type="button" class="seg-btn" data-medial="ㄧ">ㄧ</button>
+              <button type="button" class="seg-btn" data-medial="ㄨ">ㄨ</button>
+              <button type="button" class="seg-btn" data-medial="ㄩ">ㄩ</button>
+            </div>
+          </div>
+          <div class="picker-row">
+            <span class="picker-label">韻母</span>
+            <div class="seg-buttons" id="rg-finals">
+              <button type="button" class="seg-btn active" data-final="">無</button>
+              <button type="button" class="seg-btn" data-final="ㄚ">ㄚ</button>
+              <button type="button" class="seg-btn" data-final="ㄛ">ㄛ</button>
+              <button type="button" class="seg-btn" data-final="ㄜ">ㄜ</button>
+              <button type="button" class="seg-btn" data-final="ㄝ">ㄝ</button>
+              <button type="button" class="seg-btn" data-final="ㄞ">ㄞ</button>
+              <button type="button" class="seg-btn" data-final="ㄟ">ㄟ</button>
+              <button type="button" class="seg-btn" data-final="ㄠ">ㄠ</button>
+              <button type="button" class="seg-btn" data-final="ㄡ">ㄡ</button>
+              <button type="button" class="seg-btn" data-final="ㄢ">ㄢ</button>
+              <button type="button" class="seg-btn" data-final="ㄣ">ㄣ</button>
+              <button type="button" class="seg-btn" data-final="ㄤ">ㄤ</button>
+              <button type="button" class="seg-btn" data-final="ㄥ">ㄥ</button>
+              <button type="button" class="seg-btn" data-final="ㄦ">ㄦ</button>
+            </div>
+          </div>
+          <div class="filter-bar" style="margin:0;background:transparent;border:none;padding:0;">
+            <div class="filter-field">
+              <label for="rg-tone">聲調（末字）</label>
+              <select id="rg-tone">
+                <option value="">全部</option>
+                <option value="1">一聲</option>
+                <option value="2">二聲</option>
+                <option value="3">三聲</option>
+                <option value="4">四聲</option>
+                <option value="5">輕聲</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="rg-initial">聲母（末字）</label>
+              <select id="rg-initial">
+                <option value="">全部</option>
+                <option value="ㄅ">ㄅ</option><option value="ㄆ">ㄆ</option><option value="ㄇ">ㄇ</option><option value="ㄈ">ㄈ</option>
+                <option value="ㄉ">ㄉ</option><option value="ㄊ">ㄊ</option><option value="ㄋ">ㄋ</option><option value="ㄌ">ㄌ</option>
+                <option value="ㄍ">ㄍ</option><option value="ㄎ">ㄎ</option><option value="ㄏ">ㄏ</option>
+                <option value="ㄐ">ㄐ</option><option value="ㄑ">ㄑ</option><option value="ㄒ">ㄒ</option>
+                <option value="ㄓ">ㄓ</option><option value="ㄔ">ㄔ</option><option value="ㄕ">ㄕ</option><option value="ㄖ">ㄖ</option>
+                <option value="ㄗ">ㄗ</option><option value="ㄘ">ㄘ</option><option value="ㄙ">ㄙ</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="rg-length">字數</label>
+              <select id="rg-length">
+                <option value="">全部</option>
+                <option value="1">1 字</option>
+                <option value="2">2 字</option>
+                <option value="3">3 字</option>
+                <option value="4">4 字</option>
+                <option value="5">5 字以上</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <label for="rg-double">雙押</label>
+              <label class="small"><input id="rg-double" type="checkbox" disabled> 末兩字同韻</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="rhyme-summary" id="rg-summary">選介音、韻母，或輸入字詞後按「查韻腳」。</div>
+        <div class="rhyme-chips" id="rg-chips"></div>
+        <div class="result-actions" id="rg-more-wrap" hidden>
+          <button type="button" class="btn btn-secondary" id="rg-more">顯示更多</button>
+        </div>
+
+        <div class="credit-line">
+          <p>一般韻腳資料：<a href="https://github.com/openvanilla/McBopomofo" target="_blank" rel="noopener">McBopomofo（小麥注音輸入法）詞庫</a>，MIT 授權。</p>
+          <p>更完整的線上韻腳查詢：<a href="https://infoqme.com/yung/" target="_blank" rel="noopener">韻腳大師</a>（另有 2–4 押的多重查詢）。</p>
+        </div>
+      </div>
+    `;
   }
 
-  // =========================================================
-  // ROUTER
-  // =========================================================
-  async function route() {
-    const { path, params } = parseHash();
-    const parts = path.split('/').filter(Boolean);
+  function renderRhyme() {
+    setTitle('韻腳');
+    setActiveNav('rhyme');
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">韻腳</p>
+        <h1>為詩歌找一個自然的韻</h1>
+        <p class="hero-intro">先查主恢復詩歌常用韻腳，再查一般華語韻腳；可依介音、韻母、聲調、聲母與字數篩選。</p>
+      </section>
+      <section class="card">
+        <div class="rhyme-mode-tabs" id="rhyme-mode-tabs">
+          <button type="button" class="rhyme-mode-tab active" data-mode="priority">主恢復詩歌常用韻腳</button>
+          <button type="button" class="rhyme-mode-tab" data-mode="general">一般韻腳檢索</button>
+        </div>
+        <div id="rhyme-priority-panel">
+          <div class="loading">載入韻腳資料…</div>
+        </div>
+        <div id="rhyme-general-panel" hidden>${renderGeneralRhymePanel()}</div>
+      </section>
+    `;
 
-    if (parts.length === 0) {
-      await renderHome();
-    } else if (parts[0] === 'search') {
-      await renderSearch(params);
-    } else if (parts[0] === 'hymns') {
-      await renderHymns(params);
-    } else if (parts[0] === 'hymn' && parts[1]) {
-      await renderHymnDetail(decodeURIComponent(parts[1]), params);
-    } else if (parts[0] === 'isaiah') {
-      const slug = parts.slice(1).join('/');
-      await renderIsaiah(slug || null);
-    } else if (parts[0] === 'rhyme') {
-      await renderRhyme(params);
-    } else if (parts[0] === 'bible') {
-      await renderBible(parts[1] || null, parts[2] || null, params);
-    } else if (parts[0] === 'handbook') {
-      await renderHandbook(parts[1] ? decodeURIComponent(parts[1]) : null);
-    } else if (parts[0] === 'counter') {
-      renderCounter();
-    } else if (parts[0] === 'about') {
-      await renderAbout();
-    } else {
-      setTitle('找不到頁面');
-      setActiveNav('');
+    const modeTabs = document.getElementById('rhyme-mode-tabs');
+    const priorityPanel = document.getElementById('rhyme-priority-panel');
+    const generalPanel = document.getElementById('rhyme-general-panel');
+
+    modeTabs.addEventListener('click', ev => {
+      const btn = ev.target.closest('[data-mode]');
+      if (!btn) return;
+      const mode = btn.dataset.mode;
+      modeTabs.querySelectorAll('.rhyme-mode-tab').forEach(b => b.classList.toggle('active', b === btn));
+      priorityPanel.hidden = mode !== 'priority';
+      generalPanel.hidden = mode !== 'general';
+    });
+
+    const pState = { data: null, group: '' };
+    const gState = {
+      index: null,
+      medial: '',
+      final: '',
+      tone: '',
+      initial: '',
+      length: '',
+      double: false,
+      doubleKey: '',
+      reading: '',
+      key: '',
+      rows: [],
+      shown: 0,
+      pageSize: 300,
+      lookupToken: 0
+    };
+
+    function renderPriority() {
+      if (!pState.data) return;
+      const groups = pState.data.groups || [];
+      if (!groups.length) {
+        priorityPanel.innerHTML = '<div class="empty-state">目前沒有常用韻腳資料。</div>';
+        return;
+      }
+      if (!pState.group || !groups.some(g => g.g === pState.group)) pState.group = groups[0].g;
+      const group = groups.find(g => g.g === pState.group) || groups[0];
+
+      let html = '<p class="rhyme-summary">優先參考主恢復詩歌語料中的用韻；括號數字為語料標記（節次或次數），空白表示未標註。</p>';
+      html += '<div class="rhyme-tabs">';
+      for (const g of groups) {
+        html += `<button type="button" class="rhyme-tab${g.g === group.g ? ' active' : ''}" data-rhyme-group="${esc(g.g)}">${esc(g.g)}</button>`;
+      }
+      html += '</div>';
+
+      for (const sub of (group.subs || [])) {
+        html += '<div class="rhyme-sub">';
+        html += `<div class="rhyme-sub-title">${esc(sub.r)}</div>`;
+        html += '<div class="rhyme-chips">';
+        for (const pair of (sub.words || [])) {
+          const word = pair[0];
+          const raw = String(pair[1] || '');
+          let tier = 'rhyme-tier-1';
+          const maxFreq = raw ? Math.max.apply(null, raw.split(',').map(x => Number(x) || 0)) : 0;
+          if (maxFreq >= 20) tier = 'rhyme-tier-3';
+          else if (maxFreq >= 8) tier = 'rhyme-tier-2';
+          html += `<span class="rhyme-chip ${tier}" title="${esc(sub.r)}">${esc(word)}${raw ? `<sup>${esc(raw)}</sup>` : ''}</span>`;
+        }
+        html += '</div></div>';
+      }
+
+      priorityPanel.innerHTML = html;
+      priorityPanel.querySelectorAll('[data-rhyme-group]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          pState.group = btn.dataset.rhymeGroup;
+          renderPriority();
+        });
+      });
+    }
+
+    (async () => {
+      try {
+        pState.data = await fetchJson('data/rhymes.json');
+        if (!appEl.contains(priorityPanel)) return;
+        renderPriority();
+      } catch (err) {
+        priorityPanel.innerHTML = `<div class="empty-state">常用韻腳資料載入失敗：${esc(err && err.message ? err.message : String(err))}</div>`;
+      }
+    })();
+
+    const wordEl = document.getElementById('rg-word');
+    const lookupBtn = document.getElementById('rg-lookup-btn');
+    const statusEl = document.getElementById('rg-status');
+    const toneEl = document.getElementById('rg-tone');
+    const initialEl = document.getElementById('rg-initial');
+    const lengthEl = document.getElementById('rg-length');
+    const doubleEl = document.getElementById('rg-double');
+    const summaryEl = document.getElementById('rg-summary');
+    const chipsEl = document.getElementById('rg-chips');
+    const moreWrap = document.getElementById('rg-more-wrap');
+    const moreBtn = document.getElementById('rg-more');
+    const medialWrap = document.getElementById('rg-medials');
+    const finalWrap = document.getElementById('rg-finals');
+
+    function setActiveSegment(wrap, attr, value) {
+      wrap.querySelectorAll('.seg-btn').forEach(btn => {
+        btn.classList.toggle('active', (btn.dataset[attr] || '') === value);
+      });
+    }
+
+    function setStatus(msg) {
+      statusEl.textContent = msg || '';
+    }
+
+    function setDoubleAvailability() {
+      const wordLen = Array.from(wordEl.value.trim()).length;
+      const canDouble = wordLen >= 2 && readingSyllables(gState.reading).length >= 2;
+      doubleEl.disabled = !canDouble;
+      if (!canDouble) {
+        doubleEl.checked = false;
+        gState.double = false;
+        gState.doubleKey = '';
+      }
+    }
+
+    function syncPickerFromReading(reading) {
+      const parts = lastSyllableParts(reading);
+      if (!parts) return;
+      gState.medial = parts.medial;
+      gState.final = parts.final;
+      setActiveSegment(medialWrap, 'medial', parts.medial);
+      setActiveSegment(finalWrap, 'final', parts.final);
+      const sylls = readingSyllables(reading);
+      if (sylls.length >= 2) {
+        const second = zhuyinParts(sylls[sylls.length - 2]);
+        gState.doubleKey = second.key;
+      } else {
+        gState.doubleKey = '';
+      }
+    }
+
+    function currentOptions() {
+      return {
+        tone: toneEl.value ? Number(toneEl.value) : 0,
+        initial: initialEl.value,
+        length: lengthEl.value ? Number(lengthEl.value) : 0,
+        doubleRhyme: doubleEl.checked,
+        doubleKey: gState.doubleKey
+      };
+    }
+
+    async function applyGeneral() {
+      const key = generalKeyFromSelection(gState.medial, gState.final);
+      gState.key = key;
+      gState.shown = gState.pageSize;
+      if (!gState.index) {
+        summaryEl.textContent = '一般韻腳資料尚未載入。';
+        chipsEl.innerHTML = '';
+        moreWrap.hidden = true;
+        return;
+      }
+      const entry = (gState.index.keys || []).find(k => k.key === key);
+      if (!entry) {
+        gState.rows = [];
+        summaryEl.textContent = `索引中沒有「${key}」這個韻母組合。`;
+        chipsEl.innerHTML = '';
+        moreWrap.hidden = true;
+        return;
+      }
+      try {
+        const data = await loadGeneralRhymeFile(entry.file);
+        const rows = Array.isArray(data.rows) ? data.rows : [];
+        gState.rows = aggregateGeneralRows(rows, currentOptions());
+        renderGeneralResults();
+      } catch (err) {
+        summaryEl.textContent = '韻腳資料載入失敗：' + (err && err.message ? err.message : String(err));
+        chipsEl.innerHTML = '';
+        moreWrap.hidden = true;
+      }
+    }
+
+    function renderGeneralResults() {
+      const total = gState.rows.length;
+      const list = gState.rows.slice(0, gState.shown);
+      summaryEl.textContent = `韻母 ${gState.key}｜找到 ${fmtNum(total)} 個字詞${gState.reading ? `｜讀音 ${gState.reading}` : ''}`;
+      if (!list.length) {
+        chipsEl.innerHTML = '<div class="empty-state">沒有符合條件的字詞，可放寬聲調、聲母或字數。</div>';
+        moreWrap.hidden = true;
+        return;
+      }
+      let html = '';
+      for (const row of list) {
+        const readings = Array.from(row.readings).join('、');
+        html += `<span class="rhyme-chip rg-chip" title="${esc(readings)}">${esc(row.word)}<sup>${fmtNum(row.freq)}</sup></span>`;
+      }
+      chipsEl.innerHTML = html;
+      moreWrap.hidden = gState.shown >= total;
+    }
+
+    async function lookupWord() {
+      const word = wordEl.value.trim();
+      if (!word) {
+        setStatus('請先輸入一個字或詞。');
+        return;
+      }
+      const token = ++gState.lookupToken;
+      setStatus('正在查讀音…');
+      try {
+        const reading = await findGeneralReadingForWord(word);
+        if (token !== gState.lookupToken) return;
+        if (!reading) {
+          gState.reading = '';
+          setStatus(`查不到「${word}」的讀音；仍可手動選介音與韻母。`);
+          setDoubleAvailability();
+          await applyGeneral();
+          return;
+        }
+        gState.reading = reading;
+        syncPickerFromReading(reading);
+        setDoubleAvailability();
+        setStatus(`讀音：${reading}`);
+        await applyGeneral();
+      } catch (err) {
+        if (token !== gState.lookupToken) return;
+        setStatus('讀音查詢失敗：' + (err && err.message ? err.message : String(err)));
+      }
+    }
+
+    medialWrap.addEventListener('click', ev => {
+      const btn = ev.target.closest('[data-medial]');
+      if (!btn) return;
+      gState.medial = btn.dataset.medial || '';
+      setActiveSegment(medialWrap, 'medial', gState.medial);
+      applyGeneral();
+    });
+
+    finalWrap.addEventListener('click', ev => {
+      const btn = ev.target.closest('[data-final]');
+      if (!btn) return;
+      gState.final = btn.dataset.final || '';
+      setActiveSegment(finalWrap, 'final', gState.final);
+      applyGeneral();
+    });
+
+    lookupBtn.addEventListener('click', lookupWord);
+    wordEl.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        lookupWord();
+      }
+    });
+
+    [toneEl, initialEl, lengthEl].forEach(el => el.addEventListener('change', applyGeneral));
+    doubleEl.addEventListener('change', () => {
+      if (doubleEl.checked && !gState.doubleKey) {
+        doubleEl.checked = false;
+        setStatus('雙押需要先輸入至少兩個字的詞，並查到讀音。');
+        return;
+      }
+      applyGeneral();
+    });
+
+    moreBtn.addEventListener('click', () => {
+      gState.shown += gState.pageSize;
+      renderGeneralResults();
+    });
+
+    (async () => {
+      try {
+        const index = await loadGeneralRhymeIndex();
+        if (!appEl.contains(wordEl)) return;
+        gState.index = index;
+        setStatus('可輸入字詞查讀音，或直接選介音、韻母。');
+        await applyGeneral();
+      } catch (err) {
+        if (!appEl.contains(wordEl)) return;
+        setStatus('一般韻腳資料尚未建立或載入失敗。');
+        summaryEl.textContent = '一般韻腳資料尚未建立；常用韻腳仍可使用。';
+        chipsEl.innerHTML = '';
+      }
+    })();
+  }
+
+  function bibleParamsFromHash() {
+    const hash = location.hash || '#/bible';
+    const path = hash.split('?')[0].replace(/^#\/bible\/?/, '');
+    const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+    const params = searchParamsFromHash();
+    return {
+      book: params.get('book') || parts[0] || 'Gen',
+      chapter: Number(params.get('ch') || params.get('chapter') || parts[1] || 1)
+    };
+  }
+
+  async function renderBible() {
+    setTitle('恢復本');
+    setActiveNav('bible');
+    showLoading();
+    let books;
+    try {
+      books = await loadBooks();
+    } catch (err) {
+      showError('聖經目錄載入失敗：' + (err && err.message ? err.message : String(err)));
+      return;
+    }
+    if (!Array.isArray(books) || !books.length) {
+      showError('聖經目錄格式不正確。');
+      return;
+    }
+
+    let { book, chapter } = bibleParamsFromHash();
+    if (!books.some(b => b.b === book)) book = books[0].b;
+    const bookInfo = books.find(b => b.b === book) || books[0];
+    if (!Number.isFinite(chapter) || chapter < 1) chapter = 1;
+    if (chapter > bookInfo.chapters) chapter = bookInfo.chapters;
+
+    const ot = books.filter(b => b.t === 'OT');
+    const nt = books.filter(b => b.t === 'NT');
+
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">恢復本聖經</p>
+        <h1>中英對照讀經</h1>
+        <p class="hero-intro">選擇書卷與章，逐節對照中文恢復本與英文經文。</p>
+      </section>
+      <section class="card">
+        <div class="filter-bar">
+          <div class="filter-field grow">
+            <label for="bible-book">書卷</label>
+            <select id="bible-book">
+              <optgroup label="舊約">${ot.map(b => `<option value="${esc(b.b)}"${b.b === book ? ' selected' : ''}>${esc(b.zhFull)}（${esc(b.en)}）</option>`).join('')}</optgroup>
+              <optgroup label="新約">${nt.map(b => `<option value="${esc(b.b)}"${b.b === book ? ' selected' : ''}>${esc(b.zhFull)}（${esc(b.en)}）</option>`).join('')}</optgroup>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="bible-chapter">章</label>
+            <select id="bible-chapter">
+              ${Array.from({ length: bookInfo.chapters }, (_, i) => `<option value="${i + 1}"${i + 1 === chapter ? ' selected' : ''}>第 ${i + 1} 章</option>`).join('')}
+            </select>
+          </div>
+          <div class="filter-field">
+            <label>&nbsp;</label>
+            <button type="button" class="btn btn-secondary" id="bible-prev">上一章</button>
+          </div>
+          <div class="filter-field">
+            <label>&nbsp;</label>
+            <button type="button" class="btn btn-secondary" id="bible-next">下一章</button>
+          </div>
+        </div>
+        <div class="result-summary" id="bible-summary"></div>
+        <div class="verse-list" id="bible-verses"></div>
+      </section>
+    `;
+
+    const bookSel = document.getElementById('bible-book');
+    const chSel = document.getElementById('bible-chapter');
+    const prevBtn = document.getElementById('bible-prev');
+    const nextBtn = document.getElementById('bible-next');
+    const summaryEl = document.getElementById('bible-summary');
+    const versesEl = document.getElementById('bible-verses');
+
+    async function loadChapter() {
+      summaryEl.textContent = '載入中…';
+      versesEl.innerHTML = '';
+      try {
+        const data = await fetchJson(`data/bible/${encodeURIComponent(book)}.json`);
+        if (!appEl.contains(bookSel)) return;
+        const verses = (data.c && data.c[String(chapter)]) || [];
+        summaryEl.innerHTML = `<strong>${esc(bookInfo.zhFull)}</strong> 第 ${chapter} 章｜${verses.length} 節`;
+        if (!verses.length) {
+          versesEl.innerHTML = '<div class="empty-state">這一章目前沒有資料。</div>';
+          return;
+        }
+        let html = '';
+        for (const v of verses) {
+          html += '<div class="verse-row">';
+          html += `<div class="verse-num">${esc(v[0])}</div>`;
+          html += `<div>${esc(v[2] || '')}</div>`;
+          html += `<div class="verse-en">${esc(v[1] || '')}</div>`;
+          html += '</div>';
+        }
+        versesEl.innerHTML = html;
+        try {
+          history.replaceState(null, '', `#/bible/${encodeURIComponent(book)}/${chapter}`);
+        } catch (_) {}
+      } catch (err) {
+        summaryEl.textContent = '';
+        versesEl.innerHTML = `<div class="empty-state">經文載入失敗：${esc(err && err.message ? err.message : String(err))}</div>`;
+      }
+      prevBtn.disabled = book === books[0].b && chapter === 1;
+      nextBtn.disabled = book === books[books.length - 1].b && chapter === books[books.length - 1].chapters;
+    }
+
+    function go(delta) {
+      let bIdx = books.findIndex(b => b.b === book);
+      if (bIdx < 0) bIdx = 0;
+      let newCh = chapter + delta;
+      if (newCh < 1) {
+        if (bIdx === 0) return;
+        bIdx--;
+        newCh = books[bIdx].chapters;
+      } else if (newCh > books[bIdx].chapters) {
+        if (bIdx >= books.length - 1) return;
+        bIdx++;
+        newCh = 1;
+      }
+      book = books[bIdx].b;
+      chapter = newCh;
+      const info = books[bIdx];
+      bookSel.value = book;
+      chSel.innerHTML = Array.from({ length: info.chapters }, (_, i) => `<option value="${i + 1}"${i + 1 === chapter ? ' selected' : ''}>第 ${i + 1} 章</option>`).join('');
+      loadChapter();
+    }
+
+    bookSel.addEventListener('change', () => {
+      book = bookSel.value;
+      chapter = 1;
+      const info = books.find(b => b.b === book) || books[0];
+      chSel.innerHTML = Array.from({ length: info.chapters }, (_, i) => `<option value="${i + 1}"${i + 1 === chapter ? ' selected' : ''}>第 ${i + 1} 章</option>`).join('');
+      loadChapter();
+    });
+    chSel.addEventListener('change', () => {
+      chapter = Number(chSel.value) || 1;
+      loadChapter();
+    });
+    prevBtn.addEventListener('click', () => go(-1));
+    nextBtn.addEventListener('click', () => go(1));
+
+    loadChapter();
+  }
+
+  function renderCounter() {
+    setTitle('字數／音節');
+    setActiveNav('counter');
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">字數／音節</p>
+        <h1>量一量每一行的長度</h1>
+        <p class="hero-intro">貼上中文與英文詩歌，逐行計算中文字數與英文音節，方便對齊翻譯與檢查可唱性。</p>
+      </section>
+      <section class="card">
+        <div class="counter-inputs">
+          <div class="tool-field">
+            <label for="counter-zh">中文</label>
+            <textarea id="counter-zh" class="hymn-input" placeholder="每行一句；空行會保留為詩節分隔。"></textarea>
+          </div>
+          <div class="tool-field">
+            <label for="counter-en">English</label>
+            <textarea id="counter-en" class="hymn-input" placeholder="One line per line; blank lines mark stanza breaks."></textarea>
+          </div>
+        </div>
+        <div class="stats-grid" id="counter-stats"></div>
+        <div id="counter-lines"></div>
+        <p class="tool-hint">英文音節為程式估算，專有名詞與不規則拼法可能需人工校正；中文以漢字計，不含標點與空白。</p>
+      </section>
+    `;
+
+    const zhEl = document.getElementById('counter-zh');
+    const enEl = document.getElementById('counter-en');
+    const statsEl = document.getElementById('counter-stats');
+    const linesEl = document.getElementById('counter-lines');
+
+    function update() {
+      const zhLines = translationSourceLines(zhEl.value);
+      const enLines = translationSourceLines(enEl.value);
+      const zhContent = zhLines.filter(l => l !== '');
+      const enContent = enLines.filter(l => l !== '');
+      const zhTotal = zhContent.reduce((sum, l) => sum + countCjk(l), 0);
+      const enTotal = enContent.reduce((sum, l) => sum + countEnglishSyllables(l), 0);
+      const maxLen = Math.max(zhContent.length, enContent.length);
+
+      statsEl.innerHTML = `
+        <div class="stat-item"><div class="stat-num">${fmtNum(zhContent.length)}</div><div class="stat-label">中文行數</div></div>
+        <div class="stat-item"><div class="stat-num">${fmtNum(zhTotal)}</div><div class="stat-label">中文字數</div></div>
+        <div class="stat-item"><div class="stat-num">${fmtNum(enContent.length)}</div><div class="stat-label">英文行數</div></div>
+        <div class="stat-item"><div class="stat-num">${fmtNum(enTotal)}</div><div class="stat-label">英文音節</div></div>
+      `;
+
+      if (!maxLen) {
+        linesEl.innerHTML = '<div class="empty-state">貼上文字後，會逐行顯示字數與音節。</div>';
+        return;
+      }
+
+      let html = '<div class="trans-table"><div class="trans-head"><div>中文</div><div>English</div><div>字數</div><div>音節</div></div>';
+      for (let i = 0; i < maxLen; i++) {
+        const zh = zhContent[i] || '';
+        const en = enContent[i] || '';
+        const zc = zh ? countCjk(zh) : 0;
+        const es = en ? countEnglishSyllables(en) : 0;
+        const mismatch = zh && en && zc !== es;
+        html += `<div class="trans-row${mismatch ? ' row-mismatch' : ''}">`;
+        html += `<div class="trans-src">${esc(zh)}</div>`;
+        html += `<div class="trans-src">${esc(en)}</div>`;
+        html += `<div class="trans-target">${zh ? zc : '—'}</div>`;
+        html += `<div class="trans-target">${en ? es : '—'}</div>`;
+        html += '</div>';
+      }
+      html += '</div>';
+      linesEl.innerHTML = html;
+    }
+
+    zhEl.addEventListener('input', update);
+    enEl.addEventListener('input', update);
+    update();
+  }
+
+  async function renderAbout() {
+    setTitle('關於');
+    setActiveNav('about');
+    const info = await getVersionInfo();
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">關於本站</p>
+        <h1>為詩歌翻譯留下一個工作臺</h1>
+        <p class="hero-intro">本站整理主恢復詩歌的中英對照、翻譯註解、逐行搜尋與韻腳資料，並提供詩歌初譯工具，供翻譯研究與服事參考。</p>
+      </section>
+
+      <section class="card">
+        <h2>詩歌初譯工具</h2>
+        <p>初譯工具透過本站的 Cloudflare Worker，呼叫 NVIDIA Build 託管的語言模型，參考站內語料與韻腳資料產生初稿。模型輸出會有變動，結果僅為<strong>初步草稿</strong>，必須經人工逐行校閱、修改與確認，不可直接當作定稿使用。</p>
+
+        <h2>資料與來源</h2>
+        <ul>
+          <li>詩歌歌詞與英譯：<a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a>（Living Stream Ministry）。</li>
+          <li>聖經經文：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本</a>（Living Stream Ministry）。</li>
+          <li>一般韻腳資料：<a href="https://github.com/openvanilla/McBopomofo" target="_blank" rel="noopener">McBopomofo（小麥注音輸入法）詞庫</a>，MIT 授權。</li>
+          <li>更完整的線上韻腳查詢：<a href="https://infoqme.com/yung/" target="_blank" rel="noopener">韻腳大師</a>。</li>
+        </ul>
+
+        <h2>版本</h2>
+        <p>目前版本：<a href="#/changelog" id="about-version">${esc(versionLabel(info))}</a></p>
+
+        <h2>使用提醒</h2>
+        <p>本站內容只供翻譯研究、語料查考與服事參考；引用詩歌與經文時，請依原出版者規定使用。若發現資料錯誤，歡迎透過後台回報。</p>
+      </section>
+    `;
+    const vEl = document.getElementById('about-version');
+    if (vEl) vEl.textContent = versionLabel(info);
+  }
+
+  async function renderChangelog() {
+    setTitle('更新紀錄');
+    setActiveNav('');
+    showLoading();
+    const info = await getVersionInfo();
+    let markdown = '';
+    let error = '';
+    try {
+      const res = await fetch('CHANGELOG.md', { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      markdown = await res.text();
+    } catch (err) {
+      error = err && err.message ? err.message : String(err);
+    }
+    if (!markdown) {
       appEl.innerHTML = `
-        <div class="card" style="text-align:center;padding:2rem;">
-          <h1>找不到頁面</h1>
-          <p class="muted">您所開啟的路徑不存在。</p>
-          <a class="btn btn-primary" href="#/">返回首頁</a>
-        </div>
+        <section class="home-hero">
+          <p class="hero-kicker">更新紀錄</p>
+          <h1>更新紀錄</h1>
+          <p class="hero-intro">目前版本：${esc(versionLabel(info))}</p>
+        </section>
+        <div class="empty-state">更新紀錄尚未建立或無法載入。${error ? `<br><span class="muted small">${esc(error)}</span>` : ''}<br><a href="#/">回到首頁</a></div>
       `;
+      return;
     }
+    let rendered = '';
+    try {
+      if (window.MarkdownRenderer && typeof window.MarkdownRenderer.render === 'function') {
+        rendered = window.MarkdownRenderer.render(markdown).html;
+      } else {
+        rendered = '<pre>' + esc(markdown) + '</pre>';
+      }
+    } catch (_) {
+      rendered = '<pre>' + esc(markdown) + '</pre>';
+    }
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">更新紀錄</p>
+        <h1>更新紀錄</h1>
+        <p class="hero-intro">目前版本：${esc(versionLabel(info))}</p>
+      </section>
+      <article class="markdown-body">${rendered}</article>
+    `;
   }
 
-  window.addEventListener('hashchange', () => {
-    window.scrollTo(0, 0);
+  function renderMoved() {
+    setTitle('此區已移到後台');
+    setActiveNav('');
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">已移至後台</p>
+        <h1>此區已移到後台</h1>
+        <p class="hero-intro">以賽亞書譯文與翻譯手冊的編輯、審閱與發布，現在都在後台進行。公開網站只保留詩歌、經文、搜尋、韻腳與初譯工具。</p>
+      </section>
+      <section class="card">
+        <div class="tool-actions">
+          <a class="btn btn-primary" href="${esc(ADMIN_URL)}" target="_blank" rel="noopener">前往後台</a>
+          <a class="btn btn-secondary" href="#/">回到首頁</a>
+        </div>
+        <p class="muted small">後台需要登入；若沒有帳號，請聯絡管理者。</p>
+      </section>
+    `;
+  }
+
+  function renderNotFound() {
+    setTitle('找不到頁面');
+    setActiveNav('');
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">404</p>
+        <h1>找不到這個頁面</h1>
+        <p class="hero-intro">網址可能已經變更，或這個頁面尚未建立。</p>
+      </section>
+      <section class="card">
+        <div class="tool-actions">
+          <a class="btn btn-primary" href="#/">回到首頁</a>
+          <a class="btn btn-secondary" href="#/search">逐行搜尋</a>
+        </div>
+      </section>
+    `;
+  }
+
+  function route() {
+    const rawHash = location.hash || '#/';
+    const path = rawHash.replace(/^#/, '').split('?')[0] || '/';
+    const normalized = path.length > 1 ? path.replace(/\/+$/, '') : path;
+
+    if (normalized === '/' || normalized === '' || normalized === '/index.html') {
+      renderHome();
+    } else if (normalized === '/search') {
+      renderSearch();
+    } else if (normalized === '/hymns') {
+      renderHymns();
+    } else if (normalized.startsWith('/hymn/')) {
+      const key = decodeURIComponent(normalized.slice('/hymn/'.length));
+      renderHymnDetail(key);
+    } else if (normalized === '/rhyme') {
+      renderRhyme();
+    } else if (normalized === '/bible' || normalized.startsWith('/bible/')) {
+      renderBible();
+    } else if (normalized === '/counter') {
+      renderCounter();
+    } else if (normalized === '/about') {
+      renderAbout();
+    } else if (normalized === '/changelog') {
+      renderChangelog();
+    } else if (normalized === '/isaiah' || normalized === '/handbook' || normalized.startsWith('/handbook/')) {
+      renderMoved();
+    } else {
+      renderNotFound();
+    }
+
+    if (!location.hash) {
+      try { history.replaceState(null, '', '#/'); } catch (_) {}
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  window.addEventListener('hashchange', route);
+  window.addEventListener('DOMContentLoaded', () => {
+    initFooterVersion();
     route();
   });
-
-  window.addEventListener('DOMContentLoaded', route);
 })();

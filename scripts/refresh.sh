@@ -20,8 +20,13 @@ if [[ "${1:-}" == "--wait" && -n "${2:-}" ]]; then
   fi
 fi
 python3 scripts/build_data.py
-git add -A data
-if git diff --cached --quiet; then echo "資料沒有變動，不需推送"; exit 0; fi
-git commit -q -m "資料更新：$(python3 -c 'import json;print(json.load(open("data/meta.json"))["generated_at"])')"
-git push -q origin main
-echo "已推送；GitHub Pages 約 1–2 分鐘後更新"
+if [[ -n "$(git status --porcelain data)" ]]; then
+  N=$(python3 -c 'import json;print(json.load(open("data/meta.json"))["counts"]["annotations"])')
+  NEW_VERSION=$(python3 scripts/bump_version.py patch "資料自動更新（註解 ${N} 筆）")
+  git add -A data version.json CHANGELOG.md
+  git commit -q -m "v${NEW_VERSION} 資料自動更新"
+  git push -q origin main
+  echo "已推送（v${NEW_VERSION}）；GitHub Pages 約 1–2 分鐘後更新"
+else
+  echo "資料沒有變動，不需推送"
+fi
