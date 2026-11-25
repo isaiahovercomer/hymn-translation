@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "WenKai Hero";
+  src: url("assets/fonts/wenkai-tc-hero.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
@@ -34,9 +42,12 @@
   --badge-unk: #eee8dc;
   --badge-unk-text: #62584a;
   --shadow: 0 1px 2px rgba(74, 54, 32, 0.06), 0 4px 14px rgba(74, 54, 32, 0.05);
+  --seal-shadow: drop-shadow(0 3px 6px rgba(96, 30, 18, 0.22)) drop-shadow(0 1px 1px rgba(42, 33, 26, 0.14));
+  --watermark-opacity: 0.045;
   --tour-overlay: rgba(28, 20, 12, 0.55);
   --radius: 6px;
   --font-serif: "Noto Serif TC", "Source Han Serif TC", "Songti TC", "PMingLiU", "MingLiU", Georgia, "Times New Roman", serif;
+  --font-hero: "WenKai Hero", var(--font-serif);
   --font-en: Georgia, "Times New Roman", "Noto Serif TC", serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -77,6 +88,8 @@
     --badge-unk: #332c24;
     --badge-unk-text: #c9bba5;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
+    --seal-shadow: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+    --watermark-opacity: 0.06;
     --tour-overlay: rgba(0, 0, 0, 0.62);
   }
 }
@@ -116,6 +129,8 @@
   --badge-unk: #332c24;
   --badge-unk-text: #c9bba5;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.22);
+  --seal-shadow: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+  --watermark-opacity: 0.06;
   --tour-overlay: rgba(0, 0, 0, 0.62);
 }
 
@@ -144,6 +159,23 @@ body {
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
+  isolation: isolate;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-color: var(--text);
+  -webkit-mask-image: url("assets/art/watermark.svg");
+  -webkit-mask-repeat: repeat;
+  -webkit-mask-size: 720px 720px;
+  mask-image: url("assets/art/watermark.svg");
+  mask-repeat: repeat;
+  mask-size: 720px 720px;
+  opacity: var(--watermark-opacity);
 }
 
 ::selection {
@@ -202,22 +234,18 @@ a:hover {
 }
 
 .brand-seal {
-  width: 2rem;
-  height: 2rem;
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--accent-text);
-  font-size: 1.1rem;
-  font-weight: 700;
-  line-height: 1;
-  border-radius: 2px;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.24);
+  width: 34px;
+  height: 34px;
+  display: block;
+  flex: 0 0 auto;
+  border-radius: 3px;
+  filter: drop-shadow(0 1px 2px rgba(74, 30, 16, 0.22));
 }
 
 .brand-name {
-  font-size: 1.06rem;
-  font-weight: 700;
+  font-family: var(--font-hero);
+  font-size: 1.08rem;
+  font-weight: 500;
   letter-spacing: 0.08em;
 }
 
@@ -519,16 +547,67 @@ h3 {
 }
 
 .hero-kicker {
+  font-family: var(--font-hero);
   color: var(--accent);
-  font-size: 0.84rem;
-  font-weight: 700;
+  font-size: 0.88rem;
+  font-weight: 500;
   letter-spacing: 0.28em;
-  margin-bottom: 0.35rem;
+  margin: 0 0 0.35rem;
+}
+
+.home-hero h1:not(.hero-title-dynamic) {
+  font-family: var(--font-hero);
+  font-weight: 500;
 }
 
 .home-hero h1 {
   font-size: clamp(1.8rem, 5vw, 2.35rem);
   margin: 0 0 0.55rem;
+}
+
+.home-hero-art {
+  padding-top: 1.45rem;
+  padding-bottom: 1.15rem;
+}
+
+.home-hero-art::after {
+  display: none;
+}
+
+.hero-seal-wrap {
+  margin: 0 auto 0.75rem;
+}
+
+.hero-seal {
+  width: 88px;
+  height: 88px;
+  display: block;
+  margin: 0 auto;
+  transform: rotate(-3deg);
+  filter: var(--seal-shadow);
+}
+
+.home-hero-art h1 {
+  font-size: clamp(1.85rem, 5.2vw, 2.7rem);
+  letter-spacing: 0.08em;
+  line-height: 1.32;
+  margin: 0 0 0.75rem;
+}
+
+.hero-brush-rule {
+  width: min(15rem, 60%);
+  height: 2px;
+  margin: 0 auto 0.95rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent) 45%, var(--rule)) 18%,
+    var(--accent) 50%,
+    color-mix(in srgb, var(--accent) 45%, var(--rule)) 82%,
+    transparent 100%
+  );
+  opacity: 0.85;
 }
 
 .hero-intro {
@@ -2461,9 +2540,22 @@ tbody tr:hover {
   }
 
   .brand-seal {
-    width: 1.75rem;
-    height: 1.75rem;
-    font-size: 0.98rem;
+    width: 28px;
+    height: 28px;
+  }
+
+  .hero-seal {
+    width: 64px;
+    height: 64px;
+  }
+
+  .hero-seal-wrap {
+    margin-bottom: 0.6rem;
+  }
+
+  .home-hero-art {
+    padding-top: 1.1rem;
+    padding-bottom: 0.95rem;
   }
 
   .brand-name {
@@ -2722,5 +2814,11 @@ tbody tr:hover {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media print, (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  body::before {
+    display: none;
   }
 }

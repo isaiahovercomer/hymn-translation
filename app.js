@@ -2542,9 +2542,13 @@
     setTitle('詩歌初譯');
     setActiveNav('home');
     appEl.innerHTML = `
-      <section class="home-hero">
+      <section class="home-hero home-hero-art">
+        <div class="hero-seal-wrap">
+          <img class="hero-seal" src="assets/art/seal-shi.svg" alt="詩" width="88" height="88" decoding="async">
+        </div>
         <p class="hero-kicker">詩歌初譯</p>
         <h1>把一首詩歌，譯成可唱的初稿</h1>
+        <div class="hero-brush-rule" aria-hidden="true"></div>
         <p class="hero-intro">貼上一首詩歌（中文或英文），自動判斷翻譯方向，參考語料庫產生可唱的初譯稿；每行字數／音節盡量與原文相同，或依你輸入的音符數。<a class="guide-intro-link" href="#/guide">使用教學</a></p>
       </section>
 
@@ -4603,6 +4607,7 @@
           <li>聖經經文：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本</a>（Living Stream Ministry）。</li>
           <li>一般韻腳資料：<a href="https://github.com/openvanilla/McBopomofo" target="_blank" rel="noopener">McBopomofo（小麥注音輸入法）詞庫</a>，MIT 授權。</li>
           <li>更完整的線上韻腳查詢：<a href="https://infoqme.com/yung/" target="_blank" rel="noopener">韻腳大師</a>。</li>
+          <li>字型（LXGW WenKai TC、Noto Serif TC）、古文字印章與底紋等完整授權與致謝名單見 <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>。</li>
         </ul>
 
         <h2>版本</h2>

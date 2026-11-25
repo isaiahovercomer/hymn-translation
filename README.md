@@ -113,3 +113,4 @@ bash scripts/refresh.sh --wait-progress  # 輪詢註解進度，完成後再等�
 - 歌詞來源：[hymnal.net](https://www.hymnal.net/)（Living Stream Ministry 水流職事站）
 - 經文來源：[聖經恢復本](https://www.lsm.org/)（Living Stream Ministry）
 - 翻譯註解由 AI 協助產生並經部分檢核，只供翻譯研究參考，非官方定譯。
+- 字型、古文字圖像與第三方詞庫授權詳見 [CREDITS.md](CREDITS.md)。
