@@ -1376,6 +1376,7 @@
     sourceText: '',
     direction: '',
     counts: null,
+    title: '',
     rounds: [],
     activeIdx: 0,
     markMode: false,
@@ -1390,12 +1391,14 @@
         sourceText: transSession.sourceText,
         direction: transSession.direction,
         counts: transSession.counts,
+        title: transSession.title || '',
         activeIdx: transSession.activeIdx,
         rounds: transSession.rounds.map(r => ({
           round: r.round,
           result: r.result,
           meta: {
             direction: r.meta && r.meta.direction || '',
+            title: r.meta && r.meta.title || '',
             refs: r.meta && Array.isArray(r.meta.refs) ? r.meta.refs : [],
             prompt: r.meta && r.meta.prompt || '',
             stanzaStarts: r.meta && Array.isArray(r.meta.stanzaStarts) ? r.meta.stanzaStarts : [],
@@ -1988,8 +1991,11 @@
     });
     if (curStanza.length) stanzas.push(curStanza);
 
+    const extractedTitle = String(
+      (opts.title != null ? opts.title : (meta.title != null ? meta.title : transSession.title)) || ''
+    ).trim();
     const firstSrc = lines[0] && lines[0].src ? String(lines[0].src).trim() : '';
-    const titleText = firstSrc || '詩歌初譯';
+    const titleText = extractedTitle || firstSrc || '詩歌初譯';
 
     const cssWidth = 1080;
     const scale = 2;
@@ -2506,6 +2512,32 @@
     }
   };
 
+  const STANZA_LABEL_LINE_RE = /^\s*([一二三四五六七八九十]+[、.．]|\d+[.、．]?|副歌|Chorus|Refrain)\s*$/i;
+
+  function parseHttpUrl(raw) {
+    const trimmed = String(raw == null ? '' : raw).trim();
+    if (!trimmed || /\s/.test(trimmed)) return null;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+      return u;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function cleanExtractedLyrics(rawText) {
+    const lines = String(rawText == null ? '' : rawText)
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .filter(line => !STANZA_LABEL_LINE_RE.test(line))
+      .map(line => (line.trim() === '' ? '' : line));
+    return lines
+      .join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/^\n+|\n+$/g, '');
+  }
+
   function renderHome() {
     setTitle('詩歌初譯');
     setActiveNav('home');
@@ -2519,6 +2551,13 @@
       <section class="card tool-card">
         <div class="tool-field">
           <label for="hymn-text">詩歌原文</label>
+          <div class="url-import-wrap">
+            <div class="url-import-row">
+              <input id="hymn-url" type="url" class="url-import-input" placeholder="或貼上詩歌網址，例如 hymnal.net 或部落格文章" aria-label="詩歌網址" autocomplete="off">
+              <button type="button" class="btn btn-secondary url-import-btn" id="hymn-url-btn">擷取歌詞</button>
+            </div>
+            <div class="url-import-status" id="hymn-url-status" role="status" aria-live="polite"></div>
+          </div>
           <textarea id="hymn-text" class="hymn-input" placeholder="在此貼上詩歌。空行代表新的一節。&#10;&#10;O Jesus Christ, grow Thou in me,&#10;And all things else recede;..."></textarea>
         </div>
 
@@ -2559,6 +2598,9 @@
       </div>
     `;
 
+    const urlInput = document.getElementById('hymn-url');
+    const urlBtn = document.getElementById('hymn-url-btn');
+    const urlStatus = document.getElementById('hymn-url-status');
     const ta = document.getElementById('hymn-text');
     const dirSel = document.getElementById('trans-direction');
     const countsInput = document.getElementById('note-counts');
@@ -2575,8 +2617,10 @@
       prompt: '',
       result: null,
       stanzaStarts: [],
+      extractedTitle: '',
       abort: null,
-      busy: false
+      busy: false,
+      extracting: false
     };
 
     function currentDirection() {
@@ -2585,6 +2629,9 @@
 
     function refresh() {
       const text = ta.value;
+      if (!text.trim()) {
+        state.extractedTitle = '';
+      }
       const detected = detectDirection(text);
       const content = translationContentLines(text);
       const dir = dirSel.value === 'auto' ? detected : dirSel.value;
@@ -2622,8 +2669,97 @@
     }
 
     ta.addEventListener('input', refresh);
+    ta.addEventListener('paste', (ev) => {
+      const clip = ev.clipboardData || window.clipboardData;
+      if (!clip) return;
+      const pasted = clip.getData('text');
+      const parsed = parseHttpUrl(pasted);
+      if (!parsed) return;
+      ev.preventDefault();
+      urlInput.value = pasted.trim();
+      urlStatus.classList.remove('is-error');
+      urlStatus.textContent = '偵測到網址，按「擷取歌詞」從網頁取得內容';
+    });
     dirSel.addEventListener('change', refresh);
     countsInput.addEventListener('input', refresh);
+
+    async function handleUrlExtract() {
+      if (state.extracting || state.busy) return;
+      const raw = urlInput.value.trim();
+      const parsed = parseHttpUrl(raw);
+      if (!parsed) {
+        urlStatus.classList.add('is-error');
+        urlStatus.textContent = raw
+          ? '網址格式不正確，僅支援 http:// 或 https:// 網址。'
+          : '請先貼上詩歌網址（限 http:// 或 https://）。';
+        urlInput.focus();
+        return;
+      }
+
+      state.extracting = true;
+      urlBtn.disabled = true;
+      urlStatus.classList.remove('is-error');
+      urlStatus.innerHTML = '<span class="spinner"></span>擷取中…';
+
+      try {
+        const res = await fetch(`${API_BASE}/api/extract`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: parsed.href })
+        });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_) {
+          data = null;
+        }
+        if (!res.ok) {
+          const serverMsg = data && (data.error || data.message);
+          const fallback = res.status === 429
+            ? '請求過於頻繁，請稍後再試，或改為直接貼上歌詞'
+            : '擷取失敗，請改為直接貼上歌詞';
+          throw new Error(serverMsg ? String(serverMsg) : fallback);
+        }
+        const cleaned = cleanExtractedLyrics(data && data.text);
+        if (!cleaned) {
+          const serverMsg = data && (data.error || data.message);
+          throw new Error(serverMsg ? String(serverMsg) : '擷取失敗，請改為直接貼上歌詞');
+        }
+
+        const site = String((data && data.site) || '').trim() || parsed.hostname;
+        const title = String((data && data.title) || '').trim();
+        const respUrl = parseHttpUrl(data && data.url);
+        const sourceHref = respUrl ? respUrl.href : parsed.href;
+
+        state.extractedTitle = title;
+        ta.value = cleaned;
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+
+        urlStatus.classList.remove('is-error');
+        if (title) {
+          urlStatus.innerHTML = `已從 ${esc(site)} 擷取「<a href="${esc(sourceHref)}" target="_blank" rel="noopener">${esc(title)}</a>」，請確認或修改內容後再按「產生初譯」。`;
+        } else {
+          urlStatus.innerHTML = `已從 <a href="${esc(sourceHref)}" target="_blank" rel="noopener">${esc(site)}</a> 擷取歌詞，請確認或修改內容後再按「產生初譯」。`;
+        }
+      } catch (err) {
+        urlStatus.classList.add('is-error');
+        const msg = (err && err.message && err.name !== 'TypeError')
+          ? String(err.message)
+          : '擷取失敗，請改為直接貼上歌詞';
+        urlStatus.textContent = msg;
+      } finally {
+        state.extracting = false;
+        urlBtn.disabled = state.busy;
+      }
+    }
+
+    urlBtn.addEventListener('click', handleUrlExtract);
+    urlInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        handleUrlExtract();
+      }
+    });
 
     function syncOfflineNotice() {
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -2644,6 +2780,7 @@
       generateBtn.disabled = busy || offline;
       promptBtn.disabled = busy;
       dirSel.disabled = busy;
+      urlBtn.disabled = busy || state.extracting;
       const retransBtn = document.getElementById('retranslate-btn');
       if (retransBtn && transSession.activeIdx === transSession.rounds.length - 1) {
         retransBtn.disabled = busy || offline;
@@ -2825,8 +2962,10 @@
         }
 
         state.result = data;
+        const roundTitle = state.extractedTitle || (isRetranslate ? (transSession.title || '') : '');
         const roundMeta = {
           direction: dir,
+          title: roundTitle,
           refs: builtRefs,
           prompt: builtPrompt,
           stanzaStarts: state.stanzaStarts,
@@ -2847,6 +2986,7 @@
           transSession.sourceText = text;
           transSession.direction = dir;
           transSession.counts = counts.values || null;
+          transSession.title = roundTitle;
           transSession.rounds = [{
             round: 1,
             result: data,
@@ -2894,6 +3034,8 @@
       transSession.activeIdx = Math.max(0, Math.min(saved.rounds.length - 1, Number(saved.activeIdx) || 0));
       transSession.markMode = false;
       const curMeta = saved.rounds[transSession.activeIdx].meta || {};
+      transSession.title = saved.title || curMeta.title || '';
+      state.extractedTitle = transSession.title;
       state.refs = curMeta.refs || [];
       state.candidates = curMeta.candidates || [];
       state.prompt = curMeta.prompt || '';
@@ -4329,6 +4471,7 @@
         <h2>詩歌初譯</h2>
         <ol>
           <li><strong>貼上原文</strong>：在首頁輸入框貼上中文或英文詩歌，以<strong>空行分隔各節</strong>。下方會即時顯示逐行原文與每行的中文字數或英文音節數。</li>
+          <li><strong>從網址擷取歌詞</strong>：也可在原文輸入框上方貼上詩歌網址（例如 hymnal.net 或部落格文章，或直接將網址貼到原文框），按「擷取歌詞」自動帶入並整理詩節；確認或修改內容後再按「產生初譯」。</li>
           <li><strong>自動判斷方向</strong>：預設為「自動判斷」，會依原文語言決定「英譯中」或「中譯英」；若原文混有中英文，也可手動切換方向。</li>
           <li><strong>每行音符數（選填）</strong>：若旋律的音符數與原文不同，可在「每行音符數」欄位以逗號分隔輸入（例如 <code>8,6,8,6</code>），數量必須與原文的<strong>非空行數相同</strong>；留空則沿用原文音節或字數。</li>
           <li><strong>產生初譯</strong>：按下「產生初譯」後，系統會先檢索站內語料庫，再呼叫語言模型生成初稿，大約需要 <strong>10–60 秒</strong>。</li>

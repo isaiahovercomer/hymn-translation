@@ -564,6 +564,55 @@ h3 {
   background: color-mix(in srgb, var(--surface) 86%, var(--bg-deep));
 }
 
+.url-import-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.25rem;
+}
+
+.url-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.url-import-input {
+  flex: 1 1 11rem;
+  min-width: 0;
+  font-size: 0.88rem;
+  padding: 0.42rem 0.62rem;
+}
+
+.url-import-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  padding: 0.42rem 0.82rem;
+}
+
+.url-import-status {
+  font-size: 0.83rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.url-import-status:empty {
+  display: none;
+}
+
+.url-import-status.is-error {
+  color: var(--err-text);
+}
+
+.url-import-status .spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  vertical-align: -0.15em;
+}
+
 .trans-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1125,6 +1174,7 @@ mark {
 input[type="text"],
 input[type="search"],
 input[type="number"],
+input[type="url"],
 select,
 textarea {
   font-family: inherit;
@@ -1141,6 +1191,7 @@ textarea {
 input[type="text"]:focus,
 input[type="search"]:focus,
 input[type="number"]:focus,
+input[type="url"]:focus,
 select:focus,
 textarea:focus {
   border-color: var(--accent);
