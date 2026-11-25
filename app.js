@@ -2535,7 +2535,9 @@
     const strategy = typeof result.strategy === 'string' ? result.strategy : '';
     const attempts = Math.max(0, Math.round(Number(result.attempts) || 0));
     if (strategy === 'stanza' || strategy === 'hymn') {
-      html += `<div class="trans-strategy-status" role="status"><span>${esc(t(strategy === 'hymn' ? 'trans.strategyHymn' : 'trans.strategyStanza', { n: fmtNum(attempts) }))}</span></div>`;
+      const reasons = Array.isArray(result.regen_reasons) ? result.regen_reasons : [];
+      const reasonText = reasons.map((r) => (r === 'rhyme' ? t('trans.reasonRhyme') : r === 'rejected' ? t('trans.reasonRejected') : '')).filter(Boolean).join(t('trans.reasonSep'));
+      html += `<div class="trans-strategy-status" role="status"><span>${esc(t(strategy === 'hymn' ? 'trans.strategyHymn' : 'trans.strategyStanza', { n: fmtNum(attempts) }))}${reasonText ? esc(t('trans.reasonWrap', { r: reasonText })) : ''}</span></div>`;
     }
     if (strategy === 'line_patch') {
       const patched = formatPatchedLines(result.patched_lines);
