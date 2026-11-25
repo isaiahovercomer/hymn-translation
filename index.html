@@ -43,6 +43,28 @@
           for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', c);
         }
       } catch (e) {}
+      try {
+        var lang = '';
+        var qs = new URLSearchParams(location.search || '');
+        var q = (qs.get('lang') || '').toLowerCase();
+        if (q === 'en' || q.indexOf('en-') === 0) lang = 'en';
+        else if (q === 'zh' || q.indexOf('zh-') === 0) lang = 'zh-Hant';
+        if (!lang) {
+          var saved = (localStorage.getItem('hymn-lang') || '').toLowerCase();
+          if (saved === 'en' || saved.indexOf('en-') === 0) lang = 'en';
+          else if (saved === 'zh' || saved.indexOf('zh-') === 0) lang = 'zh-Hant';
+        }
+        if (!lang) {
+          var nav = (navigator.language || '').toLowerCase();
+          lang = nav.indexOf('zh') === 0 ? 'zh-Hant' : 'en';
+        }
+        document.documentElement.lang = lang;
+        document.documentElement.dataset.lang = lang;
+        if (lang === 'en') {
+          var m = document.querySelector('link[rel="manifest"]');
+          if (m) m.setAttribute('href', 'manifest-en.webmanifest');
+        }
+      } catch (e) {}
     })();
   </script>
   <link rel="preload" href="assets/fonts/wenkai-tc-hero.woff2" as="font" type="font/woff2" crossorigin>
@@ -87,10 +109,16 @@
           </div>
         </div>
       </nav>
-      <div class="theme-switcher" id="theme-switcher" role="group" aria-label="主題">
-        <button type="button" class="theme-btn" data-theme-value="system" aria-pressed="false" title="跟隨系統">系統</button>
-        <button type="button" class="theme-btn" data-theme-value="light" aria-pressed="false" title="淺色（紙墨）">淺</button>
-        <button type="button" class="theme-btn" data-theme-value="dark" aria-pressed="false" title="深色（夜墨）">深</button>
+      <div class="header-controls">
+        <div class="lang-switcher" id="language-switcher" role="group" aria-label="語言切換">
+          <button type="button" class="lang-btn" data-lang-value="zh-Hant" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn" data-lang-value="en" aria-pressed="false">EN</button>
+        </div>
+        <div class="theme-switcher" id="theme-switcher" role="group" aria-label="主題">
+          <button type="button" class="theme-btn" data-theme-value="system" aria-pressed="false" title="跟隨系統">系統</button>
+          <button type="button" class="theme-btn" data-theme-value="light" aria-pressed="false" title="淺色（紙墨）">淺</button>
+          <button type="button" class="theme-btn" data-theme-value="dark" aria-pressed="false" title="深色（夜墨）">深</button>
+        </div>
       </div>
     </div>
   </header>
@@ -108,13 +136,14 @@
         <a id="site-version" href="#/changelog" title="更新紀錄（CHANGELOG.md）">版本載入中…</a>
         <span aria-hidden="true">◇</span>
         <a id="admin-link" href="https://hymn-translation-api.isaiah-overcomer.workers.dev/admin/" target="_blank" rel="noopener">後台</a>
-        <span class="muted">（需登入）</span>
+        <span class="muted" id="admin-login-note">（需登入）</span>
       </p>
     </div>
   </footer>
 
   <script src="config.js"></script>
   <script src="md.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

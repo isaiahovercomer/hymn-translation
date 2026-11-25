@@ -367,6 +367,14 @@ a:hover {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+.header-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.lang-switcher,
 .theme-switcher {
   display: inline-flex;
   align-items: center;
@@ -378,6 +386,7 @@ a:hover {
   gap: 2px;
 }
 
+.lang-btn,
 .theme-btn {
   padding: 0.2rem 0.48rem;
   font-size: 0.78rem;
@@ -389,21 +398,31 @@ a:hover {
   background: transparent;
   color: var(--text-muted);
   white-space: nowrap;
+  cursor: pointer;
 }
 
+.lang-btn:hover,
 .theme-btn:hover {
   background: var(--surface);
   color: var(--text);
 }
 
+.lang-btn.active,
 .theme-btn.active {
   background: var(--accent);
   color: var(--accent-text);
 }
 
+.lang-btn.active:hover,
 .theme-btn.active:hover {
   background: var(--accent-hover);
   color: var(--accent-text);
+}
+
+:root[data-lang="en"] .result-en,
+:root[data-lang="en"] .verse-en,
+:root[data-lang="en"] .ref-item .ref-en {
+  font-style: normal;
 }
 
 /* Layout */
@@ -1474,18 +1493,31 @@ tbody tr:hover {
   box-shadow: var(--shadow);
 }
 
-.hymn-title-zh {
+.hymn-title-zh,
+.hymn-title-primary {
   font-size: 1.55rem;
   margin: 0 0 0.25rem;
 }
 
-.hymn-title-en {
+.hymn-title-en,
+.hymn-title-secondary {
   font-size: 1.08rem;
   font-weight: 500;
   color: var(--text-muted);
   font-family: var(--font-en);
   font-style: italic;
   margin: 0 0 0.75rem;
+}
+
+:root[data-lang="en"] .hymn-title-primary {
+  font-family: var(--font-en);
+  font-style: normal;
+  font-size: 1.48rem;
+}
+
+:root[data-lang="en"] .hymn-title-secondary {
+  font-family: var(--font-serif);
+  font-style: normal;
 }
 
 .meta-list {
@@ -1554,9 +1586,13 @@ tbody tr:hover {
   min-width: 0;
 }
 
-.bilingual-row .bilingual-cell:nth-child(2) .line-text {
+.bilingual-row .bilingual-cell-en .line-text {
   font-family: var(--font-en);
   font-style: italic;
+}
+
+:root[data-lang="en"] .bilingual-row .bilingual-cell-en .line-text {
+  font-style: normal;
 }
 
 .line-text {
@@ -2340,6 +2376,19 @@ tbody tr:hover {
   margin: 0.1rem 0;
 }
 
+:root[data-lang="en"] .basis-item-en {
+  color: var(--text);
+  font-style: normal;
+  font-size: 0.9rem;
+  margin: 0.15rem 0;
+}
+
+:root[data-lang="en"] .basis-item-zh {
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  margin: 0.1rem 0;
+}
+
 .basis-item-context {
   color: var(--text-muted);
   font-size: 0.78rem;
@@ -2537,6 +2586,9 @@ tbody tr:hover {
     order: 1;
     margin-right: auto;
     gap: 0.4rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    white-space: normal;
   }
 
   .brand-seal {
@@ -2559,16 +2611,13 @@ tbody tr:hover {
   }
 
   .brand-name {
-    font-size: 0.95rem;
-    letter-spacing: 0.04em;
-  }
-
-  .theme-switcher {
-    order: 2;
+    font-size: 0.94rem;
+    letter-spacing: 0.03em;
+    line-height: 1.25;
   }
 
   .nav-toggle {
-    order: 3;
+    order: 2;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2583,6 +2632,16 @@ tbody tr:hover {
     border-radius: 3px;
     cursor: pointer;
     white-space: nowrap;
+  }
+
+  .header-controls {
+    order: 3;
+    flex-basis: 100%;
+    width: 100%;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    padding-top: 0.2rem;
+    border-top: 1px dashed var(--border);
   }
 
   .nav-toggle:hover {
@@ -2696,7 +2755,7 @@ tbody tr:hover {
     grid-template-columns: 2rem 1fr;
   }
 
-  .verse-row .verse-en {
+  .verse-row > :nth-child(3) {
     grid-column: 2;
     color: var(--text-muted);
     font-size: 0.92rem;
@@ -2778,9 +2837,10 @@ tbody tr:hover {
   }
 
   .brand-name {
-    font-size: 0.96rem;
+    font-size: 0.9rem;
   }
 
+  .lang-btn,
   .theme-btn {
     padding: 0.18rem 0.38rem;
     font-size: 0.75rem;

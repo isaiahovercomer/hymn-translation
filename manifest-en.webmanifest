@@ -1,0 +1,33 @@
+{
+  "name": "Hymn Translation Studio",
+  "short_name": "Hymn Studio",
+  "description": "Paste a Chinese or English hymn to draft a singable translation grounded in the Recovery hymn corpus, with bilingual search, rhyme lookup, and the Recovery Version Bible.",
+  "lang": "en",
+  "start_url": "./?lang=en#/",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "background_color": "#f5efe3",
+  "theme_color": "#9b3a26",
+  "categories": ["education", "books"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
