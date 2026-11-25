@@ -54,10 +54,7 @@
           if (saved === 'en' || saved.indexOf('en-') === 0) lang = 'en';
           else if (saved === 'zh' || saved.indexOf('zh-') === 0) lang = 'zh-Hant';
         }
-        if (!lang) {
-          var nav = (navigator.language || '').toLowerCase();
-          lang = nav.indexOf('zh') === 0 ? 'zh-Hant' : 'en';
-        }
+        if (!lang) lang = 'zh-Hant';
         document.documentElement.lang = lang;
         document.documentElement.dataset.lang = lang;
         if (lang === 'en') {
@@ -119,8 +116,8 @@
           </div>
         </div>
       </nav>
+      <div class="account-chip" id="account-chip"></div>
       <div class="header-controls">
-        <div class="account-chip" id="account-chip"></div>
         <div class="lang-switcher" id="language-switcher" role="group" aria-label="語言切換">
           <button type="button" class="lang-btn" data-lang-value="zh-Hant" aria-pressed="false">中文</button>
           <button type="button" class="lang-btn" data-lang-value="en" aria-pressed="false">EN</button>

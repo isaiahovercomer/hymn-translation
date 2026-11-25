@@ -25,13 +25,9 @@
       if (saved) return saved;
     } catch (_) {}
 
-    try {
-      const navLang = (navigator.language || (Array.isArray(navigator.languages) && navigator.languages[0]) || '').toLowerCase();
-      if (navLang.startsWith('zh')) return LANG_ZH;
-      return LANG_EN;
-    } catch (_) {
-      return LANG_ZH;
-    }
+    // Default to Traditional Chinese for all visitors.
+    // Only an explicit choice (?lang= or a saved hymn-lang value) may switch to English.
+    return LANG_ZH;
   }
 
   let currentLang = detectInitialLang();
