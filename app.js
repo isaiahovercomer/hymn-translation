@@ -123,7 +123,7 @@
   }
 
   function versionLabel(info) {
-    if (!info || !info.version) return '版本未知';
+    if (!info || !info.version) return '版本資料載入中';
     return `v${info.version}${info.date ? `（${info.date}）` : ''}`;
   }
 
@@ -132,9 +132,10 @@
     const adminEl = document.getElementById('admin-link');
     if (adminEl) adminEl.href = ADMIN_URL;
     if (!versionEl) return;
+    versionEl.textContent = '版本資料載入中';
+    versionEl.title = '更新紀錄（CHANGELOG.md）';
     const info = await getVersionInfo();
     versionEl.textContent = versionLabel(info);
-    versionEl.title = '更新紀錄（CHANGELOG.md）';
   }
 
   function directionLabel(dir) {
@@ -963,6 +964,8 @@
     }
     html += '</div>';
 
+    html += '<p class="draft-disclaimer">這是初譯草稿，字數／音節通過不代表語意、重音或押韻已驗收；仍需人工校譯與試唱。</p>';
+
     html += '<div class="trans-table" id="trans-table">';
     html += '<div class="trans-head"><div>原文</div><div>初譯</div><div>目標</div><div>實際</div></div>';
 
@@ -984,7 +987,7 @@
     html += '</div>';
 
     if (result.rhyme) {
-      html += `<div class="result-notes"><p><strong>韻腳</strong>：${esc(typeof result.rhyme === 'string' ? result.rhyme : JSON.stringify(result.rhyme))}</p></div>`;
+      html += `<div class="result-notes"><p><strong>韻腳</strong>：<span class="rhyme-caution">模型建議（待核對）</span>${esc(typeof result.rhyme === 'string' ? result.rhyme : JSON.stringify(result.rhyme))}</p></div>`;
     }
     if (result.notes) {
       const notes = Array.isArray(result.notes) ? result.notes : [result.notes];
@@ -1413,10 +1416,10 @@
     const params = searchParamsFromHash();
     const initial = {
       q: params.get('q') || '',
-      scope: params.get('scope') || 'both',
-      zh: params.get('zh') || '',
-      en: params.get('en') || '',
-      align: params.get('align') || 'all',
+      scope: params.get('scope') || params.get('f') || 'both',
+      zh: params.get('zh') || params.get('zc') || '',
+      en: params.get('en') || params.get('es') || '',
+      align: params.get('align') || (params.get('src') === 'p' ? 'p' : 'all'),
       dir: params.get('dir') || 'all'
     };
 
@@ -2173,8 +2176,7 @@
         </div>
 
         <div class="credit-line">
-          <p>一般韻腳資料：<a href="https://github.com/openvanilla/McBopomofo" target="_blank" rel="noopener">McBopomofo（小麥注音輸入法）詞庫</a>，MIT 授權。</p>
-          <p>更完整的線上韻腳查詢：<a href="https://infoqme.com/yung/" target="_blank" rel="noopener">韻腳大師</a>（另有 2–4 押的多重查詢）。</p>
+          <p><a href="https://infoqme.com/yung/" target="_blank" rel="noopener">韻腳大師</a>未提供可重製授權，本站以連結整合；本地一般韻腳改用 MIT 授權 McBopomofo 詞庫。</p>
         </div>
       </div>
     `;
