@@ -1225,6 +1225,8 @@ button:disabled, .btn:disabled {
 
 /* Badges and marks */
 .badge {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-block;
   font-size: 0.74rem;
   padding: 0.08rem 0.46rem;
@@ -1232,6 +1234,10 @@ button:disabled, .btn:disabled {
   font-weight: 600;
   white-space: nowrap;
   vertical-align: middle;
+}
+
+a.badge {
+  white-space: normal;
 }
 
 .badge-en-zh {
