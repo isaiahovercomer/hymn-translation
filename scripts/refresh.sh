@@ -71,6 +71,7 @@ if [[ -n "$(git status --porcelain data)" ]]; then
     (
       cd "$WORKER_DIR"
       git pull --ff-only -q origin main
+      python3 scripts/build_handbook_digests.py
       python3 build_admin.py
       PATH="/home/box/.local/node22/bin:$PATH" npx wrangler deploy
     )

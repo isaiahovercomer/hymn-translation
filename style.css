@@ -62,7 +62,7 @@
   --watermark-opacity: 0.09;
   --tour-overlay: rgba(28, 20, 12, 0.55);
   --radius: 6px;
-  --font-serif: "Noto Serif TC", "Source Han Serif TC", "Songti TC", "PMingLiU", "MingLiU", Georgia, "Times New Roman", serif;
+  --font-serif: "Songti TC", "PMingLiU", "MingLiU", "Noto Serif TC", "Noto Serif CJK TC", "Source Han Serif TC", Georgia, "Times New Roman", serif;
   --font-hero: "Cormorant Garamond", "GenWanMin 2 TW SB", var(--font-serif);
   --font-en: Georgia, "Times New Roman", "Noto Serif TC", serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -3191,6 +3191,14 @@ tbody tr:hover {
     font-size: 0.9rem;
   }
 
+  :root[data-lang="en"] .brand-name {
+    font-size: 0.82rem;
+    letter-spacing: 0.01em;
+    overflow: visible;
+    text-overflow: unset;
+    white-space: nowrap;
+  }
+
   .lang-btn,
   .theme-btn {
     padding: 0.18rem 0.38rem;
@@ -4905,4 +4913,24 @@ tbody tr:hover {
     font-size: 0.82rem;
     padding: 0.36rem 0.65rem;
   }
+}
+
+
+.badge-review-pending {
+  background: #f3e2c2;
+  color: #7a4a12;
+}
+.badge-review-approved {
+  background: #dcebd8;
+  color: #2a5a28;
+}
+.badge-review-rejected {
+  background: #f3d8d4;
+  color: #7a2a22;
+}
+.review-note {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.85em;
+  color: var(--muted, #6b5b48);
 }

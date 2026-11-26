@@ -32,7 +32,7 @@
 
 ## 字型
 
-- 中文標題與站名使用 **GenWanMin 2 TW SemiBold** 子集，內文仍為 Noto Serif TC；英文標題與站名使用 **Cormorant Garamond 600**（字距 0.02em），英文內文仍為 Georgia。
+- 中文標題與站名使用 **GenWanMin 2 TW SemiBold** 子集，內文改用系統明體／宋體（Songti TC、PMingLiU 等，後備為 Noto Serif TC）；英文標題與站名使用 **Cormorant Garamond 600**（字距 0.02em），英文內文仍為 Georgia。
 - 選用理由：實際比較 WenKai、GenWanMin SemiBold／Medium、Noto Serif TC、Cormorant 500／600 與 Cinzel 後，中文以 GenWanMin SemiBold 最古典、最具書卷氣；英文以 Cormorant Garamond 600 最合適（Cinzel 過於碑刻感，WenKai 偏手寫）。字型皆為 OFL，授權與來源見 [CREDITS.md](CREDITS.md)。
 
 ## 圖示與分享預覽

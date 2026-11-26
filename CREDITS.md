@@ -15,9 +15,9 @@
 - **Noto Serif TC（思源宋體繁體）**
   - 授權：SIL Open Font License 1.1（OFL 1.1）
   - 來源：<https://fonts.google.com/noto/specimen/Noto+Serif+TC>
-  - 用途：全站中文內文與動態詩歌標題。
+  - 用途：列為系統明體／宋體之後的後備中文內文字型；本站不再從遠端載入完整字型檔。
 
-字型選擇說明：實際比較 WenKai、GenWanMin SemiBold／Medium、Noto Serif TC、Cormorant 500／600 與 Cinzel 後，中文以 GenWanMin SemiBold 最古典、最具書卷氣；英文以 Cormorant Garamond 600 最合適（Cinzel 過於碑刻感，WenKai 則偏手寫）。舊的 `wenkai-tc-hero.woff2` 仍保留在檔案中，但已不再使用或預先快取。
+字型選擇說明：實際比較 WenKai、GenWanMin SemiBold／Medium、Noto Serif TC、Cormorant 500／600 與 Cinzel 後，中文標題以 GenWanMin SemiBold 最古典、最具書卷氣；英文標題以 Cormorant Garamond 600 最合適（Cinzel 過於碑刻感，WenKai 則偏手寫）。中文內文改用系統明體／宋體，避免首次開頁下載完整遠端字型。已不再使用的 `wenkai-tc-hero.woff2` 已從套件中移除。
 
 ## 古文字圖像與印章
 

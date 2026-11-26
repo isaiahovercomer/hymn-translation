@@ -1,4 +1,4 @@
-const VERSION = '2.6.1';
+const VERSION = '2.7.0';
 const SHELL_CACHE = `hymn-v${VERSION}`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
@@ -15,6 +15,7 @@ const PRECACHE_URLS = [
   'version.json',
   'CHANGELOG.md',
   'CREDITS.md',
+  'privacy.html',
   'manifest.webmanifest',
   'manifest-en.webmanifest',
   'favicon.svg',

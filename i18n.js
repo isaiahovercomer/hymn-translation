@@ -76,7 +76,7 @@
       'theme.dark': '深',
       'theme.darkTitle': '深色（夜墨）',
 
-      'footer.lineHtml': '歌詞來源：<a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a>（Living Stream Ministry）｜經文：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本</a>｜本站只供翻譯研究參考（<a href="#/about">關於與來源</a>）',
+      'footer.lineHtml': '歌詞來源：<a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a>（Living Stream Ministry）｜經文：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本</a>｜本站只供翻譯研究參考（<a href="#/about">關於與來源</a>）｜<a href="privacy.html">隱私說明</a>',
       'footer.versionLoading': '版本資料載入中',
       'footer.versionTitle': '更新紀錄（CHANGELOG.md）',
       'footer.admin': '後台',
@@ -527,8 +527,11 @@
           <li>聖經經文：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本</a>（Living Stream Ministry）。</li>
           <li>一般韻腳資料：<a href="https://github.com/openvanilla/McBopomofo" target="_blank" rel="noopener">McBopomofo（小麥注音輸入法）詞庫</a>，MIT 授權。</li>
           <li>更完整的線上韻腳查詢：<a href="https://infoqme.com/yung/" target="_blank" rel="noopener">韻腳大師</a>。</li>
-          <li>字型（LXGW WenKai TC、Noto Serif TC）、古文字印章與底紋等完整授權與致謝名單見 <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>。</li>
+          <li>字型：中文內文使用系統明體／宋體，標題為 GenWanMin 與 Cormorant Garamond；完整授權與古文字印章、底紋致謝見 <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>。</li>
         </ul>
+
+        <h2>隱私</h2>
+        <p>本站使用 Google 或 LINE 登入以保存你的翻譯與討論。關於資料儲存、帳號綁定、匯出與刪除，請見 <a href="privacy.html">隱私說明</a>。</p>
 
         <h2>版本</h2>
         <p>目前版本：<a href="#/changelog" id="about-version">{version}</a></p>
@@ -630,9 +633,17 @@
       'auth.signedInAs': '已登入為 {name}',
       'auth.loginRequired': '請先登入以使用此功能。',
       'auth.menuAria': '帳號選單',
+      'auth.privacyLink': '隱私說明',
       'auth.loginErrorTitle': '登入或綁定未完成',
       'auth.loginErrorLink': '帳號綁定沒有完成。可能是操作逾時，或綁定連結已失效。請回到個人資料再試一次。',
       'auth.loginErrorRate': '嘗試次數過於頻繁，請稍候再登入或綁定。',
+      'auth.loginErrorState': '登入驗證已失效或已過期，請重新登入。',
+      'auth.loginErrorToken': '授權代碼交換失敗，請再試一次。',
+      'auth.loginErrorVerify': '無法向登入服務核對身分，請稍候再試。',
+      'auth.loginErrorUser': '無法讀取你的帳號資料，請再試一次。',
+      'auth.loginErrorDenied': '你取消了授權，或登入服務拒絕了這次請求。若要繼續，請再登入一次。',
+      'auth.loginErrorProvider': '登入服務暫時無法使用，請稍候再試。',
+      'auth.loginErrorConfig': '網站登入設定不完整，請稍後再試，或與站務聯絡。',
       'auth.loginErrorGeneric': '登入沒有完成，請再試一次。',
       'auth.loginErrorBack': '回到我的詩歌翻譯',
 
@@ -692,7 +703,11 @@
       'mine.finalized': '已標記為定稿',
       'mine.unfinalized': '已改回草稿',
       'mine.publicOn': '已公開到「正在翻譯的詩歌」',
+      'mine.publicPendingToast': '已送出公開申請，審核通過後才會顯示在公開區。',
       'mine.publicOff': '已改為私人',
+      'mine.reviewPending': '審核中，通過後公開',
+      'mine.reviewApproved': '已通過公開',
+      'mine.reviewRejected': '未通過',
       'mine.versionsTitle': '版本紀錄 — {title}',
       'mine.versionsEmpty': '目前沒有版本紀錄。',
       'mine.viewVersionBtn': '檢視',
@@ -893,7 +908,7 @@
       'theme.dark': 'Dark',
       'theme.darkTitle': 'Dark theme (night ink)',
 
-      'footer.lineHtml': 'Hymn texts: <a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a> (Living Stream Ministry) · Scripture: <a href="https://www.lsm.org/" target="_blank" rel="noopener">Recovery Version</a> · For translation study and reference (<a href="#/about">About &amp; sources</a>)',
+      'footer.lineHtml': 'Hymn texts: <a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a> (Living Stream Ministry) · Scripture: <a href="https://www.lsm.org/" target="_blank" rel="noopener">Recovery Version</a> · For translation study and reference (<a href="#/about">About &amp; sources</a>) · <a href="privacy.html">Privacy</a>',
       'footer.versionLoading': 'Loading version…',
       'footer.versionTitle': "What's new (CHANGELOG.md)",
       'footer.admin': 'Admin',
@@ -1344,8 +1359,11 @@
           <li>Scripture text: <a href="https://www.lsm.org/" target="_blank" rel="noopener">Recovery Version Bible</a> (Living Stream Ministry).</li>
           <li>General Mandarin rhymes: <a href="https://github.com/openvanilla/McBopomofo" target="_blank" rel="noopener">McBopomofo lexicon</a> (MIT License).</li>
           <li>External rhyme search: <a href="https://infoqme.com/yung/" target="_blank" rel="noopener">Yung Rhyme Master</a>.</li>
-          <li>Fonts (LXGW WenKai TC, Noto Serif TC), seal artwork, and full attributions are listed in <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</li>
+          <li>Fonts: body text uses the system Ming / Song serif stack; titles use GenWanMin and Cormorant Garamond. Full licences, seal artwork, and attributions are listed in <a href="CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</li>
         </ul>
+
+        <h2>Privacy</h2>
+        <p>This site uses Google or LINE sign-in to save your translations and discussions. See the <a href="privacy.html">privacy notice</a> for how we store data, link accounts, and let you export or delete them.</p>
 
         <h2>Version</h2>
         <p>Current release: <a href="#/changelog" id="about-version">{version}</a></p>
@@ -1447,9 +1465,17 @@
       'auth.signedInAs': 'Signed in as {name}',
       'auth.loginRequired': 'Please sign in to use this feature.',
       'auth.menuAria': 'Account menu',
+      'auth.privacyLink': 'Privacy',
       'auth.loginErrorTitle': 'Sign-in or linking was not completed',
       'auth.loginErrorLink': 'Account linking did not finish. The request may have expired, or the link is no longer valid. Please return to your profile and try again.',
       'auth.loginErrorRate': 'Too many attempts. Please wait a moment and try signing in or linking again.',
+      'auth.loginErrorState': 'The sign-in check expired or was no longer valid. Please sign in again.',
+      'auth.loginErrorToken': 'The authorization code could not be exchanged. Please try again.',
+      'auth.loginErrorVerify': 'We could not verify your identity with the sign-in service. Please wait a moment and try again.',
+      'auth.loginErrorUser': 'We could not read your account details. Please try again.',
+      'auth.loginErrorDenied': 'You cancelled authorization, or the sign-in service declined this request. Sign in again if you want to continue.',
+      'auth.loginErrorProvider': 'The sign-in service is temporarily unavailable. Please try again shortly.',
+      'auth.loginErrorConfig': 'Sign-in is not fully configured on this site. Please try again later, or contact the maintainer.',
       'auth.loginErrorGeneric': 'Sign-in did not finish. Please try again.',
       'auth.loginErrorBack': 'Back to My translations',
 
@@ -1508,6 +1534,10 @@
       'mine.finalized': 'Marked as Final',
       'mine.unfinalized': 'Reverted to Draft',
       'mine.publicOn': 'Now visible in “Hymns in progress”',
+      'mine.publicPendingToast': 'Submitted for review. It will appear in the public gallery once approved.',
+      'mine.reviewPending': 'Under review; public after approval',
+      'mine.reviewApproved': 'Approved and public',
+      'mine.reviewRejected': 'Not approved',
       'mine.publicOff': 'Set to private',
       'mine.versionsTitle': 'Version history — {title}',
       'mine.versionsEmpty': 'No versions recorded.',
@@ -1720,14 +1750,20 @@
     }
   }
 
+  function syncBrandName() {
+    const brandName = document.querySelector('.brand-name');
+    if (!brandName) return;
+    const useShort = currentLang === 'en' && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 420px)').matches;
+    brandName.textContent = useShort ? t('site.shortTitle') : t('site.title');
+  }
+
   function updateStaticChrome() {
     document.documentElement.lang = currentLang;
     document.documentElement.dataset.lang = currentLang;
 
     const seal = document.querySelector('.brand-seal');
     if (seal) seal.setAttribute('alt', t('site.sealAlt'));
-    const brandName = document.querySelector('.brand-name');
-    if (brandName) brandName.textContent = t('site.title');
+    syncBrandName();
 
     const navToggle = document.getElementById('nav-toggle');
     if (navToggle) navToggle.textContent = t('nav.menu');
@@ -2327,6 +2363,13 @@
         <p>頁尾會顯示目前版本號，點選可進入<a href="#/changelog">更新紀錄頁</a>查看歷次異動。當網站發佈新版本時，畫面右下角會出現「網站已更新到新版本」提示，點選「重新整理」即可套用最新版。</p>
       </section>
     `;
+  }
+
+  if (typeof window !== 'undefined' && !window.__hymnBrandResizeBound) {
+    window.__hymnBrandResizeBound = true;
+    window.addEventListener('resize', () => {
+      try { syncBrandName(); } catch (_) {}
+    });
   }
 
   window.__hymnI18n = {

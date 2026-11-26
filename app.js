@@ -1923,13 +1923,9 @@
 
   async function buildRefsForText(text, direction) {
     const dir = direction || detectDirection(text);
-    let refs = [];
-    try {
-      refs = await retrieveSimilarRefs(text, dir, 40);
-    } catch (_) {
-      refs = [];
-    }
-    return { refs, direction: dir };
+    // Official line pairs are looked up server-side (official_line_refs).
+    // Do not download data/lines.json just to start a translation.
+    return { refs: [], direction: dir };
   }
 
 
@@ -3537,6 +3533,12 @@
     html += `<div class="public-toggle-wrap" style="margin-top:0.55rem">`;
     html += `<label class="public-toggle-label${loggedIn ? '' : ' disabled'}"><input type="checkbox" id="result-public-toggle"${isPublic ? ' checked' : ''}${loggedIn ? '' : ' disabled'}> ${esc(t('trans.publicToggle'))}</label>`;
     if (!loggedIn) html += `<span class="muted small">（${esc(t('trans.publicLoginHint'))}）</span>`;
+    else {
+      const badge = reviewBadgeHtml(transSession.project);
+      const note = reviewNoteHtml(transSession.project);
+      if (badge || note) html += `<span id="result-review-status"> ${badge}${note}</span>`;
+      else html += `<span id="result-review-status"></span>`;
+    }
     html += '</div>';
     if (effectiveEditMode) {
       html += `<p class="retrans-hint">${esc(t('trans.editHint'))}</p>`;
@@ -3813,9 +3815,12 @@
         saveRoundsSession();
         if (transSession.project.cloud_id) {
           try {
-            await ACC.patchCloudMeta(transSession.project.cloud_id, { is_public: nextPublic });
-            if (transSession.project.client_id) ACC.updateLocalMeta(transSession.project.client_id, { is_public: nextPublic });
-            showBriefToast(nextPublic ? t('mine.publicOn') : t('mine.publicOff'));
+            const updated = await ACC.patchCloudMeta(transSession.project.cloud_id, { is_public: nextPublic });
+            applyProjectReview(transSession.project, updated);
+            if (transSession.project.client_id) ACC.updateLocalMeta(transSession.project.client_id, { is_public: nextPublic, review_status: transSession.project.review_status });
+            const slot = document.getElementById('result-review-status');
+            if (slot) slot.innerHTML = ' ' + reviewBadgeHtml(transSession.project) + reviewNoteHtml(transSession.project);
+            showBriefToast(toastForPublicChange(transSession.project, nextPublic));
           } catch (err) {
             publicToggle.checked = !nextPublic;
             transSession.project.is_public = !nextPublic;
@@ -4895,6 +4900,49 @@
     return new URLSearchParams(hash.slice(qIndex + 1));
   }
 
+  async function searchLinesViaApi(form, offset, limit) {
+    const base = (window.HYMN_CONFIG && window.HYMN_CONFIG.API_BASE) || '';
+    if (!base) throw new Error('no api');
+    const params = new URLSearchParams();
+    const q = String(form.q || '').trim();
+    if (q) params.set('q', q.slice(0, 100));
+    if (form.scope && form.scope !== 'both') params.set('scope', form.scope);
+    if (String(form.zh || '').trim()) params.set('zh', String(form.zh).trim());
+    if (String(form.en || '').trim()) params.set('en', String(form.en).trim());
+    if (form.dir && form.dir !== 'all') params.set('direction', form.dir);
+    params.set('limit', String(limit || 50));
+    params.set('offset', String(offset || 0));
+    const res = await fetch(base.replace(/\/$/, '') + '/api/search/lines?' + params.toString(), {
+      headers: { Accept: 'application/json' }
+    });
+    if (!res.ok) {
+      const err = new Error('search ' + res.status);
+      err.status = res.status;
+      throw err;
+    }
+    const data = await res.json();
+    if (data && data.error && !Array.isArray(data.items)) {
+      throw new Error(data.error);
+    }
+    return data;
+  }
+
+  function normalizeApiLine(item) {
+    return {
+      en: item && item.en ? item.en : '',
+      zh: item && item.zh ? item.zh : '',
+      title: item && item.title ? item.title : '',
+      hymn: item && item.hymn ? item.hymn : '',
+      direction: item && item.direction ? item.direction : 'unknown',
+      zc: item && item.zc != null ? item.zc : 0,
+      es: item && item.es != null ? item.es : 0,
+      src: 'p',
+      h: null,
+      s: null,
+      n: null
+    };
+  }
+
   function renderSearch() {
     setTitle(t('search.pageTitle'));
     setActiveNav('search');
@@ -5026,30 +5074,23 @@
       } catch (_) {}
     }
 
-    function runSearch() {
-      const form = readForm();
-      syncUrl(form);
-      const parsed = parseQuery(form.q);
-      state.parsed = parsed;
-      const zhRange = parseRange(form.zh);
-      const enRange = parseRange(form.en);
-      const hasQuery = form.q.trim() !== '';
-      const hasFilter = Boolean(zhRange || enRange || form.align !== 'all' || form.dir !== 'all');
-
-      const token = ++state.token;
-
-      if (!hasQuery && !hasFilter) {
-        state.filtered = [];
-        state.shown = 0;
-        summaryEl.textContent = t('search.promptStart');
+    function renderTitleMatches(parsed) {
+      const titleMatches = hymnTitleMatches(parsed, state.hymns);
+      if (titleMatches.length) {
+        let th = `<div class="title-matches"><div class="title-matches-box"><h2>${esc(t('search.titleMatches'))}</h2><div class="title-match-list">`;
+        for (const item of titleMatches) {
+          th += `<a class="badge" href="#/hymn/${esc(item.key)}">${esc(hymnPrimaryTitle(item, item.key))}</a>`;
+        }
+        th += '</div></div></div>';
+        titlesEl.innerHTML = th;
+      } else {
         titlesEl.innerHTML = '';
-        resultsEl.innerHTML = '';
-        moreWrap.hidden = true;
-        return;
       }
+    }
 
+    function filterLocalLines(form, parsed, zhRange, enRange) {
       const filtered = [];
-      const allLines = state.lines.items;
+      const allLines = (state.lines && state.lines.items) || [];
       for (let i = 0; i < allLines.length; i++) {
         const item = allLines[i];
         if (zhRange && !inRange(item.zc, zhRange)) continue;
@@ -5074,28 +5115,99 @@
         if (!matchLine(parsed, lineZhNorm, lineEnLower)) continue;
         filtered.push(item);
       }
+      return filtered;
+    }
 
-      if (token !== state.token) return;
+    function applyLocalResults(form, parsed, zhRange, enRange) {
+      const filtered = filterLocalLines(form, parsed, zhRange, enRange);
+      state.source = 'local';
+      state.total = filtered.length;
+      state.hasMore = false;
       state.filtered = filtered;
       state.shown = Math.min(state.pageSize, filtered.length);
-
       summaryEl.innerHTML = t('search.foundHtml', { count: fmtNum(filtered.length) });
       if (zhRange) summaryEl.innerHTML += esc(t('search.summaryZh', { val: form.zh }));
       if (enRange) summaryEl.innerHTML += esc(t('search.summaryEn', { val: form.en }));
+      renderTitleMatches(parsed);
+      renderResults();
+    }
 
-      const titleMatches = hymnTitleMatches(parsed, state.hymns);
-      if (titleMatches.length) {
-        let th = `<div class="title-matches"><div class="title-matches-box"><h2>${esc(t('search.titleMatches'))}</h2><div class="title-match-list">`;
-        for (const item of titleMatches) {
-          th += `<a class="badge" href="#/hymn/${esc(item.key)}">${esc(hymnPrimaryTitle(item, item.key))}</a>`;
-        }
-        th += '</div></div></div>';
-        titlesEl.innerHTML = th;
-      } else {
+    async function ensureLocalLines() {
+      if (state.lines) return state.lines;
+      state.lines = await loadLines();
+      return state.lines;
+    }
+
+    async function runSearch() {
+      const form = readForm();
+      syncUrl(form);
+      const parsed = parseQuery(form.q);
+      state.parsed = parsed;
+      const zhRange = parseRange(form.zh);
+      const enRange = parseRange(form.en);
+      const hasQuery = form.q.trim() !== '';
+      const hasFilter = Boolean(zhRange || enRange || form.align !== 'all' || form.dir !== 'all');
+
+      const token = ++state.token;
+
+      if (!hasQuery && !hasFilter) {
+        state.filtered = [];
+        state.shown = 0;
+        state.source = 'api';
+        state.total = 0;
+        state.hasMore = false;
+        summaryEl.textContent = t('search.promptStart');
         titlesEl.innerHTML = '';
+        resultsEl.innerHTML = '';
+        moreWrap.hidden = true;
+        return;
       }
 
-      renderResults();
+      summaryEl.textContent = t('search.loading');
+
+      const useLocal = form.align === 'fuzzy';
+      if (!useLocal) {
+        try {
+          const data = await searchLinesViaApi(form, 0, state.pageSize);
+          if (token !== state.token) return;
+          const items = (data.items || []).map(normalizeApiLine);
+          state.source = 'api';
+          state.total = Number(data.total) || items.length;
+          state.hasMore = Boolean(data.has_more);
+          state.filtered = items;
+          state.shown = items.length;
+          summaryEl.innerHTML = t('search.foundHtml', { count: fmtNum(state.total) });
+          if (zhRange) summaryEl.innerHTML += esc(t('search.summaryZh', { val: form.zh }));
+          if (enRange) summaryEl.innerHTML += esc(t('search.summaryEn', { val: form.en }));
+          renderTitleMatches(parsed);
+          renderResults();
+          return;
+        } catch (_) {
+          // Worker unreachable: fall back to the local official index.
+        }
+      }
+
+      try {
+        await ensureLocalLines();
+        if (token !== state.token) return;
+        applyLocalResults(form, parsed, zhRange, enRange);
+      } catch (err) {
+        if (token !== state.token) return;
+        summaryEl.textContent = '';
+        resultsEl.innerHTML = `<div class="empty-state">${esc(t('search.loadFailed', { msg: err && err.message ? err.message : String(err) }))}</div>`;
+        moreWrap.hidden = true;
+      }
+    }
+
+    function hymnForLine(item) {
+      if (!item) return null;
+      if (item.h != null && state.hymns && state.hymns.items && state.hymns.items[item.h]) {
+        return state.hymns.items[item.h];
+      }
+      if (item.hymn && state.hymns && state.hymns.byKey) {
+        return state.hymns.byKey.get(item.hymn) || null;
+      }
+      return null;
     }
 
     function renderResults() {
@@ -5108,12 +5220,12 @@
 
       let html = '<div class="result-list">';
       for (const item of list) {
-        const hymn = state.hymns.items[item.h];
+        const hymn = hymnForLine(item);
         const zhHtml = `<div class="result-zh">${highlightSearchText(item.zh, state.parsed, 'zh')}</div>`;
         const enHtml = `<div class="result-en">${highlightSearchText(item.en, state.parsed, 'en')}</div>`;
         const [firstLine, secondLine] = parallelPair(zhHtml, enHtml);
-        const title = hymn ? hymnPrimaryTitle(hymn, hymn.key) : '';
-        const key = hymn ? hymn.key : '';
+        const key = hymn ? hymn.key : (item.hymn || '');
+        const title = hymn ? hymnPrimaryTitle(hymn, key) : (item.title || key);
         html += '<div class="result-item">';
         html += '<div class="result-lines">';
         html += firstLine + secondLine;
@@ -5121,37 +5233,64 @@
         html += '<div class="result-meta">';
         if (key) html += `<a href="#/hymn/${esc(key)}">${esc(title)}</a>`;
         else html += esc(title);
-        html += ` <span class="muted">· ${esc(formatStanzaLabel(item.s))} · ${esc(t('search.lineNum', { n: item.n }))}</span>`;
+        if (item.s != null && item.n != null) {
+          html += ` <span class="muted">· ${esc(formatStanzaLabel(item.s))} · ${esc(t('search.lineNum', { n: item.n }))}</span>`;
+        }
         html += `<span class="badge badge-count">${esc(t('search.countBadge', { zc: item.zc, es: item.es }))}</span>`;
         if (item.src !== 'p') html += `<span class="badge badge-fuzzy">${esc(t('search.fuzzyBadge'))}</span>`;
         html += '</div></div>';
       }
       html += '</div>';
       resultsEl.innerHTML = html;
-      moreWrap.hidden = state.shown >= state.filtered.length;
+      if (state.source === 'api') moreWrap.hidden = !state.hasMore;
+      else moreWrap.hidden = state.shown >= state.filtered.length;
     }
 
-    moreBtn.addEventListener('click', () => {
+    moreBtn.addEventListener('click', async () => {
+      if (state.source === 'api' && state.hasMore) {
+        const form = readForm();
+        const token = state.token;
+        moreBtn.disabled = true;
+        try {
+          const data = await searchLinesViaApi(form, state.filtered.length, state.pageSize);
+          if (token !== state.token) return;
+          const items = (data.items || []).map(normalizeApiLine);
+          state.filtered = state.filtered.concat(items);
+          state.shown = state.filtered.length;
+          state.total = Number(data.total) || state.total;
+          state.hasMore = Boolean(data.has_more);
+          renderResults();
+        } catch (_) {
+          try {
+            await ensureLocalLines();
+            if (token !== state.token) return;
+            applyLocalResults(form, state.parsed, parseRange(form.zh), parseRange(form.en));
+          } catch (err) {
+            showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+          }
+        } finally {
+          moreBtn.disabled = false;
+        }
+        return;
+      }
       state.shown = Math.min(state.shown + state.pageSize, state.filtered.length);
       renderResults();
     });
 
     function schedule() {
       clearTimeout(state.timer);
-      state.timer = setTimeout(runSearch, 250);
+      state.timer = setTimeout(() => { runSearch(); }, 250);
     }
 
     [qEl, zhEl, enEl].forEach(el => el.addEventListener('input', schedule));
-    [scopeEl, alignEl, dirEl].forEach(el => el.addEventListener('change', runSearch));
+    [scopeEl, alignEl, dirEl].forEach(el => el.addEventListener('change', () => { runSearch(); }));
 
     summaryEl.textContent = t('search.loading');
     (async () => {
       try {
-        const [lines, hymns] = await Promise.all([loadLines(), loadHymns()]);
-        state.lines = lines;
-        state.hymns = hymns;
+        state.hymns = await loadHymns();
         if (!appEl.contains(qEl)) return;
-        runSearch();
+        await runSearch();
       } catch (err) {
         if (!appEl.contains(qEl)) return;
         summaryEl.textContent = '';
@@ -6541,6 +6680,11 @@
     wrap.appendChild(gBtn);
     wrap.appendChild(lBtn);
     wrap.appendChild(note);
+    const priv = document.createElement('p');
+    priv.className = 'muted small login-privacy';
+    priv.style.margin = '0.15rem 0 0';
+    priv.innerHTML = `<a href="privacy.html">${esc(t('auth.privacyLink'))}</a>`;
+    wrap.appendChild(priv);
 
     if (ACC) {
       ACC.authConfig().then((cfg) => {
@@ -7334,15 +7478,65 @@
     });
   }
 
+  function reviewStatusOf(item) {
+    if (!item) return 'none';
+    return String(item.review_status || 'none');
+  }
+
+  function reviewBadgeHtml(item) {
+    const st = reviewStatusOf(item);
+    if (st === 'pending') {
+      return `<span class="badge badge-review-pending">${esc(t('mine.reviewPending'))}</span>`;
+    }
+    if (st === 'approved' && item && item.is_public) {
+      return `<span class="badge badge-review-approved">${esc(t('mine.reviewApproved'))}</span>`;
+    }
+    if (st === 'rejected') {
+      return `<span class="badge badge-review-rejected">${esc(t('mine.reviewRejected'))}</span>`;
+    }
+    return '';
+  }
+
+  function reviewNoteHtml(item) {
+    if (reviewStatusOf(item) !== 'rejected') return '';
+    const note = item && item.review_note ? String(item.review_note).trim() : '';
+    if (!note) return '';
+    return `<span class="review-note">${esc(note)}</span>`;
+  }
+
+  function applyProjectReview(item, updated) {
+    if (!item || !updated) return item;
+    if (updated.is_public != null) item.is_public = Boolean(updated.is_public);
+    else if (updated.visibility) item.is_public = updated.visibility === 'public';
+    if (updated.review_status != null) item.review_status = updated.review_status;
+    if (updated.review_note != null) item.review_note = updated.review_note;
+    return item;
+  }
+
+  function toastForPublicChange(item, nextPublic) {
+    if (!nextPublic) return t('mine.publicOff');
+    if (reviewStatusOf(item) === 'pending') return t('mine.publicPendingToast');
+    if (reviewStatusOf(item) === 'approved') return t('mine.publicOn');
+    return t('mine.publicPendingToast');
+  }
+
   function renderLoginError(queryParams) {
     setTitle(t('auth.loginErrorTitle'));
     setActiveNav('');
     const reason = (queryParams.get('reason') || '').trim();
-    const message = reason === 'link'
-      ? t('auth.loginErrorLink')
-      : reason === 'rate'
-        ? t('auth.loginErrorRate')
-        : t('auth.loginErrorGeneric');
+    const reasonKeys = {
+      link: 'auth.loginErrorLink',
+      rate: 'auth.loginErrorRate',
+      state: 'auth.loginErrorState',
+      token: 'auth.loginErrorToken',
+      verify: 'auth.loginErrorVerify',
+      user: 'auth.loginErrorUser',
+      denied: 'auth.loginErrorDenied',
+      provider: 'auth.loginErrorProvider',
+      config: 'auth.loginErrorConfig'
+    };
+    const reasonKey = reasonKeys[reason];
+    const message = reasonKey ? t(reasonKey) : t('auth.loginErrorGeneric');
     appEl.innerHTML = `
       <section class="home-hero">
         <h1>${esc(t('auth.loginErrorTitle'))}</h1>
@@ -7455,6 +7649,7 @@
             ${directionBadge(item.direction || '')}
             <span class="badge">${esc(t('mine.versionBadge', { n: verNum }))}</span>
             <span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span>
+            ${reviewBadgeHtml(item)}
           `;
 
           head.appendChild(titleRow);
@@ -7492,14 +7687,22 @@
             pubCb.addEventListener('change', async () => {
               const nextPub = Boolean(pubCb.checked);
               try {
-                await ACC.patchCloudMeta(id, { is_public: nextPub });
+                const updated = await ACC.patchCloudMeta(id, { is_public: nextPub });
                 item.is_public = nextPub;
-                showBriefToast(nextPub ? t('mine.publicOn') : t('mine.publicOff'));
+                applyProjectReview(item, updated);
+                showBriefToast(toastForPublicChange(item, nextPub));
+                renderMine();
               } catch (err) {
                 pubCb.checked = !nextPub;
                 showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
               }
             });
+          }
+          const reviewNote = reviewNoteHtml(item);
+          if (reviewNote) {
+            const noteEl = document.createElement('div');
+            noteEl.innerHTML = reviewNote;
+            card.appendChild(noteEl);
           }
           card.appendChild(pubWrap);
 

@@ -29,7 +29,7 @@ else
   VERSION=$(python3 scripts/bump_version.py "$PART" "$MESSAGE")
 fi
 
-FILES=(i18n.js account.js admin.js app.js config.js index.html style.css md.js 404.html sw.js manifest.webmanifest manifest-en.webmanifest favicon.svg favicon.ico icons assets data scripts version.json CHANGELOG.md CREDITS.md README.md .gitignore)
+FILES=(i18n.js account.js admin.js app.js config.js index.html style.css md.js 404.html privacy.html sw.js manifest.webmanifest manifest-en.webmanifest favicon.svg favicon.ico icons assets data scripts version.json CHANGELOG.md CREDITS.md README.md .gitignore)
 STAGE=()
 for f in "${FILES[@]}"; do
   [[ -e "$f" ]] && STAGE+=("$f")
@@ -39,7 +39,7 @@ git add -- "${STAGE[@]}"
 while IFS= read -r f; do
   [[ -z "$f" ]] && continue
   case "$f" in
-    i18n.js|account.js|admin.js|app.js|config.js|index.html|style.css|md.js|404.html|sw.js|manifest.webmanifest|manifest-en.webmanifest|favicon.svg|favicon.ico|icons/*|assets/*|version.json|CHANGELOG.md|CREDITS.md|README.md|.gitignore|data/*|scripts/*) ;;
+    i18n.js|account.js|admin.js|app.js|config.js|index.html|style.css|md.js|404.html|privacy.html|sw.js|manifest.webmanifest|manifest-en.webmanifest|favicon.svg|favicon.ico|icons/*|assets/*|version.json|CHANGELOG.md|CREDITS.md|README.md|.gitignore|data/*|scripts/*) ;;
     *) echo "拒絕提交非預期檔案：$f" >&2; exit 1 ;;
   esac
 done < <(git diff --cached --name-only)
