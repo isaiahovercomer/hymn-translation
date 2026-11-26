@@ -49,6 +49,8 @@ elif [[ "${1:-}" == "--wait-progress" ]]; then
   wait_for_manifest "$END"
 fi
 
+# 先與遠端同步，避免覆蓋其他版本的網站變更
+git pull --ff-only -q origin main
 python3 scripts/build_data.py
 if [[ -n "$(git status --porcelain data)" ]]; then
   N=$(python3 -c 'import json;print(json.load(open("data/meta.json"))["counts"]["annotations"])')
@@ -68,6 +70,7 @@ if [[ -n "$(git status --porcelain data)" ]]; then
     cp -f .private/handbooks/* "$WORKER_DIR/private/handbooks/"
     (
       cd "$WORKER_DIR"
+      git pull --ff-only -q origin main
       python3 build_admin.py
       PATH="/home/box/.local/node22/bin:$PATH" npx wrangler deploy
     )
