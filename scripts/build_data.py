@@ -181,6 +181,15 @@ def build() -> int:
     pairs = load_jsonl(export_dir / "pairs.jsonl")
     pairs_extra = load_json(export_dir / "pairs_extra.json")
     isaiah_pairs = load_json(export_dir / "isaiah_pairs.json")
+    # Isaiah's own blog translations (confirmed his, or official lyrics he posted); not_his rows excluded.
+    corpus_dir = Path(os.environ.get("CORPUS_DIR", str(export_dir.parent)))
+    blog_path = corpus_dir / "isaiah_blog_pairs.jsonl"
+    blog_pairs = [r for r in load_jsonl(blog_path) if r.get("authorship") in ("confirmed_his", "official_lyrics")] if blog_path.exists() else []
+    for r in blog_pairs:
+        r.setdefault("source", "Isaiah 部落格")
+        if r.get("zh_id") and not str(r["zh_id"]).startswith("isaiah/"):
+            r["zh_id"] = "isaiah/blog/" + str(r["zh_id"])
+    isaiah_pairs = list(isaiah_pairs) + blog_pairs
     annotations = load_json(export_dir / "annotations.json")
     rhymes = load_json(export_dir / "rhymes.json")
     verses = load_jsonl(export_dir / "verses.jsonl")
@@ -654,6 +663,18 @@ def build() -> int:
             )
         return 1
 
+    # 6. PRIVATE_DIR/lexicon.json: short RV term pairs only (no note/outline text). Worker-side only.
+    lex_path = corpus_dir / "rv_notes" / "lexicon.jsonl"
+    if lex_path.exists():
+        lex_rows = []
+        for r in load_jsonl(lex_path):
+            zh, en = (r.get("zh_norm") or r.get("zh") or "").strip(), (r.get("en") or "").strip()
+            if 2 <= len(zh) <= 16 and 2 <= len(en) <= 60:
+                lex_rows.append([zh, en, int(r.get("count") or r.get("count_notes") or 0)])
+        lex_rows.sort(key=lambda x: -x[2])
+        write_json(private_dir / "lexicon.json", {"fields": ["zh", "en", "count"], "rows": lex_rows})
+        print(f"lexicon.json: {len(lex_rows)} term pairs")
+    print(f"isaiah rows incl. blog: {len(isaiah_pairs)} (blog {len(blog_pairs)})")
     return 0
 
 
