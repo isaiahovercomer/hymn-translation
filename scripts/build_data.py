@@ -663,6 +663,16 @@ def build() -> int:
             )
         return 1
 
+    # 7. PRIVATE_DIR/official.json: hymnal.net official line pairs for Worker retrieval
+    #    (ranked below Isaiah's own lines). rows: [en, zh(裏-normalized), title, en_id, direction]
+    off_rows = []
+    titles = {(h.get("en_id"), h.get("zh_id")): (h.get("zh_title") or h.get("en_title") or "") for h in hymns}
+    for r in pairs:
+        en, zh = (r.get("en") or "").strip(), (r.get("zh_norm") or r.get("zh") or "").strip()
+        if en and zh:
+            off_rows.append([en, zh, titles.get((r.get("en_id"), r.get("zh_id")), ""), r.get("en_id"), r.get("direction") or "unknown"])
+    write_json(private_dir / "official.json", {"fields": ["en", "zh", "title", "en_id", "direction"], "rows": off_rows})
+    print(f"official.json: {len(off_rows)} official line pairs")
     # 6. PRIVATE_DIR/lexicon.json: short RV term pairs only (no note/outline text). Worker-side only.
     lex_path = corpus_dir / "rv_notes" / "lexicon.jsonl"
     if lex_path.exists():

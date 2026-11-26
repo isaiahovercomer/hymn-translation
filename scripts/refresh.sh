@@ -62,6 +62,7 @@ if [[ -n "$(git status --porcelain data)" ]]; then
     mkdir -p "$WORKER_DIR/private/handbooks"
     cp -f .private/isaiah.json .private/rhymes.json "$WORKER_DIR/private/"
     [[ -f .private/lexicon.json ]] && cp -f .private/lexicon.json "$WORKER_DIR/private/"
+    [[ -f .private/official.json ]] && cp -f .private/official.json "$WORKER_DIR/private/"
     rm -rf "$WORKER_DIR/private/handbooks"
     mkdir -p "$WORKER_DIR/private/handbooks"
     cp -f .private/handbooks/* "$WORKER_DIR/private/handbooks/"
