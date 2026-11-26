@@ -135,7 +135,50 @@
 
   function isAdmin(user) {
     const u = user || getUser();
-    return Boolean(u && String(u.role || '').toLowerCase() === 'admin');
+    if (!u) return false;
+    if (u.is_admin === true || u.is_admin === 1 || u.is_admin === 'true') return true;
+    return String(u.role || '').toLowerCase() === 'admin';
+  }
+
+  let adminCsrf = '';
+  let adminSessionEmail = '';
+
+  function getAdminCsrf() {
+    return adminCsrf;
+  }
+
+  async function ensureAdminSession(force) {
+    if (!force && adminCsrf) return { email: adminSessionEmail, csrf_token: adminCsrf };
+    const data = await api('/api/admin/session');
+    adminCsrf = data && data.csrf_token ? String(data.csrf_token) : '';
+    adminSessionEmail = data && data.email ? String(data.email) : '';
+    return { email: adminSessionEmail, csrf_token: adminCsrf };
+  }
+
+  function clearAdminSession() {
+    adminCsrf = '';
+    adminSessionEmail = '';
+  }
+
+  async function adminApi(path, opts) {
+    const o = opts || {};
+    const method = String(o.method || 'GET').toUpperCase();
+    const headers = Object.assign({}, o.headers || {});
+    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+      if (!adminCsrf) await ensureAdminSession();
+      if (adminCsrf) headers['X-Admin-Csrf'] = adminCsrf;
+    }
+    const suffix = path.startsWith('/') ? path : '/' + path;
+    try {
+      return await api('/api/admin' + suffix, Object.assign({}, o, { headers }));
+    } catch (err) {
+      if (err && err.status === 403 && method !== 'GET' && method !== 'HEAD') {
+        await ensureAdminSession(true);
+        if (adminCsrf) headers['X-Admin-Csrf'] = adminCsrf;
+        return api('/api/admin' + suffix, Object.assign({}, o, { headers }));
+      }
+      throw err;
+    }
   }
 
   function setSession(session) {
@@ -152,6 +195,7 @@
   function clearSession() {
     const had = Boolean(readJson(SESSION_KEY, null));
     try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+    clearAdminSession();
     if (had) emit();
   }
 
@@ -790,6 +834,10 @@
     isAdmin,
     onChange,
     clearSession,
+    ensureAdminSession,
+    clearAdminSession,
+    getAdminCsrf,
+    adminApi,
     authConfig,
     loginUrl,
     safeReturn,

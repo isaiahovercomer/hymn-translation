@@ -774,7 +774,12 @@
   async function initFooterVersion() {
     const versionEl = document.getElementById('site-version');
     const adminEl = document.getElementById('admin-link');
-    if (adminEl) adminEl.href = ADMIN_URL;
+    if (adminEl) {
+      adminEl.href = '#/admin';
+      adminEl.removeAttribute('target');
+      adminEl.removeAttribute('rel');
+    }
+    syncFooterAdminNote();
     if (!versionEl) return;
     versionEl.textContent = t('footer.versionLoading');
     versionEl.title = t('footer.versionTitle');
@@ -4083,6 +4088,8 @@
       : `<option value="auto">${esc(t('dir.auto'))}</option><option value="en->zh">${esc(t('dir.enZh'))}</option><option value="zh->en">${esc(t('dir.zhEn'))}</option>`;
     const pendingJobs = ACC ? ACC.listPendingJobs() : [];
     appEl.innerHTML = `
+      <section class="home-announcements" id="home-announcements" hidden aria-label=""></section>
+
       <section class="home-hero home-hero-art">
         <div class="hero-seal-wrap">
           <img class="hero-seal" src="assets/art/seal-shi.svg" alt="${esc(t('site.sealAlt'))}" width="88" height="88" decoding="async">
@@ -4172,6 +4179,9 @@
     `;
     bindLocalBanner(appEl);
     hydrateCorpusStats(document.getElementById('corpus-stats'));
+    if (window.HymnAdmin && typeof window.HymnAdmin.mountHomeAnnouncements === 'function') {
+      window.HymnAdmin.mountHomeAnnouncements(document.getElementById('home-announcements'));
+    }
 
     const urlInput = document.getElementById('hymn-url');
     const urlBtn = document.getElementById('hymn-url-btn');
@@ -6463,8 +6473,16 @@
     }
     const chipBadge = document.getElementById('chip-unread');
     if (chipBadge) {
-      chipBadge.textContent = unreadCountVal > 99 ? '99+' : String(unreadCountVal);
-      chipBadge.hidden = unreadCountVal <= 0;
+      const label = unreadCountVal > 99 ? '99+' : String(unreadCountVal);
+      chipBadge.textContent = label;
+      chipBadge.hidden = false;
+      chipBadge.classList.toggle('is-zero', unreadCountVal <= 0);
+      chipBadge.classList.toggle('has-unread', unreadCountVal > 0);
+      const inboxName = t('nav.inbox');
+      chipBadge.title = unreadCountVal > 0
+        ? `${inboxName}（${label}）`
+        : inboxName;
+      chipBadge.setAttribute('aria-label', chipBadge.title);
     }
   }
 
@@ -6492,6 +6510,10 @@
       }
     });
   }
+
+  window.__hymnBuildLoginPanel = function (returnHash) {
+    return buildLoginPanelEl(returnHash);
+  };
 
   function buildLoginPanelEl(returnHash) {
     const wrap = document.createElement('div');
@@ -6567,9 +6589,15 @@
     document.documentElement.classList.toggle('is-logged-in', Boolean(ACC && ACC.isLoggedIn()));
   }
 
+  function syncFooterAdminNote() {
+    const note = document.getElementById('admin-login-note');
+    if (note) note.hidden = Boolean(ACC && ACC.isAdmin && ACC.isAdmin());
+  }
+
   function renderAccountChip() {
     const chip = document.getElementById('account-chip');
     syncLoggedInClass();
+    syncFooterAdminNote();
     if (!chip) return;
     closeAccountMenu();
     chip.textContent = '';
@@ -6588,10 +6616,11 @@
       const unreadLink = document.createElement('a');
       unreadLink.href = '#/inbox';
       unreadLink.id = 'chip-unread';
-      unreadLink.className = 'unread-badge';
+      unreadLink.className = 'unread-badge chip-unread-link' + (unreadCountVal > 0 ? ' has-unread' : ' is-zero');
       unreadLink.title = t('nav.inbox');
+      unreadLink.setAttribute('aria-label', t('nav.inbox'));
       unreadLink.textContent = unreadCountVal > 99 ? '99+' : String(unreadCountVal);
-      unreadLink.hidden = unreadCountVal <= 0;
+      unreadLink.hidden = false;
 
       const outBtn = document.createElement('button');
       outBtn.type = 'button';
@@ -6608,13 +6637,12 @@
 
       chip.appendChild(userLink);
       chip.appendChild(unreadLink);
+      updateUnreadBadges(unreadCountVal);
       if (ACC.isAdmin && ACC.isAdmin(user)) {
         const adminLink = document.createElement('a');
         adminLink.className = 'account-admin-btn';
         adminLink.id = 'account-admin-btn';
-        adminLink.href = ADMIN_URL;
-        adminLink.target = '_blank';
-        adminLink.rel = 'noopener';
+        adminLink.href = '#/admin';
         adminLink.textContent = t('footer.admin');
         chip.appendChild(adminLink);
       }
@@ -8793,6 +8821,14 @@
       renderAbout();
     } else if (normalized === '/changelog') {
       renderChangelog();
+    } else if (normalized === '/admin' || normalized.startsWith('/admin/')) {
+      const tab = normalized === '/admin' ? 'overview' : decodeURIComponent(normalized.slice('/admin/'.length));
+      setActiveNav('');
+      if (window.HymnAdmin && typeof window.HymnAdmin.render === 'function') {
+        window.HymnAdmin.render(appEl, tab);
+      } else {
+        appEl.innerHTML = `<p class="muted">${esc(t('common.loadError'))}</p>`;
+      }
     } else if (normalized === '/isaiah' || normalized === '/handbook' || normalized.startsWith('/handbook/')) {
       renderMoved();
     } else {
