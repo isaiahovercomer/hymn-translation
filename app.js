@@ -7177,6 +7177,181 @@
 
   /* ---------- Feature 3, 10, 11: My Translations (#/mine) ---------- */
 
+
+  function providerLabel(provider) {
+    if (provider === 'line') return t('mine.providerLine');
+    if (provider === 'google') return t('mine.providerGoogle');
+    return String(provider || '');
+  }
+
+  function formatProviderList(list) {
+    return (list || []).map(providerLabel).join(t('mine.listJoin'));
+  }
+
+  function renderLinkedProvidersHtml(user) {
+    const providers = ACC && typeof ACC.linkedProviders === 'function' ? ACC.linkedProviders(user) : [];
+    const listText = providers.length
+      ? t('mine.linkedProviders', { list: formatProviderList(providers) })
+      : t('mine.linkedNone');
+    const buttons = [];
+    if (providers.indexOf('google') === -1) {
+      buttons.push(`<button type="button" class="login-provider-btn provider-google" data-link-provider="google">${esc(t('mine.linkGoogle'))}</button>`);
+    }
+    if (providers.indexOf('line') === -1) {
+      buttons.push(`<button type="button" class="login-provider-btn provider-line" data-link-provider="line">${esc(t('mine.linkLine'))}</button>`);
+    }
+    return `
+          <div class="profile-link-section">
+            <p class="profile-linked" id="profile-linked-providers">${esc(listText)}</p>
+            ${buttons.length ? `<p class="profile-link-hint">${esc(t('mine.linkReassurance'))}</p><div class="profile-link-actions">${buttons.join('')}</div>` : ''}
+          </div>
+    `;
+  }
+
+  function bindProfileLinkButtons(root) {
+    if (!root || !ACC) return;
+    const buttons = root.querySelectorAll('[data-link-provider]');
+    for (const btn of buttons) {
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        try {
+          await ACC.startLink(btn.getAttribute('data-link-provider'), '#/mine');
+        } catch (err) {
+          btn.disabled = false;
+          showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+        }
+      });
+    }
+  }
+
+  async function renderLinkDone(queryParams) {
+    const ret = ACC ? ACC.safeReturn(queryParams.get('return')) : '#/mine';
+    try { history.replaceState(null, '', ret); } catch (_) {}
+    setTitle(t('mine.profileHeading'));
+    if (!ACC || !ACC.isLoggedIn()) {
+      showError(t('mine.linkNeedLogin'));
+      return;
+    }
+    appEl.innerHTML = `<div class="loading">${esc(t('common.loading'))}</div>`;
+    try { await ACC.refreshMe(); } catch (_) {}
+    renderAccountChip();
+    showBriefToast(t('mine.linkDone'));
+    location.hash = ret;
+    route();
+  }
+
+  function countLine(key, value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return '';
+    return `<li>${esc(t(key, { n: fmtNum(n) }))}</li>`;
+  }
+
+  async function renderLinkConfirm(queryParams) {
+    setTitle(t('mine.linkConfirmTitle'));
+    setActiveNav('mine');
+    const ticket = (queryParams.get('ticket') || '').trim();
+    if (!ACC || !ACC.isLoggedIn()) {
+      showError(t('mine.linkNeedLogin'));
+      return;
+    }
+    if (!ticket) {
+      showError(t('mine.linkMissingTicket'));
+      return;
+    }
+    appEl.innerHTML = `<div class="loading">${esc(t('common.loading'))}</div>`;
+    let preview;
+    try {
+      preview = await ACC.getPendingLink(ticket);
+    } catch (err) {
+      showError(err && err.message ? err.message : t('mine.linkMissingTicket'));
+      return;
+    }
+    const counts = (preview && preview.counts) || {};
+    const providerName = providerLabel(preview && preview.provider);
+    const rawName = preview && preview.profile && preview.profile.name ? String(preview.profile.name).trim() : '';
+    const name = rawName || t('mine.linkConfirmAnonymous');
+    const selfDm = Number(counts.self_dm_messages) || 0;
+    const countItems = [
+      countLine('mine.linkCountProjects', counts.projects),
+      countLine('mine.linkCountVersions', counts.versions),
+      countLine('mine.linkCountForum', counts.forum_items),
+      countLine('mine.linkCountMessages', counts.messages),
+      countLine('mine.linkCountThreads', counts.threads),
+      countLine('mine.linkCountBlocks', counts.blocks),
+      countLine('mine.linkCountReports', counts.reports)
+    ].filter(Boolean).join('');
+    const banned = Boolean(preview && preview.banned);
+    const warnHtml = banned
+      ? `<p class="link-banned-warn" role="alert">${esc((preview && preview.warning) || t('mine.linkBannedWarn'))}</p>`
+      : '';
+    const selfDmHtml = selfDm > 0
+      ? `<p class="profile-link-hint">${esc(t('mine.linkSelfDmNote', { n: fmtNum(selfDm) }))}</p>`
+      : '';
+
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <p class="hero-kicker">${esc(t('mine.profileHeading'))}</p>
+        <h1>${esc(t('mine.linkConfirmTitle'))}</h1>
+        <p class="hero-intro">${esc(t('mine.linkConfirmIntro', { provider: providerName, name }))}</p>
+      </section>
+      <section class="card link-confirm-card">
+        ${warnHtml}
+        <ul class="link-confirm-counts">${countItems}</ul>
+        ${selfDmHtml}
+        <div class="link-confirm-actions">
+          <button type="button" class="btn btn-primary" id="link-confirm-btn">${esc(t('mine.linkConfirmBtn'))}</button>
+          <button type="button" class="btn btn-secondary" id="link-cancel-btn">${esc(t('mine.linkCancelBtn'))}</button>
+        </div>
+      </section>
+    `;
+
+    const confirmBtn = document.getElementById('link-confirm-btn');
+    const cancelBtn = document.getElementById('link-cancel-btn');
+    confirmBtn.addEventListener('click', async () => {
+      confirmBtn.disabled = true;
+      if (cancelBtn) cancelBtn.disabled = true;
+      try {
+        await ACC.confirmLink(ticket);
+        try { await ACC.refreshMe(); } catch (_) {}
+        renderAccountChip();
+        showBriefToast(t('mine.linkDone'));
+        location.hash = '#/mine';
+      } catch (err) {
+        confirmBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = false;
+        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+      }
+    });
+    cancelBtn.addEventListener('click', async () => {
+      cancelBtn.disabled = true;
+      if (confirmBtn) confirmBtn.disabled = true;
+      try {
+        await ACC.cancelPendingLink(ticket);
+      } catch (_) {}
+      showBriefToast(t('mine.linkCancelled'));
+      location.hash = '#/mine';
+    });
+  }
+
+  function renderLoginError(queryParams) {
+    setTitle(t('auth.loginErrorTitle'));
+    setActiveNav('');
+    const reason = (queryParams.get('reason') || '').trim();
+    const message = reason === 'link'
+      ? t('auth.loginErrorLink')
+      : reason === 'rate'
+        ? t('auth.loginErrorRate')
+        : t('auth.loginErrorGeneric');
+    appEl.innerHTML = `
+      <section class="home-hero">
+        <h1>${esc(t('auth.loginErrorTitle'))}</h1>
+        <p class="hero-intro">${esc(message)}</p>
+        <p><a class="btn btn-primary" href="#/mine">${esc(t('auth.loginErrorBack'))}</a></p>
+      </section>
+    `;
+  }
+
   async function renderMine() {
     setTitle(t('mine.pageTitle'));
     setActiveNav('mine');
@@ -7516,12 +7691,14 @@
               <button type="button" class="btn btn-primary btn-sm" id="profile-nick-save">${esc(t('mine.nicknameSave'))}</button>
             </div>
           </div>
+          ${renderLinkedProvidersHtml(user)}
           <div class="profile-danger-row">
             <button type="button" class="btn btn-secondary btn-sm" id="profile-export-btn">${esc(t('mine.exportBtn'))}</button>
             <button type="button" class="btn btn-danger btn-sm" id="profile-delete-btn">${esc(t('mine.deleteAccountBtn'))}</button>
           </div>
         </section>
       `;
+      bindProfileLinkButtons(profileBox);
 
       const nickInput = document.getElementById('profile-nickname');
       const nickSaveBtn = document.getElementById('profile-nick-save');
@@ -8785,6 +8962,12 @@
       renderHome();
     } else if (normalized === '/auth-done') {
       renderAuthDone(queryParams);
+    } else if (normalized === '/link-done') {
+      renderLinkDone(queryParams);
+    } else if (normalized === '/link-confirm') {
+      renderLinkConfirm(queryParams);
+    } else if (normalized === '/login-error') {
+      renderLoginError(queryParams);
     } else if (normalized === '/mine') {
       renderMine();
     } else if (normalized === '/public') {

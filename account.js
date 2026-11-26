@@ -260,7 +260,50 @@
 
   function safeReturn(ret) {
     const r = String(ret || '');
-    return /^#\/[^\s]*$/.test(r) && !r.startsWith('#/auth-done') ? r : '#/mine';
+    if (!/^#\/[^\s]*$/.test(r)) return '#/mine';
+    if (/^#\/(auth-done|link-done|link-confirm|login-error)(\?|$)/.test(r)) return '#/mine';
+    return r;
+  }
+
+  function linkedProviders(user) {
+    const u = user || getUser() || {};
+    const raw = Array.isArray(u.providers) ? u.providers : [];
+    const seen = [];
+    for (const item of raw) {
+      const p = String(item || '').toLowerCase();
+      if ((p === 'google' || p === 'line') && seen.indexOf(p) === -1) seen.push(p);
+    }
+    if (seen.length) return seen;
+    const fallback = String(u.provider || '').toLowerCase();
+    return fallback === 'google' || fallback === 'line' ? [fallback] : [];
+  }
+
+  async function startLink(provider, ret) {
+    const p = provider === 'line' ? 'line' : 'google';
+    const data = await api('/api/me/identities/link', {
+      method: 'POST',
+      body: { provider: p, return: safeReturn(ret) }
+    });
+    if (!data || !data.url) throw new ApiError('link start failed', 0, data);
+    window.location.href = data.url;
+    return data;
+  }
+
+  function getPendingLink(ticket) {
+    return api('/api/me/identities/pending?ticket=' + encodeURIComponent(String(ticket || '')));
+  }
+
+  async function confirmLink(ticket) {
+    const data = await api('/api/me/identities/confirm', {
+      method: 'POST',
+      body: { ticket: String(ticket || '') }
+    });
+    if (data && data.user && typeof data.user === 'object') updateSessionUser(data.user);
+    return data;
+  }
+
+  function cancelPendingLink(ticket) {
+    return api('/api/me/identities/pending?ticket=' + encodeURIComponent(String(ticket || '')), { method: 'DELETE' });
   }
 
   function loginUrl(provider, ret) {
@@ -841,6 +884,11 @@
     authConfig,
     loginUrl,
     safeReturn,
+    linkedProviders,
+    startLink,
+    getPendingLink,
+    confirmLink,
+    cancelPendingLink,
     exchangeCode,
     refreshMe,
     updateNickname,

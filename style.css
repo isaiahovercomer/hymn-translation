@@ -4031,6 +4031,73 @@ tbody tr:hover {
   border-top: 1px dashed var(--border);
 }
 
+.profile-link-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.15rem;
+}
+
+.profile-linked {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.profile-link-hint {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.profile-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.profile-link-actions .login-provider-btn {
+  flex: 1 1 12rem;
+  max-width: 20rem;
+}
+
+.link-confirm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-width: 40rem;
+}
+
+.link-confirm-counts {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.95rem;
+}
+
+.link-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.link-banned-warn {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-left: 4px solid #b23b2f;
+  color: var(--warn-text);
+  border-radius: 4px;
+  line-height: 1.55;
+}
+
+:root[data-theme="dark"] .link-banned-warn {
+  border-left-color: #e07a70;
+}
+
 /* Public hymns table (#/public) */
 .community-filters {
   display: grid;
