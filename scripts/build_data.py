@@ -602,7 +602,7 @@ def build() -> int:
         },
         {
             "id": "general-rhymes",
-            "name": {zh: "一般華語韻腳（McBopomofo）", "en": "General Mandarin rhymes (McBopomofo)"},
+            "name": {zh: "一般華語韻腳", "en": "General Mandarin rhymes"},
             "counts": [
                 {"key": "general_rhymes", "label": {zh: "字詞", "en": "Terms"}, "value": general_rhyme_total, "unit": {zh: "筆", "en": "entries"}},
             ],

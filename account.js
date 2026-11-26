@@ -133,6 +133,11 @@
     return String(u.nickname || u.name || '').trim();
   }
 
+  function isAdmin(user) {
+    const u = user || getUser();
+    return Boolean(u && String(u.role || '').toLowerCase() === 'admin');
+  }
+
   function setSession(session) {
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify({
@@ -782,6 +787,7 @@
     isLoggedIn,
     getUser,
     displayName,
+    isAdmin,
     onChange,
     clearSession,
     authConfig,

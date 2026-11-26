@@ -4135,15 +4135,35 @@
         <div id="trans-result"></div>
       </section>
 
-      <div class="section-ornament"><span>${esc(t('home.otherTools'))}</span></div>
-      <div class="quick-grid">
-        <a class="quick-card" href="#/mine"><h3>${esc(t('home.quickMineTitle'))}</h3><p>${esc(t('home.quickMineDesc'))}</p></a>
-        <a class="quick-card" href="#/public"><h3>${esc(t('home.quickPublicTitle'))}</h3><p>${esc(t('home.quickPublicDesc'))}</p></a>
-        <a class="quick-card" href="#/search"><h3>${esc(t('home.quickSearchTitle'))}</h3><p>${esc(t('home.quickSearchDesc'))}</p></a>
-        <a class="quick-card" href="#/hymns"><h3>${esc(t('home.quickHymnsTitle'))}</h3><p>${esc(t('home.quickHymnsDesc'))}</p></a>
-        <a class="quick-card" href="#/rhyme"><h3>${esc(t('home.quickRhymeTitle'))}</h3><p>${esc(t('home.quickRhymeDesc'))}</p></a>
-        <a class="quick-card" href="#/bible"><h3>${esc(t('home.quickBibleTitle'))}</h3><p>${esc(t('home.quickBibleDesc'))}</p></a>
-      </div>
+      <section class="community-entry" aria-labelledby="home-community-heading">
+        <div class="section-ornament"><span id="home-community-heading">${esc(t('home.communityHeading'))}</span></div>
+        <p class="community-entry-intro">${esc(t('home.communityIntro'))}</p>
+        <div class="community-entry-grid">
+          <a class="community-entry-card" href="#/mine">
+            <span class="community-pill">${esc(t('home.communityBadgeMine'))}</span>
+            <h3>${esc(t('home.quickMineTitle'))}</h3>
+            <p>${esc(t('home.quickMineDesc'))}</p>
+            <span class="community-cta">${esc(t('home.communityCta'))}</span>
+          </a>
+          <a class="community-entry-card" href="#/public">
+            <span class="community-pill">${esc(t('home.communityBadgePublic'))}</span>
+            <h3>${esc(t('home.quickPublicTitle'))}</h3>
+            <p>${esc(t('home.quickPublicDesc'))}</p>
+            <span class="community-cta">${esc(t('home.communityCta'))}</span>
+          </a>
+        </div>
+        ${ACC && ACC.isLoggedIn() ? '' : `<p class="community-login-hint">${esc(t('home.communityLoginHint'))}</p>`}
+      </section>
+
+      <section class="tools-entry" aria-labelledby="home-tools-heading">
+        <div class="section-ornament"><span id="home-tools-heading">${esc(t('home.toolsHeading'))}</span></div>
+        <div class="quick-grid">
+          <a class="quick-card" href="#/search"><h3>${esc(t('home.quickSearchTitle'))}</h3><p>${esc(t('home.quickSearchDesc'))}</p></a>
+          <a class="quick-card" href="#/hymns"><h3>${esc(t('home.quickHymnsTitle'))}</h3><p>${esc(t('home.quickHymnsDesc'))}</p></a>
+          <a class="quick-card" href="#/rhyme"><h3>${esc(t('home.quickRhymeTitle'))}</h3><p>${esc(t('home.quickRhymeDesc'))}</p></a>
+          <a class="quick-card" href="#/bible"><h3>${esc(t('home.quickBibleTitle'))}</h3><p>${esc(t('home.quickBibleDesc'))}</p></a>
+        </div>
+      </section>
 
       <section class="corpus-stats" id="corpus-stats" aria-labelledby="corpus-stats-heading">
         <div class="section-ornament"><span id="corpus-stats-heading">${esc(t('home.statsHeading'))}</span></div>
@@ -6543,8 +6563,13 @@
     if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
+  function syncLoggedInClass() {
+    document.documentElement.classList.toggle('is-logged-in', Boolean(ACC && ACC.isLoggedIn()));
+  }
+
   function renderAccountChip() {
     const chip = document.getElementById('account-chip');
+    syncLoggedInClass();
     if (!chip) return;
     closeAccountMenu();
     chip.textContent = '';
@@ -6583,6 +6608,16 @@
 
       chip.appendChild(userLink);
       chip.appendChild(unreadLink);
+      if (ACC.isAdmin && ACC.isAdmin(user)) {
+        const adminLink = document.createElement('a');
+        adminLink.className = 'account-admin-btn';
+        adminLink.id = 'account-admin-btn';
+        adminLink.href = ADMIN_URL;
+        adminLink.target = '_blank';
+        adminLink.rel = 'noopener';
+        adminLink.textContent = t('footer.admin');
+        chip.appendChild(adminLink);
+      }
       chip.appendChild(outBtn);
     } else {
       const btn = document.createElement('button');
