@@ -5192,7 +5192,7 @@ html[data-lang="en"] .cmp-text { font-family: var(--font-en); }
 .cmp-controls .filter-field { flex: 1 1 8rem; }
 
 /* 站名加長後：中等寬度把主導覽放到第二列，避免和登入、語言、主題按鈕重疊 */
-@media (min-width: 721px) and (max-width: 1180px) {
+@media (min-width: 721px) and (max-width: 1279px) {
   .header-inner { flex-wrap: wrap; row-gap: 0.25rem; }
   .site-logo { order: 1; }
   .account-chip { order: 2; margin-left: auto; }
@@ -5256,3 +5256,39 @@ html[data-lang="en"] .cmp-text { font-family: var(--font-en); }
 @media (prefers-reduced-motion: reduce) {
   #app.studio-slide-left, #app.studio-slide-right { animation: none; }
 }
+.section-tabs-wrap { padding-top: 0.7rem; padding-bottom: 0; }
+.section-tabs-wrap + #app { padding-top: 0.6rem; }
+.studio-tabs-3 { max-width: 30rem; }
+.studio-tabs-3 .studio-tab { padding-left: 0.4rem; padding-right: 0.4rem; font-size: 0.92rem; letter-spacing: 0.03em; }
+.studio-tab { line-height: 1.3; }
+
+/* 使用教學：分類 */
+.guide-toc-list { display: grid; grid-template-columns: 1fr; gap: 0.55rem; }
+.guide-toc-group { display: grid; grid-template-columns: 7.5rem 1fr; align-items: start; gap: 0.35rem 0.6rem; }
+.guide-toc-group-title { padding-top: 0.3rem; font-weight: 700; font-size: 0.86rem; color: var(--accent); letter-spacing: 0.06em; }
+.guide-toc-group ul { display: flex; flex-wrap: wrap; gap: 0.35rem 0.45rem; list-style: none; margin: 0; padding: 0; }
+.guide-group-title {
+  font-family: var(--font-hero);
+  font-weight: 600;
+  font-size: 1.2rem;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  margin: 1.6rem 0 0.6rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--rule);
+}
+@media (max-width: 560px) {
+  .guide-toc-group { grid-template-columns: 1fr; }
+}
+
+/* 後台：AI 模型設定 */
+.admin-ai-route { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.7rem 0.9rem; margin: 0.6rem 0; background: var(--surface); }
+.admin-ai-route h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+.admin-ai-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 0.8rem; margin: 0.4rem 0; }
+.admin-ai-row label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.88rem; color: var(--text-muted); }
+.admin-ai-row label.grow { flex: 1 1 16rem; }
+.admin-ai-row input, .admin-ai-row select, .admin-ai-key {
+  padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit;
+}
+.admin-ai-key { width: 100%; max-width: 28rem; margin-top: 0.4rem; }
+.admin-ai-toggle { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0.3rem 0; font-weight: 600; }

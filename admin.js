@@ -33,6 +33,7 @@
     { id: 'forum', labelKey: 'admin.tabForum' },
     { id: 'messages', labelKey: 'admin.tabMessages' },
     { id: 'reports', labelKey: 'admin.tabReports' },
+    { id: 'ai', labelKey: 'admin.tabAi' },
     { id: 'audit', labelKey: 'admin.tabAudit' }
   ];
 
@@ -267,6 +268,7 @@
       forum: renderForum,
       messages: renderMessages,
       reports: renderReports,
+      ai: renderAi,
       audit: renderAudit
     };
     try {
@@ -274,6 +276,159 @@
     } catch (err) {
       panel.innerHTML = `<div class="notice-box" role="alert">${esc(errMsg(err))}</div>`;
     }
+  }
+
+  /* ---------- AI 模型設定 ---------- */
+
+  async function renderAi(panel) {
+    const data = await api()('/llm');
+    const st = data.settings || {};
+    const keys = data.keys || {};
+    const providers = Array.isArray(data.providers) ? data.providers : [];
+    const provOpts = (sel) => providers.map((p) => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+    const routeHtml = (task, label) => {
+      const r = st[task] || {};
+      return `<div class="admin-ai-route" data-task="${task}">
+        <h3>${esc(label)}</h3>
+        <div class="admin-ai-row">
+          <label>${esc(t('admin.aiProvider'))}<select data-field="provider">${provOpts(r.provider)}</select></label>
+          <label class="grow">${esc(t('admin.aiModel'))}<input type="text" data-field="model" value="${esc(r.model || '')}" list="ai-models-${task}" placeholder="${esc(t('admin.aiModelPlaceholder'))}" autocomplete="off"></label>
+          <datalist id="ai-models-${task}"></datalist>
+        </div>
+        <div class="admin-ai-row">
+          <button type="button" class="btn btn-secondary btn-sm" data-list-models>${esc(t('admin.aiListModels'))}</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-test>${esc(t('admin.aiTest'))}</button>
+          <span class="muted small" data-out></span>
+        </div>
+      </div>`;
+    };
+    panel.innerHTML = `
+      <p class="muted">${esc(t('admin.aiIntro'))}</p>
+      ${data.can_store_keys ? '' : `<div class="notice-box" role="alert">${esc(t('admin.aiNoSecret'))}</div>`}
+      <h2 class="admin-subhead">${esc(t('admin.aiKeys'))}</h2>
+      <div class="admin-list">
+        ${providers.map((p) => {
+          const k = keys[p.id] || {};
+          return `<article class="admin-item" data-key-provider="${esc(p.id)}">
+            <div class="admin-item-main">
+              <h3>${esc(p.label)}</h3>
+              <p class="muted small">${k.set ? esc(t('admin.aiKeySet', { last4: k.last4 || '', time: fmtTime(k.updated_at) })) : esc(t('admin.aiKeyNotSet'))}</p>
+              <input type="password" class="admin-ai-key" autocomplete="off" placeholder="${esc(t('admin.aiKeyPlaceholder'))}">
+            </div>
+            <div class="admin-item-actions">
+              <button type="button" class="btn btn-primary" data-save-key>${esc(t('admin.aiSaveKey'))}</button>
+              ${k.set ? `<button type="button" class="btn btn-danger" data-del-key>${esc(t('admin.delete'))}</button>` : ''}
+            </div>
+          </article>`;
+        }).join('')}
+      </div>
+      <h2 class="admin-subhead">${esc(t('admin.aiRoutes'))}</h2>
+      <label class="admin-ai-toggle"><input type="checkbox" id="ai-enabled"${st.enabled ? ' checked' : ''}> ${esc(t('admin.aiEnabled'))}</label>
+      ${routeHtml('translate', t('admin.aiTranslate'))}
+      ${routeHtml('compose', t('admin.aiCompose'))}
+      <div class="admin-ai-row">
+        <label>${esc(t('admin.aiCap'))}<input type="number" id="ai-cap" min="0" max="100000" step="1" value="${esc(String(st.paid_daily_cap != null ? st.paid_daily_cap : 100))}"></label>
+        <span class="muted small">${esc(t('admin.aiUsedToday', { n: data.paid_today || 0 }))}</span>
+      </div>
+      <p class="muted small">${esc(t('admin.aiFree', { model: data.free_model || '' }))}</p>
+      <div class="admin-ai-row"><button type="button" class="btn btn-primary" id="ai-save">${esc(t('admin.aiSave'))}</button><span class="muted small" id="ai-save-out"></span></div>
+    `;
+
+    panel.querySelectorAll('[data-key-provider]').forEach((card) => {
+      const provider = card.getAttribute('data-key-provider');
+      const saveBtn = card.querySelector('[data-save-key]');
+      const input = card.querySelector('.admin-ai-key');
+      saveBtn.addEventListener('click', async () => {
+        const key = input.value.trim();
+        if (!key) { input.focus(); return; }
+        saveBtn.disabled = true;
+        try {
+          await api()('/llm/keys/' + encodeURIComponent(provider), { method: 'PUT', body: { key } });
+          input.value = '';
+          await renderAi(panel);
+        } catch (err) {
+          alert(errMsg(err));
+          saveBtn.disabled = false;
+        }
+      });
+      const delBtn = card.querySelector('[data-del-key]');
+      if (delBtn) delBtn.addEventListener('click', async () => {
+        if (!window.confirm(t('admin.aiConfirmDeleteKey'))) return;
+        delBtn.disabled = true;
+        try {
+          await api()('/llm/keys/' + encodeURIComponent(provider), { method: 'DELETE' });
+          await renderAi(panel);
+        } catch (err) {
+          alert(errMsg(err));
+          delBtn.disabled = false;
+        }
+      });
+    });
+
+    panel.querySelectorAll('.admin-ai-route').forEach((box) => {
+      const task = box.getAttribute('data-task');
+      const out = box.querySelector('[data-out]');
+      const prov = () => box.querySelector('[data-field="provider"]').value;
+      const model = () => box.querySelector('[data-field="model"]').value.trim();
+      box.querySelector('[data-list-models]').addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        out.textContent = t('common.loading');
+        try {
+          const res = await api()('/llm/models?provider=' + encodeURIComponent(prov()));
+          const dl = document.getElementById('ai-models-' + task);
+          dl.innerHTML = (res.models || []).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+          out.textContent = t('admin.aiModelsLoaded', { n: (res.models || []).length });
+          box.querySelector('[data-field="model"]').focus();
+        } catch (err) {
+          out.textContent = errMsg(err);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      box.querySelector('[data-test]').addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (!model()) { box.querySelector('[data-field="model"]').focus(); return; }
+        btn.disabled = true;
+        out.textContent = t('admin.aiTesting');
+        try {
+          const res = await api()('/llm/test', { method: 'POST', body: { provider: prov(), model: model() } });
+          out.textContent = res.ok
+            ? t('admin.aiTestOk', { sec: ((res.elapsed_ms || 0) / 1000).toFixed(1), sample: res.sample || '' })
+            : t('admin.aiTestFail', { msg: res.error || '' });
+        } catch (err) {
+          out.textContent = errMsg(err);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    document.getElementById('ai-save').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const outEl = document.getElementById('ai-save-out');
+      const route = (task) => {
+        const box = panel.querySelector(`.admin-ai-route[data-task="${task}"]`);
+        return { provider: box.querySelector('[data-field="provider"]').value, model: box.querySelector('[data-field="model"]').value.trim() };
+      };
+      btn.disabled = true;
+      try {
+        await api()('/llm', {
+          method: 'PUT',
+          body: {
+            enabled: document.getElementById('ai-enabled').checked,
+            translate: route('translate'),
+            compose: route('compose'),
+            paid_daily_cap: Number(document.getElementById('ai-cap').value || 0)
+          }
+        });
+        outEl.textContent = t('admin.aiSaved');
+      } catch (err) {
+        outEl.textContent = errMsg(err);
+      } finally {
+        btn.disabled = false;
+      }
+    });
   }
 
   function api() {

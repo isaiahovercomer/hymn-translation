@@ -107,6 +107,33 @@
       'admin.tabMessages': '站內訊息',
       'admin.tabReports': '檢舉處理',
       'admin.tabAudit': '操作紀錄',
+      'admin.tabAi': 'AI 模型設定',
+      'admin.aiIntro': '登入的使用者會用這裏設定的付費模型產生初譯與初創；未登入的使用者、付費模型失敗或超過每日上限時，自動改用 NVIDIA 免費模型。金鑰在伺服器加密保存，這裏只顯示最後 4 碼。',
+      'admin.aiNoSecret': '伺服器尚未設定 SESSION_SECRET，無法加密保存金鑰。',
+      'admin.aiKeys': 'API 金鑰',
+      'admin.aiKeySet': '已設定（••••{last4}，{time}）',
+      'admin.aiKeyNotSet': '尚未設定',
+      'admin.aiKeyPlaceholder': '貼上新的 API 金鑰（儲存後不會再顯示）',
+      'admin.aiSaveKey': '儲存金鑰',
+      'admin.aiConfirmDeleteKey': '確定刪除這把金鑰？使用它的模型會改用免費模型。',
+      'admin.aiRoutes': '使用的模型',
+      'admin.aiEnabled': '啟用付費模型（登入者）',
+      'admin.aiTranslate': '詩歌初譯',
+      'admin.aiCompose': '詩歌初創',
+      'admin.aiProvider': '供應商',
+      'admin.aiModel': '模型',
+      'admin.aiModelPlaceholder': '按「列出模型」選擇，或直接輸入模型名稱',
+      'admin.aiListModels': '列出模型',
+      'admin.aiModelsLoaded': '找到 {n} 個模型，點模型欄即可選',
+      'admin.aiTest': '測試連線',
+      'admin.aiTesting': '測試中…',
+      'admin.aiTestOk': '可以用（{sec} 秒）：{sample}',
+      'admin.aiTestFail': '失敗：{msg}',
+      'admin.aiCap': '每日付費次數上限（0 為不限）',
+      'admin.aiUsedToday': '今天已用 {n} 次',
+      'admin.aiFree': '免費模型：NVIDIA {model}（未登入者與備援）',
+      'admin.aiSave': '儲存設定',
+      'admin.aiSaved': '已儲存',
       'admin.statUsers': '會員',
       'admin.statBanned': '已停權',
       'admin.statProjects': '翻譯專案',
@@ -509,7 +536,7 @@
       'guide.pageTitle': '使用教學',
       'guide.kicker': '使用教學',
       'guide.heroTitle': '主恢復詩歌翻譯與創作平台使用指南',
-      'guide.heroIntro': '本頁說明初譯工具、首頁分區、帳號綁定、投稿審核、語料搜尋、韻腳檢索、恢復本經文、字數音節計算與安裝到主畫面的操作方式。',
+      'guide.heroIntro': '依工作分類說明：開始使用、詩歌初譯、詩歌初創（含名字作詩歌）、我的詩歌與帳號、交流、查詢與工具。想快速認識，可以先看導覽教學。',
       'guide.tourBtn': '開始導覽教學',
       'guide.tocAria': '教學目錄',
       'guide.tocTitle': '目錄',
@@ -940,6 +967,33 @@
       'admin.tabMessages': 'Messages',
       'admin.tabReports': 'Reports',
       'admin.tabAudit': 'Audit log',
+      'admin.tabAi': 'AI models',
+      'admin.aiIntro': 'Signed-in users draft and compose with the paid models set here. Guests, failed paid calls and requests over the daily cap use the free NVIDIA model. Keys are encrypted on the server; only the last 4 characters are shown.',
+      'admin.aiNoSecret': 'SESSION_SECRET is not set on the server, so keys cannot be stored.',
+      'admin.aiKeys': 'API keys',
+      'admin.aiKeySet': 'Set (••••{last4}, {time})',
+      'admin.aiKeyNotSet': 'Not set',
+      'admin.aiKeyPlaceholder': 'Paste a new API key (it will not be shown again)',
+      'admin.aiSaveKey': 'Save key',
+      'admin.aiConfirmDeleteKey': 'Delete this key? Models using it will fall back to the free model.',
+      'admin.aiRoutes': 'Models in use',
+      'admin.aiEnabled': 'Use paid models for signed-in users',
+      'admin.aiTranslate': 'Translate',
+      'admin.aiCompose': 'Compose',
+      'admin.aiProvider': 'Provider',
+      'admin.aiModel': 'Model',
+      'admin.aiModelPlaceholder': 'Click "List models" to pick one, or type a model name',
+      'admin.aiListModels': 'List models',
+      'admin.aiModelsLoaded': '{n} models found — pick one in the Model field',
+      'admin.aiTest': 'Test',
+      'admin.aiTesting': 'Testing…',
+      'admin.aiTestOk': 'Works ({sec}s): {sample}',
+      'admin.aiTestFail': 'Failed: {msg}',
+      'admin.aiCap': 'Paid requests per day (0 = no limit)',
+      'admin.aiUsedToday': '{n} used today',
+      'admin.aiFree': 'Free model: NVIDIA {model} (guests and fallback)',
+      'admin.aiSave': 'Save settings',
+      'admin.aiSaved': 'Saved',
       'admin.statUsers': 'Members',
       'admin.statBanned': 'Banned',
       'admin.statProjects': 'Projects',
@@ -1342,7 +1396,7 @@
       'guide.pageTitle': 'User guide',
       'guide.kicker': 'User Guide',
       'guide.heroTitle': 'How to use Hymn Translation & Composition Studio',
-      'guide.heroIntro': 'Everything you need to draft translations, use the Community and Tools sections on the home page, link Google and LINE accounts, search the bilingual corpus, look up rhymes, read parallel Scripture, and install the app.',
+      'guide.heroIntro': 'Grouped by task: getting started, translating, composing (including names in the hymn), your work and account, community, look-up and tools. For a quick start, take the guided tour.',
       'guide.tourBtn': 'Take a guided tour',
       'guide.tocAria': 'Guide sections',
       'guide.tocTitle': 'Contents',
@@ -1882,67 +1936,88 @@
           route: '#/',
           selector: () => '.site-logo',
           title: () => 'Welcome to Hymn Translation & Composition Studio',
-          body: () => 'A quiet workbench for drafting singable hymns, revising line by line, saving versions, searching the Recovery corpus, and collaborating with fellow translators.'
+          body: () => 'A workbench for hymns: draft singable translations, compose new hymns from Scripture and truth, revise round by round, save versions, search the Recovery corpus, and share with fellow translators.'
+        },
+        {
+          route: '#/',
+          selector: () => '#section-tabs',
+          title: () => 'Translate and Compose',
+          body: () => 'The two main tools sit side by side. Tap a tab—or on a phone, swipe the page left or right—to switch. Other side-by-side pages (Community, Explore, Tools, Help) work the same way.'
         },
         {
           route: '#/',
           selector: () => '#hymn-text',
-          title: () => 'Start with the words',
-          body: () => 'Paste your Chinese or English hymn—leave a blank line between stanzas—or paste a URL or title above. If this site or an official source already has a translation, a reminder appears so you do not start the same hymn twice. Direction and meter are detected automatically.'
+          title: () => 'Translate: start with the words',
+          body: () => 'Paste a Chinese or English hymn—leave a blank line between stanzas—or paste a URL or title above. If this site or an official source already has a translation, a reminder appears so you do not start the same hymn twice. Direction and meter are detected automatically.'
         },
         {
           route: '#/',
           selector: () => '#generate-btn',
-          title: () => 'Draft & Start over',
-          body: () => 'Click "Draft translation" to run a server-side job (it keeps running even if you close the tab). Drafts draw on all 785 fully annotated hymns, check Recovery Version official wording, and lightly adjust English or Chinese meter. Use "Start over" beside it anytime to save or clear the workspace.'
+          title: () => 'Draft, revise, start over',
+          body: () => 'Click "Draft translation" to run a server-side job (it keeps going even if you close the tab). On the draft, mark words to change, edit lines yourself, then retranslate round by round—your edits are kept. "Start over" saves or clears the workspace.'
         },
         {
-          route: '#/',
-          optional: true,
-          selector: () => '#toggle-edit-mode',
-          title: () => 'Manual edits & Save edits',
-          body: () => 'Click "Edit" to revise any line inline with live meter counts and green edit highlights. Click "Save edits" to record a new version—retranslating prioritizes keeping your manual edits.'
+          route: '#/compose',
+          selector: () => '#cmp-refs',
+          title: () => 'Compose: scope of truth',
+          body: () => 'Type Scripture references (e.g. Eph. 3:16-19; John 1:1-4) or add them from the book/chapter/verse pickers. You can also write what you want to express or list hymns to draw truth from.'
+        },
+        {
+          route: '#/compose',
+          selector: () => '.cmp-names-field',
+          title: () => 'Names in the hymn',
+          body: () => 'Type one or more names (+ adds more). The surname is dropped and the two characters are embedded as an acrostic or inside the lines, linked to Scripture and footnotes with the Baby Naming Master rules.'
+        },
+        {
+          route: '#/compose',
+          selector: () => '.cmp-cats',
+          title: () => 'Kind of hymn',
+          body: () => 'Scripture song (not one word changed), truth hymn (parallel stanzas), experiential hymn (a prayer to the Lord) or mixed. Below, choose hymns whose structure to follow, a tune, meter, stanzas and chorus.'
+        },
+        {
+          route: '#/compose',
+          selector: () => '#cmp-generate',
+          title: () => 'Compose and revise round by round',
+          body: () => 'Each line shows its count against the tune and its Scripture basis. Mark, lock or edit lines, then compose round 2, 3… Every round is kept under My compositions on this device, and can be sent to Translate.'
         },
         {
           route: '#/',
           selector: () => '#home-community-heading',
           title: () => 'Community',
-          body: () => 'The home page keeps community features in their own section: My translations and Hymns in progress. A hymn you set to public first shows "Under review; public after approval," and appears in the public gallery only after a maintainer approves it.'
+          body: () => 'My translations and Hymns in progress have their own section. A hymn you set to public first shows "Under review; public after approval," and appears publicly only after a maintainer approves it.'
         },
         {
           route: '#/',
           selector: () => '#home-tools-heading',
           title: () => 'Tools and reference',
-          body: () => 'Search, the Hymn library, Rhymes, the Recovery Version, and the Syllable counter are grouped here, separate from Community. Search runs on demand, so the page no longer downloads a large corpus file first.'
+          body: () => 'Search, the Hymn library, Rhymes, the Recovery Version, and the Syllable counter are grouped here.'
         },
         {
           selector: () => (isMobileFn() ? '#nav-toggle' : 'a[data-nav="mine"]'),
           title: () => (isMobileFn() ? 'Menu: My translations' : 'My translations'),
           body: () => (isMobileFn()
-            ? 'Open Menu → My translations to reopen drafts, restore versions, finalize, submit to the Taiwan Gospel Book Room, or open your profile card to link Google and LINE.'
+            ? 'Open Menu → My translations to reopen drafts, restore versions, finalize, submit to the Taiwan Gospel Book Room, or link Google and LINE. The menu scrolls if it is long.'
             : 'Reopen saved drafts, inspect or restore version history, mark finalized hymns, share, screenshot, or prepare a submission to the Taiwan Gospel Book Room. The profile card on this page also lets you link Google and LINE accounts.')
         },
         {
           selector: () => '#account-chip',
           title: () => 'Sign in, messages & account linking',
-          body: () => 'When signed out, translations are saved only in this browser. Sign in with Google or LINE to sync across devices. After you sign in, an unread-message count stays beside your name (muted when it is 0, red when you have mail)—click it to open Messages. You can also link the other sign-in method; if that account already has data, you preview a summary and merge everything with nothing lost.'
+          body: () => 'Signed out, translations stay in this browser. Sign in with Google or LINE to sync across devices; an unread-message count stays beside your name. You can link the other sign-in method and merge both accounts with nothing lost.'
         },
         {
           selector: () => '#theme-switcher',
-          title: () => 'Paper ink or night ink',
-          body: () => 'Switch between Auto, Light, and Dark themes—and toggle English or Chinese anytime right beside it.'
+          title: () => 'Language and theme',
+          body: () => 'Switch between Chinese and English, and between Auto, Light (paper ink) and Dark (night ink).'
         },
         {
           selector: () => (isMobileFn() ? '#nav-toggle' : '#nav-group-help'),
           title: () => (isMobileFn() ? 'Menu: Help' : 'Help & guide'),
-          body: () => (isMobileFn()
-            ? 'Open Menu to replay this tour anytime, read the full User guide, or check release notes.'
-            : 'Replay this tour anytime, read the complete User guide, or check release notes and source credits.')
+          body: () => 'Replay this tour anytime, read the User guide (grouped by task), or check release notes.'
         },
         {
           selector: () => '#site-version',
           title: () => 'Releases & Admin',
-          body: () => 'Check the current release and changelog here. Maintainers who have signed in with an administrator Google account also see Admin beside their name, and can open the in-site portal from this footer link.'
+          body: () => 'The current release and changelog are here. Maintainers signed in with an administrator Google account can open the in-site Admin portal.'
         }
       ];
     }
@@ -1952,117 +2027,161 @@
         route: '#/',
         selector: () => '.site-logo',
         title: () => '歡迎來到主恢復詩歌翻譯與創作平台',
-        body: () => '這是一個為詩歌翻譯與服事準備的工作臺，提供初譯草稿、人工編修、版本保存、中英搜尋、韻腳檢索與弟兄姊妹交流空間。'
+        body: () => '這是為詩歌翻譯、創作與服事準備的工作臺：產生可唱的初譯、依經文與真理創作新詩歌、一輪一輪修改、保存版本、中英搜尋、韻腳檢索，並和弟兄姊妹交流。'
+      },
+      {
+        route: '#/',
+        selector: () => '#section-tabs',
+        title: () => '詩歌初譯與詩歌初創',
+        body: () => '兩個主要工具並排在這裏，點頁籤切換；用手機時，直接左右滑動畫面也能切換。其他並列的頁面（交流、查詢、工具、說明）也一樣可以左右滑動。'
       },
       {
         route: '#/',
         selector: () => '#hymn-text',
-        title: () => '貼上詩歌原文',
+        title: () => '詩歌初譯：貼上原文',
         body: () => '貼上一首中文或英文詩歌，空行代表新的一節；也可貼上網址或歌名。若站內或官方已有翻譯，會跳出提醒，以免重複翻同一首。系統會自動偵測方向與每行字數或音節。'
       },
       {
         route: '#/',
         selector: () => '#generate-btn',
-        title: () => '產生初譯與重新開始',
-        body: () => '按下「產生初譯」會送出伺服器端工作，即使關閉分頁也會繼續完成。初譯會參考 785 首完整標註語料精華，並自動核對恢復本官方用字、微調中英格律。隨時可按一旁的「重新開始」先儲存再清空工作區。'
+        title: () => '產生初譯、修改與重新開始',
+        body: () => '按「產生初譯」會送出伺服器端工作，即使關閉分頁也會繼續完成。初稿出來後，可以圈選要改的字、按「編輯」自己改，再重新翻譯下一輪，你改的字會保留。「重新開始」可先儲存再清空工作區。'
       },
       {
-        route: '#/',
-        optional: true,
-        selector: () => '#toggle-edit-mode',
-        title: () => '人工編修與儲存編輯',
-        body: () => '按「編輯」可直接點選任一行修改，即時計算字數／音節並以綠底標示修改處；按「儲存編輯」建立新版本，重新翻譯時會優先保留你的人工編修。'
+        route: '#/compose',
+        selector: () => '#cmp-refs',
+        title: () => '詩歌初創：真理範圍',
+        body: () => '輸入經節出處（例如「弗三16-19；約一1-4」），或用書卷、章、節選單加入；也可以寫下想表達的重點，或填真理上參照的詩歌。'
+      },
+      {
+        route: '#/compose',
+        selector: () => '.cmp-names-field',
+        title: () => '名字作詩歌',
+        body: () => '輸入一個或幾個名字（按「＋ 新增名字」再加），會去掉姓，把名字的兩個字藏頭或嵌在句中；每個字照「主恢復寶寶命名大師」的規則連到經文、恢復本註解與詩歌。'
+      },
+      {
+        route: '#/compose',
+        selector: () => '.cmp-cats',
+        title: () => '創作類別',
+        body: () => '經文詩歌（一字不改）、真理性詩歌（多節並行）、經歷性詩歌（向主的禱告）或綜合類。下面還可以選參照架構的詩歌、套用曲調、韻律、節數與副歌。'
+      },
+      {
+        route: '#/compose',
+        selector: () => '#cmp-generate',
+        title: () => '產生初稿，一輪一輪修改',
+        body: () => '每行會標出字數合不合曲調與經文出處。可以圈選、鎖定、編輯，再產生第二輪、第三輪；每一輪都存在這台裝置的「我的創作稿」，也可以送去翻譯。'
       },
       {
         route: '#/',
         selector: () => '#home-community-heading',
         title: () => '社群交流',
-        body: () => '首頁將「我的詩歌翻譯」與「正在翻譯的詩歌」獨立放在「社群交流」專區。設為公開的詩歌會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在公開區。'
+        body: () => '「我的詩歌翻譯」與「正在翻譯的詩歌」放在這個專區。設為公開的詩歌會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在公開區。'
       },
       {
         route: '#/',
         selector: () => '#home-tools-heading',
         title: () => '工具與查詢',
-        body: () => '搜尋、詩歌目錄、韻腳、恢復本經文與字數音節計算歸在「工具與查詢」，與社群功能分開。搜尋改為即時查詢，不必再整包下載大型對照檔。'
+        body: () => '搜尋、詩歌目錄、韻腳、恢復本經文與字數音節計算都在這裏。'
       },
       {
         selector: () => (isMobileFn() ? '#nav-toggle' : 'a[data-nav="mine"]'),
         title: () => (isMobileFn() ? '選單：我的詩歌翻譯' : '我的詩歌翻譯'),
         body: () => (isMobileFn()
-          ? '「選單」裏的「我的詩歌翻譯」可開啟草稿繼續、檢視與還原版本、定稿、截圖分享、產生投稿台灣福音書房的郵件，也可在個人資料卡綁定 Google 與 LINE。'
+          ? '「選單」裏的「我的詩歌翻譯」可開啟草稿繼續、還原版本、定稿、投稿台灣福音書房，也可綁定 Google 與 LINE。選單太長時可以在選單裏往下滑。'
           : '集中管理你的翻譯草稿與定稿，可開啟繼續、還原版本紀錄、編輯詩歌編號與標題，定稿後可一鍵準備「投稿台灣福音書房」信件。本頁個人資料卡也可綁定 Google 與 LINE 登入方式。')
       },
       {
         selector: () => '#account-chip',
         title: () => '帳號、站內信與綁定',
-        body: () => '未登入時翻譯只存在本機瀏覽器；登入後可「匯入到雲端」，在其他裝置繼續。登入後，名字旁邊會常駐顯示站內信未讀數（0 為淡色，有未讀為紅底），點擊即可開啟站內信。也可在個人資料綁定另一種登入方式，兩邊資料會以聯集合併、不會消失。'
+        body: () => '未登入時翻譯只存在本機瀏覽器；用 Google 或 LINE 登入後可在其他裝置繼續，名字旁邊會顯示站內信未讀數。也可綁定另一種登入方式，兩邊資料以聯集合併、不會消失。'
       },
       {
         selector: () => '#theme-switcher',
-        title: () => '主題切換',
-        body: () => '可在「系統」、「淺」（紙墨）與「深」（夜墨）之間切換，設定會記在目前瀏覽器裏。'
+        title: () => '語言與主題',
+        body: () => '可切換中文或英文，以及「系統」、「淺」（紙墨）、「深」（夜墨）三種主題，設定會記在目前的瀏覽器。'
       },
       {
         selector: () => (isMobileFn() ? '#nav-toggle' : '#nav-group-help'),
         title: () => (isMobileFn() ? '選單：說明' : '說明'),
-        body: () => (isMobileFn()
-          ? '「選單」裏的「說明」可隨時重新開啟導覽教學，或看完整使用教學與更新紀錄。'
-          : '可隨時從這裏重新開啟導覽教學，或看完整使用教學、更新紀錄與關於本站。')
+        body: () => '可隨時重新開啟導覽教學，或看依工作分類的使用教學、更新紀錄與關於本站。'
       },
       {
         selector: () => '#site-version',
         title: () => '版本與後台',
-        body: () => '版本與更新紀錄。管理員以 Google 帳號登入後，頁首名字旁會出現「後台」，也可從這裏的頁尾連結進入站內後台。'
+        body: () => '目前版本與更新紀錄在這裏。管理員以 Google 帳號登入後，可從這裏進入站內後台。'
       }
     ];
   }
 
-  function getGuideSections() {
+  function getGuideGroups() {
     if (isEnglish()) {
       return [
-        { id: 'guide-translate', label: 'Hymn drafting & Start over' },
-        { id: 'guide-compose', label: 'Composing a new hymn' },
-        { id: 'guide-home', label: 'Home page sections' },
-        { id: 'guide-editing', label: 'Manual editing' },
-        { id: 'guide-mine', label: 'My translations & Submission' },
-        { id: 'guide-account', label: 'Account & Server-side jobs' },
-        { id: 'guide-storage', label: 'Local storage & Cloud import' },
-        { id: 'guide-community', label: 'Shared hymns, Forum & Messages' },
-        { id: 'guide-search', label: 'Search' },
-        { id: 'guide-hymns', label: 'Hymn library' },
-        { id: 'guide-rhyme', label: 'Rhymes' },
-        { id: 'guide-bible', label: 'Recovery Version' },
-        { id: 'guide-counter', label: 'Syllable counter' },
-        { id: 'guide-theme', label: 'Theme & language' },
-        { id: 'guide-admin', label: 'Admin portal' },
-        { id: 'guide-pwa', label: 'Install as an app' },
-        { id: 'guide-version', label: 'Releases & updates' }
+        { group: 'Getting started', items: [{ id: 'guide-home', label: 'Home page & sections' }, { id: 'guide-mobile', label: 'On a phone & swiping' }, { id: 'guide-theme', label: 'Language & theme' }, { id: 'guide-pwa', label: 'Install as an app' }] },
+        { group: 'Translate', items: [{ id: 'guide-translate', label: 'Hymn drafting & Start over' }, { id: 'guide-editing', label: 'Marking, editing & retranslating' }] },
+        { group: 'Compose', items: [{ id: 'guide-compose', label: 'Composing & names in the hymn' }] },
+        { group: 'My work & account', items: [{ id: 'guide-mine', label: 'My translations & Submission' }, { id: 'guide-account', label: 'Account & Server-side jobs' }, { id: 'guide-storage', label: 'Local storage & Cloud import' }] },
+        { group: 'Community', items: [{ id: 'guide-community', label: 'Shared hymns, Forum & Messages' }] },
+        { group: 'Explore', items: [{ id: 'guide-search', label: 'Search' }, { id: 'guide-hymns', label: 'Hymn library' }, { id: 'guide-bible', label: 'Recovery Version' }] },
+        { group: 'Tools', items: [{ id: 'guide-rhyme', label: 'Rhymes' }, { id: 'guide-counter', label: 'Syllable counter' }] },
+        { group: 'More', items: [{ id: 'guide-version', label: 'Releases & updates' }, { id: 'guide-admin', label: 'Admin portal' }] }
       ];
     }
     return [
-      { id: 'guide-translate', label: '詩歌初譯與重新開始' },
-      { id: 'guide-compose', label: '詩歌初創' },
-      { id: 'guide-home', label: '首頁分區' },
-      { id: 'guide-editing', label: '人工編修' },
-      { id: 'guide-mine', label: '我的詩歌翻譯與投稿' },
-      { id: 'guide-account', label: '帳號登入與伺服器端工作' },
-      { id: 'guide-storage', label: '本機儲存與匯入雲端' },
-      { id: 'guide-community', label: '正在翻譯的詩歌、討論區與站內信' },
-      { id: 'guide-search', label: '搜尋' },
-      { id: 'guide-hymns', label: '詩歌目錄與詩歌頁' },
-      { id: 'guide-rhyme', label: '韻腳' },
-      { id: 'guide-bible', label: '恢復本經文' },
-      { id: 'guide-counter', label: '字數／音節計算器' },
-      { id: 'guide-theme', label: '主題' },
-      { id: 'guide-admin', label: '後台' },
-      { id: 'guide-pwa', label: '加到手機主畫面' },
-      { id: 'guide-version', label: '版本與更新' }
+      { group: '開始使用', items: [{ id: 'guide-home', label: '首頁與頁面分區' }, { id: 'guide-mobile', label: '手機操作與左右滑動' }, { id: 'guide-theme', label: '語言與主題' }, { id: 'guide-pwa', label: '加到手機主畫面' }] },
+      { group: '詩歌初譯', items: [{ id: 'guide-translate', label: '產生初譯與重新開始' }, { id: 'guide-editing', label: '圈選、人工編修與重新翻譯' }] },
+      { group: '詩歌初創', items: [{ id: 'guide-compose', label: '詩歌初創與名字作詩歌' }] },
+      { group: '我的詩歌與帳號', items: [{ id: 'guide-mine', label: '我的詩歌翻譯與投稿' }, { id: 'guide-account', label: '帳號登入與伺服器端工作' }, { id: 'guide-storage', label: '本機儲存與匯入雲端' }] },
+      { group: '交流', items: [{ id: 'guide-community', label: '正在翻譯的詩歌、討論區與站內信' }] },
+      { group: '查詢', items: [{ id: 'guide-search', label: '搜尋' }, { id: 'guide-hymns', label: '詩歌目錄與詩歌頁' }, { id: 'guide-bible', label: '恢復本經文' }] },
+      { group: '工具', items: [{ id: 'guide-rhyme', label: '韻腳' }, { id: 'guide-counter', label: '字數／音節計算器' }] },
+      { group: '其他', items: [{ id: 'guide-version', label: '版本與更新' }, { id: 'guide-admin', label: '後台' }] }
     ];
+  }
+
+  function getGuideSections() {
+    return getGuideGroups().reduce((all, g) => all.concat(g.items), []);
   }
 
   function getGuideSectionsHtml() {
     if (isEnglish()) {
       return `
+        <h2 class="guide-group-title">Getting started</h2>
+        <section class="card guide-section" id="guide-home">
+          <h2>Home page sections</h2>
+          <ul>
+            <li><strong>Translate and Compose</strong>: The two main tools sit side by side under the tabs at the top (on a phone you can also swipe). Translate is the home page; Compose writes new hymns from Scripture, truth and names.</li>
+            <li><strong>Community</strong>: Below the drafting tool, <a href="#/mine">My translations</a> and <a href="#/public">Hymns in progress</a> are grouped in their own <strong>Community</strong> section, separate from the reference tools.</li>
+            <li><strong>Tools and reference</strong>: <a href="#/search">Search</a>, the <a href="#/hymns">Hymn library</a>, <a href="#/rhyme">Rhymes</a>, the <a href="#/bible">Recovery Version</a>, and the <a href="#/counter">Syllable counter</a> live under <strong>Tools and reference</strong>.</li>
+            <li>The same destinations are also available from the header menu.</li>
+          </ul>
+        </section>
+
+        <section class="card guide-section" id="guide-mobile">
+          <h2>On a phone &amp; swiping</h2>
+          <ul>
+            <li><strong>Menu</strong>: Tap <strong>Menu</strong> at the top right to see every page. When the menu is long, scroll inside it; the page behind stays still.</li>
+            <li><strong>Swipe between side-by-side pages</strong>: Pages that belong together show tabs at the top: Translate | Compose; Hymns in progress | Forum | Messages; Search | Hymn library | Recovery Version; the rhyme pages and Syllable counter; User guide | Release notes | About. Tap a tab, or swipe the page left or right to move to the next or previous one.</li>
+            <li>Swiping is ignored while you type in a box, select text to mark, or edit lines, so it never switches pages by accident.</li>
+          </ul>
+        </section>
+
+        <section class="card guide-section" id="guide-theme">
+          <h2>Theme &amp; language</h2>
+          <p>Use the header controls to switch between <strong>中文 / EN</strong> and between <strong>Auto</strong> (system), <strong>Light</strong> (paper &amp; ink), and <strong>Dark</strong> (night ink). Both preferences are saved in your browser.</p>
+        </section>
+
+        <section class="card guide-section" id="guide-pwa">
+          <h2>Install as an app</h2>
+          <p>Hymn Translation & Composition Studio is a Progressive Web App (PWA) you can add to your home screen for full-screen access:</p>
+          <ul>
+            <li><strong>iPhone / iPad (Safari)</strong>: Open this site in Safari → tap <strong>Share</strong> → choose <strong>Add to Home Screen</strong> → tap <strong>Add</strong>.</li>
+            <li><strong>Android (Chrome)</strong>: Open the browser menu → tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+            <li><strong>Desktop Chrome / Edge</strong>: Click the install icon on the right side of the address bar.</li>
+          </ul>
+          <p class="muted small">Offline use: Previously visited pages and cached corpus data remain readable offline. Generating a new draft requires an internet connection.</p>
+        </section>
+
+        <h2 class="guide-group-title">Translate</h2>
         <section class="card guide-section" id="guide-translate">
           <h2>Hymn drafting &amp; Start over</h2>
           <ol>
@@ -2079,6 +2198,18 @@
           </ol>
         </section>
 
+        <section class="card guide-section" id="guide-editing">
+          <h2>Manual editing</h2>
+          <ul>
+            <li><strong>Inline editing</strong>: Below the draft result, click <strong>Edit</strong> to enter edit mode, then click any translated line to revise it directly. Input is plain text only (formatting is stripped on paste; press <strong>Enter</strong> to finish a line).</li>
+            <li><strong>Color legend</strong>: Underlined phrases show corpus or Scripture basis; dashed underlines mark translator-coined wording; warm red highlights mark phrases excluded for retranslation; <strong>soft green with a dotted underline</strong> highlights your manual character/word changes compared to the AI draft.</li>
+            <li><strong>Live meter counts</strong>: Character counts (Chinese) or syllable counts (English) and the on-meter indicator update live as you type.</li>
+            <li><strong>Save edits</strong>: Click <strong>Save edits</strong> to store your edits into the current round and create a new version (saved locally always, and synced to the cloud when signed in). Navigating away or retranslating with unsaved edits prompts a confirmation.</li>
+            <li><strong>Retranslating respects your edits</strong>: When you click <strong>Retranslate</strong>, your edited lines and spans are sent to the server as preferred wording. After retranslation, the status bar reports how many manual edits were kept (<em>Kept X/Y manual edits</em>).</li>
+          </ul>
+        </section>
+
+        <h2 class="guide-group-title">Compose</h2>
         <section class="card guide-section" id="guide-compose">
           <h2>Composing a new hymn</h2>
           <ol>
@@ -2093,26 +2224,7 @@
           </ol>
         </section>
 
-        <section class="card guide-section" id="guide-home">
-          <h2>Home page sections</h2>
-          <ul>
-            <li><strong>Community</strong>: Below the drafting tool, <a href="#/mine">My translations</a> and <a href="#/public">Hymns in progress</a> are grouped in their own <strong>Community</strong> section, separate from the reference tools.</li>
-            <li><strong>Tools and reference</strong>: <a href="#/search">Search</a>, the <a href="#/hymns">Hymn library</a>, <a href="#/rhyme">Rhymes</a>, the <a href="#/bible">Recovery Version</a>, and the <a href="#/counter">Syllable counter</a> live under <strong>Tools and reference</strong>.</li>
-            <li>The same destinations are also available from the header menu.</li>
-          </ul>
-        </section>
-
-        <section class="card guide-section" id="guide-editing">
-          <h2>Manual editing</h2>
-          <ul>
-            <li><strong>Inline editing</strong>: Below the draft result, click <strong>Edit</strong> to enter edit mode, then click any translated line to revise it directly. Input is plain text only (formatting is stripped on paste; press <strong>Enter</strong> to finish a line).</li>
-            <li><strong>Color legend</strong>: Underlined phrases show corpus or Scripture basis; dashed underlines mark translator-coined wording; warm red highlights mark phrases excluded for retranslation; <strong>soft green with a dotted underline</strong> highlights your manual character/word changes compared to the AI draft.</li>
-            <li><strong>Live meter counts</strong>: Character counts (Chinese) or syllable counts (English) and the on-meter indicator update live as you type.</li>
-            <li><strong>Save edits</strong>: Click <strong>Save edits</strong> to store your edits into the current round and create a new version (saved locally always, and synced to the cloud when signed in). Navigating away or retranslating with unsaved edits prompts a confirmation.</li>
-            <li><strong>Retranslating respects your edits</strong>: When you click <strong>Retranslate</strong>, your edited lines and spans are sent to the server as preferred wording. After retranslation, the status bar reports how many manual edits were kept (<em>Kept X/Y manual edits</em>).</li>
-          </ul>
-        </section>
-
+        <h2 class="guide-group-title">My work & account</h2>
         <section class="card guide-section" id="guide-mine">
           <h2>My translations &amp; Submission</h2>
           <ul>
@@ -2148,6 +2260,7 @@
           </ul>
         </section>
 
+        <h2 class="guide-group-title">Community</h2>
         <section class="card guide-section" id="guide-community">
           <h2>Shared hymns, Forum &amp; Messages</h2>
           <ul>
@@ -2157,6 +2270,7 @@
           </ul>
         </section>
 
+        <h2 class="guide-group-title">Explore</h2>
         <section class="card guide-section" id="guide-search">
           <h2>Search</h2>
           <p>The <a href="#/search">Search page</a> scans every English and Chinese hymn line in the corpus and highlights matching hymn titles at the top. Queries run on demand against the server, so opening Search no longer downloads a large corpus file first.</p>
@@ -2184,6 +2298,15 @@
           </ul>
         </section>
 
+        <section class="card guide-section" id="guide-bible">
+          <h2>Recovery Version</h2>
+          <ul>
+            <li>Open the <a href="#/bible">Recovery Version</a> page to read English and Chinese Scripture side by side by book and chapter.</li>
+            <li>Book menus follow canonical order (Old Testament, then New Testament), and verse links from translation basis tooltips jump straight to and highlight the referenced verse.</li>
+          </ul>
+        </section>
+
+        <h2 class="guide-group-title">Tools</h2>
         <section class="card guide-section" id="guide-rhyme">
           <h2>Rhymes</h2>
           <ol>
@@ -2191,14 +2314,6 @@
             <li><strong>General rhymes</strong>: Switch to <strong>General rhymes</strong> to look up any Chinese word's reading or filter by <strong>medial, final, tone, initial, character length, and double rhyme</strong>.</li>
             <li><strong>External tool</strong>: For additional multi-criteria Mandarin rhyme queries, follow the link to Yung Rhyme Master at the bottom of the panel.</li>
           </ol>
-        </section>
-
-        <section class="card guide-section" id="guide-bible">
-          <h2>Recovery Version</h2>
-          <ul>
-            <li>Open the <a href="#/bible">Recovery Version</a> page to read English and Chinese Scripture side by side by book and chapter.</li>
-            <li>Book menus follow canonical order (Old Testament, then New Testament), and verse links from translation basis tooltips jump straight to and highlight the referenced verse.</li>
-          </ul>
         </section>
 
         <section class="card guide-section" id="guide-counter">
@@ -2209,9 +2324,10 @@
           </ul>
         </section>
 
-        <section class="card guide-section" id="guide-theme">
-          <h2>Theme &amp; language</h2>
-          <p>Use the header controls to switch between <strong>中文 / EN</strong> and between <strong>Auto</strong> (system), <strong>Light</strong> (paper &amp; ink), and <strong>Dark</strong> (night ink). Both preferences are saved in your browser.</p>
+        <h2 class="guide-group-title">More</h2>
+        <section class="card guide-section" id="guide-version">
+          <h2>Releases &amp; updates</h2>
+          <p>The footer displays the active version number and links to <a href="#/changelog">What's new</a>. When a newer release is deployed, a prompt appears in the corner—click <strong>Refresh</strong> to load the latest version.</p>
         </section>
 
         <section class="card guide-section" id="guide-admin">
@@ -2219,25 +2335,47 @@
           <p>The maintainer portal is built into the site at <a href="#/admin">#/admin</a>. After you sign in with an administrator Google account, an <strong>Admin</strong> button appears beside your name in the header. From there you can manage announcements, submissions, members, projects, the forum, messages, reports, and the audit log—without going through a Cloudflare sign-in page. Regular users do not see admin tools. All public drafting, corpus search, library, rhyme, Scripture, and meter tools remain freely available.</p>
         </section>
 
-        <section class="card guide-section" id="guide-pwa">
-          <h2>Install as an app</h2>
-          <p>Hymn Translation & Composition Studio is a Progressive Web App (PWA) you can add to your home screen for full-screen access:</p>
-          <ul>
-            <li><strong>iPhone / iPad (Safari)</strong>: Open this site in Safari → tap <strong>Share</strong> → choose <strong>Add to Home Screen</strong> → tap <strong>Add</strong>.</li>
-            <li><strong>Android (Chrome)</strong>: Open the browser menu → tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
-            <li><strong>Desktop Chrome / Edge</strong>: Click the install icon on the right side of the address bar.</li>
-          </ul>
-          <p class="muted small">Offline use: Previously visited pages and cached corpus data remain readable offline. Generating a new draft requires an internet connection.</p>
-        </section>
-
-        <section class="card guide-section" id="guide-version">
-          <h2>Releases &amp; updates</h2>
-          <p>The footer displays the active version number and links to <a href="#/changelog">What's new</a>. When a newer release is deployed, a prompt appears in the corner—click <strong>Refresh</strong> to load the latest version.</p>
-        </section>
       `;
     }
 
     return `
+      <h2 class="guide-group-title">開始使用</h2>
+      <section class="card guide-section" id="guide-home">
+        <h2>首頁與頁面分區</h2>
+        <ul>
+          <li><strong>詩歌初譯與詩歌初創</strong>：兩個主要工具並列在上方頁籤（手機也可以左右滑動切換）。首頁就是詩歌初譯；詩歌初創則依經文、真理和名字寫新的詩歌。</li>
+          <li><strong>社群交流</strong>：初譯工具下方，<a href="#/mine">我的詩歌翻譯</a>與<a href="#/public">正在翻譯的詩歌</a>獨立放在「社群交流」專區，與一般工具分開，方便與其他譯者互動。</li>
+          <li><strong>工具與查詢</strong>：<a href="#/search">搜尋</a>、<a href="#/hymns">詩歌目錄</a>、<a href="#/rhyme">韻腳</a>、<a href="#/bible">恢復本經文</a>與<a href="#/counter">字數音節計算</a>則歸在「工具與查詢」。</li>
+          <li>以上入口也可從頁首選單進入。</li>
+        </ul>
+      </section>
+
+      <section class="card guide-section" id="guide-mobile">
+        <h2>手機操作與左右滑動</h2>
+        <ul>
+          <li><strong>選單</strong>：點右上角「選單」可以看到所有頁面；選單太長時直接在選單裏往下滑，後面的網頁不會跟著動。</li>
+          <li><strong>左右滑動切換並列頁面</strong>：同一組的頁面上方會有頁籤，例如「詩歌初譯｜詩歌初創」、「正在翻譯的詩歌｜討論區｜站內信」、「搜尋｜詩歌目錄｜恢復本經文」、韻腳與字數計算、「使用教學｜更新紀錄｜關於」。點頁籤，或在畫面上左右滑動，就能切到下一頁或上一頁。</li>
+          <li>在輸入框打字、圈選文字或編輯歌詞時，左右滑動不會切換頁面，以免誤觸。</li>
+        </ul>
+      </section>
+
+      <section class="card guide-section" id="guide-theme">
+        <h2>主題</h2>
+        <p>頁首右側提供語言（<strong>中文／EN</strong>）與三段式主題切換：<strong>系統</strong>（跟隨裝置外觀）、<strong>淺</strong>（紙墨淺色）、<strong>深</strong>（夜墨深色）。切換後偏好會記在目前瀏覽器裏，下次開啟自動套用。</p>
+      </section>
+
+      <section class="card guide-section" id="guide-pwa">
+        <h2>加到手機主畫面</h2>
+        <p>本站支援漸進式網頁應用程式（PWA），可像一般 App 一樣加入主畫面全螢幕使用：</p>
+        <ul>
+          <li><strong>iPhone／iPad（Safari）</strong>：請務必用 Safari 開啟本站 → 點底部「分享」按鈕 → 選「加入主畫面」→ 點「新增」。</li>
+          <li><strong>Android（Chrome）</strong>：點右上角選單 → 選「安裝應用程式」或「加到主畫面」；若網址列直接出現安裝提示，也可直接點「安裝」。</li>
+          <li><strong>電腦版 Chrome／Edge</strong>：點網址列右側的安裝圖示，依指示安裝即可。</li>
+        </ul>
+        <p class="muted small">離線說明：曾瀏覽過的頁面與已載入的語料在離線時仍可查閱；但「產生初譯」需要連線至雲端服務。</p>
+      </section>
+
+      <h2 class="guide-group-title">詩歌初譯</h2>
       <section class="card guide-section" id="guide-translate">
         <h2>詩歌初譯與重新開始</h2>
         <ol>
@@ -2254,6 +2392,18 @@
         </ol>
       </section>
 
+      <section class="card guide-section" id="guide-editing">
+        <h2>人工編修</h2>
+        <ul>
+          <li><strong>原地編輯譯文</strong>：在初譯結果下方按「編輯」進入編輯模式，點選任一譯文行即可直接修改。僅接受純文字（貼上時自動清除格式，按 <strong>Enter</strong> 結束該行，不允許換行）。</li>
+          <li><strong>顏色標示說明</strong>：實線底線表示有語料或經文依據；虛線底線為「譯者自擬」；紅底標記為「圈選不滿意處」；<strong>綠底虛線底線</strong>則標示你相較於 AI 原稿所修改或新增的字詞。</li>
+          <li><strong>即時字數／音節</strong>：輸入時每行的漢字數（英譯中）或音節數（中譯英），以及「符合／字數不符」標示都會即時更新。</li>
+          <li><strong>儲存編輯</strong>：按「儲存編輯」會把編修寫入目前輪次並建立新版本（本機一律保存，登入時同時存至雲端），顯示「已儲存為第 N 版」。若有未儲存的編修，離開或重新翻譯前會先提醒確認。</li>
+          <li><strong>重新翻譯保留人工編修</strong>：按下「重新翻譯」時，系統會將你修改過的行與範圍送到伺服器優先保留，完成後會在狀態區顯示「保留人工編修 N/M 處」。</li>
+        </ul>
+      </section>
+
+      <h2 class="guide-group-title">詩歌初創</h2>
       <section class="card guide-section" id="guide-compose">
         <h2>詩歌初創</h2>
         <ol>
@@ -2268,26 +2418,7 @@
         </ol>
       </section>
 
-      <section class="card guide-section" id="guide-home">
-        <h2>首頁分區</h2>
-        <ul>
-          <li><strong>社群交流</strong>：初譯工具下方，<a href="#/mine">我的詩歌翻譯</a>與<a href="#/public">正在翻譯的詩歌</a>獨立放在「社群交流」專區，與一般工具分開，方便與其他譯者互動。</li>
-          <li><strong>工具與查詢</strong>：<a href="#/search">搜尋</a>、<a href="#/hymns">詩歌目錄</a>、<a href="#/rhyme">韻腳</a>、<a href="#/bible">恢復本經文</a>與<a href="#/counter">字數音節計算</a>則歸在「工具與查詢」。</li>
-          <li>以上入口也可從頁首選單進入。</li>
-        </ul>
-      </section>
-
-      <section class="card guide-section" id="guide-editing">
-        <h2>人工編修</h2>
-        <ul>
-          <li><strong>原地編輯譯文</strong>：在初譯結果下方按「編輯」進入編輯模式，點選任一譯文行即可直接修改。僅接受純文字（貼上時自動清除格式，按 <strong>Enter</strong> 結束該行，不允許換行）。</li>
-          <li><strong>顏色標示說明</strong>：實線底線表示有語料或經文依據；虛線底線為「譯者自擬」；紅底標記為「圈選不滿意處」；<strong>綠底虛線底線</strong>則標示你相較於 AI 原稿所修改或新增的字詞。</li>
-          <li><strong>即時字數／音節</strong>：輸入時每行的漢字數（英譯中）或音節數（中譯英），以及「符合／字數不符」標示都會即時更新。</li>
-          <li><strong>儲存編輯</strong>：按「儲存編輯」會把編修寫入目前輪次並建立新版本（本機一律保存，登入時同時存至雲端），顯示「已儲存為第 N 版」。若有未儲存的編修，離開或重新翻譯前會先提醒確認。</li>
-          <li><strong>重新翻譯保留人工編修</strong>：按下「重新翻譯」時，系統會將你修改過的行與範圍送到伺服器優先保留，完成後會在狀態區顯示「保留人工編修 N/M 處」。</li>
-        </ul>
-      </section>
-
+      <h2 class="guide-group-title">我的詩歌與帳號</h2>
       <section class="card guide-section" id="guide-mine">
         <h2>我的詩歌翻譯與投稿</h2>
         <ul>
@@ -2323,6 +2454,7 @@
         </ul>
       </section>
 
+      <h2 class="guide-group-title">交流</h2>
       <section class="card guide-section" id="guide-community">
         <h2>正在翻譯的詩歌、討論區與站內信</h2>
         <ul>
@@ -2332,6 +2464,7 @@
         </ul>
       </section>
 
+      <h2 class="guide-group-title">查詢</h2>
       <section class="card guide-section" id="guide-search">
         <h2>搜尋</h2>
         <p>在<a href="#/search">搜尋頁</a>可跨全站詩歌逐行查找中英文用詞，標題相符的詩歌也會列在上方。查詢改為向伺服器即時搜尋，開啟頁面時不必再整包下載大型對照檔。</p>
@@ -2359,6 +2492,15 @@
         </ul>
       </section>
 
+      <section class="card guide-section" id="guide-bible">
+        <h2>恢復本經文</h2>
+        <ul>
+          <li>在<a href="#/bible">恢復本頁</a>可從下拉選單選擇書卷與章節，並排閱讀中英文恢復本經文。</li>
+          <li>書卷依舊約與新約正典順序排列；從翻譯依據連結點入時會直接定位並反白該節經文。</li>
+        </ul>
+      </section>
+
+      <h2 class="guide-group-title">工具</h2>
       <section class="card guide-section" id="guide-rhyme">
         <h2>韻腳</h2>
         <ol>
@@ -2366,14 +2508,6 @@
           <li><strong>一般韻腳檢索</strong>：若需要更多押韻候選字詞，切換至「一般韻腳檢索」，可直接輸入字詞按「查韻腳」，或依<strong>介音、韻母、聲調、聲母、字數、雙押</strong>條件篩選。</li>
           <li><strong>外部工具</strong>：如需更進階的多重條件查詢，頁內也提供連結可前往「韻腳大師」。</li>
         </ol>
-      </section>
-
-      <section class="card guide-section" id="guide-bible">
-        <h2>恢復本經文</h2>
-        <ul>
-          <li>在<a href="#/bible">恢復本頁</a>可從下拉選單選擇書卷與章節，並排閱讀中英文恢復本經文。</li>
-          <li>書卷依舊約與新約正典順序排列；從翻譯依據連結點入時會直接定位並反白該節經文。</li>
-        </ul>
       </section>
 
       <section class="card guide-section" id="guide-counter">
@@ -2384,9 +2518,10 @@
         </ul>
       </section>
 
-      <section class="card guide-section" id="guide-theme">
-        <h2>主題</h2>
-        <p>頁首右側提供語言（<strong>中文／EN</strong>）與三段式主題切換：<strong>系統</strong>（跟隨裝置外觀）、<strong>淺</strong>（紙墨淺色）、<strong>深</strong>（夜墨深色）。切換後偏好會記在目前瀏覽器裏，下次開啟自動套用。</p>
+      <h2 class="guide-group-title">其他</h2>
+      <section class="card guide-section" id="guide-version">
+        <h2>版本與更新</h2>
+        <p>頁尾會顯示目前版本號，點選可進入<a href="#/changelog">更新紀錄頁</a>查看歷次異動。當網站發佈新版本時，畫面右下角會出現「網站已更新到新版本」提示，點選「重新整理」即可套用最新版。</p>
       </section>
 
       <section class="card guide-section" id="guide-admin">
@@ -2394,21 +2529,6 @@
         <p>站內後台已做進網站（<a href="#/admin">#/admin</a>）。管理員以 Google 帳號登入後，可從頁首名字旁的「後台」進入，管理公告、投稿審核、會員、翻譯專案、交流區、站內信、檢舉與操作紀錄，不必再經過 Cloudflare 登入頁。一般使用者不會看到後台內容；公開網站仍完整提供詩歌初譯、語料搜尋、目錄、韻腳、經文與計算工具。</p>
       </section>
 
-      <section class="card guide-section" id="guide-pwa">
-        <h2>加到手機主畫面</h2>
-        <p>本站支援漸進式網頁應用程式（PWA），可像一般 App 一樣加入主畫面全螢幕使用：</p>
-        <ul>
-          <li><strong>iPhone／iPad（Safari）</strong>：請務必用 Safari 開啟本站 → 點底部「分享」按鈕 → 選「加入主畫面」→ 點「新增」。</li>
-          <li><strong>Android（Chrome）</strong>：點右上角選單 → 選「安裝應用程式」或「加到主畫面」；若網址列直接出現安裝提示，也可直接點「安裝」。</li>
-          <li><strong>電腦版 Chrome／Edge</strong>：點網址列右側的安裝圖示，依指示安裝即可。</li>
-        </ul>
-        <p class="muted small">離線說明：曾瀏覽過的頁面與已載入的語料在離線時仍可查閱；但「產生初譯」需要連線至雲端服務。</p>
-      </section>
-
-      <section class="card guide-section" id="guide-version">
-        <h2>版本與更新</h2>
-        <p>頁尾會顯示目前版本號，點選可進入<a href="#/changelog">更新紀錄頁</a>查看歷次異動。當網站發佈新版本時，畫面右下角會出現「網站已更新到新版本」提示，點選「重新整理」即可套用最新版。</p>
-      </section>
     `;
   }
 
@@ -2430,6 +2550,7 @@
     updateStaticChrome,
     getTourSteps,
     getGuideSections,
+    getGuideGroups,
     getGuideSectionsHtml
   };
 })();

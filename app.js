@@ -4120,7 +4120,6 @@
       : `<option value="auto">${esc(t('dir.auto'))}</option><option value="en->zh">${esc(t('dir.enZh'))}</option><option value="zh->en">${esc(t('dir.zhEn'))}</option>`;
     const pendingJobs = ACC ? ACC.listPendingJobs() : [];
     appEl.innerHTML = `
-      ${window.HymnCompose && typeof window.HymnCompose.studioTabsHtml === 'function' ? window.HymnCompose.studioTabsHtml('translate') : ''}
       <section class="home-announcements" id="home-announcements" hidden aria-label=""></section>
 
       <section class="home-hero home-hero-art">
@@ -6480,9 +6479,13 @@
   function renderGuide() {
     setTitle(t('guide.pageTitle'));
     setActiveNav('guide');
-    const sections = I18N.getGuideSections();
-    const tocHtml = sections
-      .map(s => `<li><button type="button" class="guide-toc-btn" data-scroll="${esc(s.id)}">${esc(s.label)}</button></li>`)
+    const groups = typeof I18N.getGuideGroups === 'function'
+      ? I18N.getGuideGroups()
+      : [{ group: '', items: I18N.getGuideSections() }];
+    const tocHtml = groups
+      .map(g => `<li class="guide-toc-group">${g.group ? `<span class="guide-toc-group-title">${esc(g.group)}</span>` : ''}<ul>${g.items
+        .map(s => `<li><button type="button" class="guide-toc-btn" data-scroll="${esc(s.id)}">${esc(s.label)}</button></li>`)
+        .join('')}</ul></li>`)
       .join('');
 
     appEl.innerHTML = `
@@ -9257,6 +9260,9 @@
 
     if (!location.hash) {
       try { history.replaceState(null, '', '#/'); } catch (_) {}
+    }
+    if (window.HymnSectionNav && typeof window.HymnSectionNav.afterRoute === 'function') {
+      try { window.HymnSectionNav.afterRoute(); } catch (_) {}
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
