@@ -1255,8 +1255,8 @@
       structure
     };
     if (window.HymnModelPicker) {
-      const mc = window.HymnModelPicker.choice('compose');
-      if (mc) payload.model_choice = mc;
+      const provider = window.HymnModelPicker.choice('compose');
+      if (provider) payload.provider = provider;
     }
     if (!payload.passages.length && !payload.theme && !payload.truth_text && !payload.truth_hymns.length && !payload.names.length) {
       throw new Error(tc('errNoBasis'));
@@ -1343,7 +1343,7 @@
       autoSaveHistory();
       const sec = ((Date.now() - started) / 1000).toFixed(1);
       setStatus(esc(tc('done', { n, lines: data.lines.length, sec })));
-      if (window.HymnModelPicker) window.HymnModelPicker.refresh('compose');
+      if (window.HymnModelPicker) window.HymnModelPicker.refresh('compose', data);
       renderResult();
       renderHistory();
       const el = $('cmp-result');
@@ -1702,8 +1702,12 @@
       .concat((src.truth_hymns || []).map(h => `〈${h.title}〉`));
 
     const pills = state.rounds.map((r, idx) => `<button type="button" class="round-pill${idx === state.activeIdx ? ' active' : ''}" data-round-idx="${idx}" aria-pressed="${idx === state.activeIdx}">${esc(tc('roundLabel', { n: r.n || idx + 1 }))}</button>`).join('');
+    const quotaNote = window.HymnModelPicker && window.HymnModelPicker.responseExhausted(res)
+      ? `<div class="notice-box model-quota-note" role="status">${esc(window.HymnModelPicker.message(res))}</div>`
+      : '';
     box.innerHTML = `
       <div class="section-ornament cmp-result-title"><span>${esc(tc('resultTitle'))}</span></div>
+      ${quotaNote}
       ${isLatest ? '' : `<p class="notice-box">${esc(tc('viewingOld', { n: round.n || state.activeIdx + 1 }))}</p>`}
       <h2 class="cmp-song-title">${esc(state.form.title || res.title || tc('untitled'))}</h2>
       <p class="cmp-meta muted small">${res.model ? `${esc(tc('modelShown', { model: res.model }))}${res.meter || srcBits.length ? (isEn() ? ' · ' : '｜') : ''}` : ''}${res.meter ? esc(tc('meterShown', { meter: res.meter })) : ''}${srcBits.length ? `${res.meter ? (isEn() ? ' · ' : '｜') : ''}${esc(tc('sources'))}${isEn() ? ': ' : '：'}${esc(srcBits.join(isEn() ? '; ' : '、'))}` : ''}</p>

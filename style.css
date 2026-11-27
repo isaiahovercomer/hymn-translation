@@ -5290,15 +5290,26 @@ body { overflow-x: clip; }
 .admin-ai-key { width: 100%; max-width: 28rem; margin-top: 0.4rem; }
 .admin-ai-toggle { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0.3rem 0; font-weight: 600; }
 
-/* 生成模型選擇 */
+/* 生成模型選擇：只在付費額度用完時顯示提醒 */
 .model-picker { margin: 0.5rem 0 0.2rem; }
+.model-picker[hidden],
+.model-picker:empty { display: none; }
 .model-picker-row { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.92rem; color: var(--text-muted); flex-wrap: wrap; }
 .model-picker-row select {
   padding: 0.3rem 0.45rem; border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--surface); color: var(--text); font: inherit; font-size: 0.92rem; max-width: 100%;
 }
-.model-picker-note { margin: 0.25rem 0 0; }
-.model-picker-note.is-warn { color: var(--warn-text); }
+.model-picker-note.is-exhausted {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  margin: 0.45rem 0 0;
+}
+.model-quota-note { margin: 0.55rem 0 0.8rem; }
 .admin-ai-option { border-bottom: 1px dashed var(--border); padding-bottom: 0.4rem; }
 
 /* 安裝到手機主畫面 */

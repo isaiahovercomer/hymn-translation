@@ -280,26 +280,76 @@
 
   /* ---------- AI 模型設定 ---------- */
 
+  const AI_PROVIDER_ORDER = ['gemini', 'openai', 'anthropic'];
+  const AI_PROVIDER_LABEL = {
+    gemini: 'Google Gemini',
+    openai: 'OpenAI',
+    anthropic: 'Anthropic Claude'
+  };
+
+  function aiProviderCatalog(data) {
+    const listed = Array.isArray(data && data.providers) ? data.providers : [];
+    return AI_PROVIDER_ORDER.map((id) => {
+      const found = listed.find((p) => p && p.id === id);
+      return { id, label: (found && found.label) || AI_PROVIDER_LABEL[id] };
+    });
+  }
+
+  function aiSettingsView(data) {
+    const raw = data && typeof data === 'object' ? data : {};
+    const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : raw;
+    const map = st.providers && !Array.isArray(st.providers) && typeof st.providers === 'object' ? st.providers : null;
+    const models = { gemini: '', openai: '', anthropic: '' };
+    if (map) {
+      AI_PROVIDER_ORDER.forEach((id) => {
+        const entry = map[id];
+        if (entry && typeof entry === 'object' && typeof entry.model === 'string') models[id] = entry.model;
+        else if (typeof entry === 'string') models[id] = entry;
+      });
+    }
+    const fill = (provider, model) => {
+      if (!provider || models[provider] || typeof model !== 'string' || !model) return;
+      if (AI_PROVIDER_ORDER.indexOf(provider) === -1) return;
+      models[provider] = model;
+    };
+    if (st.translate) fill(st.translate.provider, st.translate.model);
+    if (st.compose) fill(st.compose.provider, st.compose.model);
+    if (Array.isArray(st.options)) st.options.forEach((o) => { if (o) fill(o.provider, o.model); });
+    const pick = (route, fallback) => {
+      const id = route && route.provider;
+      return AI_PROVIDER_ORDER.indexOf(id) !== -1 ? id : fallback;
+    };
+    let cap = 10;
+    if (map && st.paid_daily_cap != null && st.paid_daily_cap !== '') {
+      const n = Number(st.paid_daily_cap);
+      if (Number.isFinite(n)) cap = n;
+    } else if (!map && st.user_daily_cap != null && st.user_daily_cap !== '') {
+      const n = Number(st.user_daily_cap);
+      if (Number.isFinite(n)) cap = n;
+    } else if (st.paid_daily_cap != null && st.paid_daily_cap !== '') {
+      const n = Number(st.paid_daily_cap);
+      if (Number.isFinite(n)) cap = n;
+    }
+    return {
+      enabled: Boolean(st.enabled),
+      models,
+      translateProvider: pick(st.translate, 'gemini'),
+      composeProvider: pick(st.compose, 'gemini'),
+      cap
+    };
+  }
+
   async function renderAi(panel) {
     const data = await api()('/llm');
-    const optionRowHtml = (o) => `<div class="admin-ai-row admin-ai-option">
-        <label>${esc(t('admin.aiProvider'))}<select data-opt="provider">${(data.providers || []).map((p) => `<option value="${esc(p.id)}"${p.id === (o && o.provider) ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
-        <label class="grow">${esc(t('admin.aiModel'))}<input type="text" data-opt="model" value="${esc((o && o.model) || '')}" list="ai-models-translate" autocomplete="off"></label>
-        <label class="grow">${esc(t('admin.aiOptionLabel'))}<input type="text" data-opt="label" maxlength="40" value="${esc((o && o.label) || '')}" placeholder="${esc(t('admin.aiOptionLabelPh'))}"></label>
-        <button type="button" class="btn btn-secondary btn-sm" data-opt-remove>×</button>
-      </div>`;
-    const st = data.settings || {};
+    const view = aiSettingsView(data);
     const keys = data.keys || {};
-    const providers = Array.isArray(data.providers) ? data.providers : [];
+    const providers = aiProviderCatalog(data);
     const provOpts = (sel) => providers.map((p) => `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
-    const routeHtml = (task, label) => {
-      const r = st[task] || {};
-      return `<div class="admin-ai-route" data-task="${task}">
-        <h3>${esc(label)}</h3>
+    const providerHtml = (p) => `<div class="admin-ai-route" data-provider="${esc(p.id)}">
+        <h3>${esc(p.label)}</h3>
         <div class="admin-ai-row">
-          <label>${esc(t('admin.aiProvider'))}<select data-field="provider">${provOpts(r.provider)}</select></label>
-          <label class="grow">${esc(t('admin.aiModel'))}<input type="text" data-field="model" value="${esc(r.model || '')}" list="ai-models-${task}" placeholder="${esc(t('admin.aiModelPlaceholder'))}" autocomplete="off"></label>
-          <datalist id="ai-models-${task}"></datalist>
+          <label class="grow">${esc(t('admin.aiModel'))}<input type="text" data-field="model" value="${esc(view.models[p.id] || '')}" list="ai-models-${esc(p.id)}" placeholder="${esc(t('admin.aiModelPlaceholder'))}" autocomplete="off"></label>
+          <datalist id="ai-models-${esc(p.id)}"></datalist>
         </div>
         <div class="admin-ai-row">
           <button type="button" class="btn btn-secondary btn-sm" data-list-models>${esc(t('admin.aiListModels'))}</button>
@@ -307,7 +357,6 @@
           <span class="muted small" data-out></span>
         </div>
       </div>`;
-    };
     panel.innerHTML = `
       <p class="muted">${esc(t('admin.aiIntro'))}</p>
       ${data.can_store_keys ? '' : `<div class="notice-box" role="alert">${esc(t('admin.aiNoSecret'))}</div>`}
@@ -329,19 +378,15 @@
         }).join('')}
       </div>
       <h2 class="admin-subhead">${esc(t('admin.aiRoutes'))}</h2>
-      <label class="admin-ai-toggle"><input type="checkbox" id="ai-enabled"${st.enabled ? ' checked' : ''}> ${esc(t('admin.aiEnabled'))}</label>
-      ${routeHtml('translate', t('admin.aiTranslate'))}
-      ${routeHtml('compose', t('admin.aiCompose'))}
-      <h3 class="admin-subhead">${esc(t('admin.aiOptions'))}</h3>
-      <p class="muted small">${esc(t('admin.aiOptionsHint'))}</p>
-      <div id="ai-options">${(st.options || []).map(optionRowHtml).join('')}</div>
-      <button type="button" class="btn btn-secondary btn-sm" id="ai-add-option">${esc(t('admin.aiAddOption'))}</button>
+      <label class="admin-ai-toggle"><input type="checkbox" id="ai-enabled"${view.enabled ? ' checked' : ''}> ${esc(t('admin.aiEnabled'))}</label>
+      ${providers.map(providerHtml).join('')}
+      <h2 class="admin-subhead">${esc(t('admin.aiDefault'))}</h2>
       <div class="admin-ai-row">
-        <label>${esc(t('admin.aiUserCap'))}<input type="number" id="ai-user-cap" min="0" max="10000" step="1" value="${esc(String(st.user_daily_cap != null ? st.user_daily_cap : 10))}"></label>
+        <label>${esc(t('admin.aiTranslate'))}<select id="ai-default-translate">${provOpts(view.translateProvider)}</select></label>
+        <label>${esc(t('admin.aiCompose'))}<select id="ai-default-compose">${provOpts(view.composeProvider)}</select></label>
       </div>
       <div class="admin-ai-row">
-        <label>${esc(t('admin.aiCap'))}<input type="number" id="ai-cap" min="0" max="100000" step="1" value="${esc(String(st.paid_daily_cap != null ? st.paid_daily_cap : 100))}"></label>
-        <span class="muted small">${esc(t('admin.aiUsedToday', { n: data.paid_today || 0 }))}</span>
+        <label>${esc(t('admin.aiCap'))}<input type="number" id="ai-cap" min="0" max="100000" step="1" value="${esc(String(view.cap))}"></label>
       </div>
       <p class="muted small">${esc(t('admin.aiFree', { model: data.free_model || '' }))}</p>
       <div class="admin-ai-row"><button type="button" class="btn btn-primary" id="ai-save">${esc(t('admin.aiSave'))}</button><span class="muted small" id="ai-save-out"></span></div>
@@ -379,17 +424,16 @@
     });
 
     panel.querySelectorAll('.admin-ai-route').forEach((box) => {
-      const task = box.getAttribute('data-task');
+      const provider = box.getAttribute('data-provider');
       const out = box.querySelector('[data-out]');
-      const prov = () => box.querySelector('[data-field="provider"]').value;
       const model = () => box.querySelector('[data-field="model"]').value.trim();
       box.querySelector('[data-list-models]').addEventListener('click', async (ev) => {
         const btn = ev.currentTarget;
         btn.disabled = true;
         out.textContent = t('common.loading');
         try {
-          const res = await api()('/llm/models?provider=' + encodeURIComponent(prov()));
-          const dl = document.getElementById('ai-models-' + task);
+          const res = await api()('/llm/models?provider=' + encodeURIComponent(provider));
+          const dl = document.getElementById('ai-models-' + provider);
           dl.innerHTML = (res.models || []).map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
           out.textContent = t('admin.aiModelsLoaded', { n: (res.models || []).length });
           box.querySelector('[data-field="model"]').focus();
@@ -405,7 +449,7 @@
         btn.disabled = true;
         out.textContent = t('admin.aiTesting');
         try {
-          const res = await api()('/llm/test', { method: 'POST', body: { provider: prov(), model: model() } });
+          const res = await api()('/llm/test', { method: 'POST', body: { provider, model: model() } });
           out.textContent = res.ok
             ? t('admin.aiTestOk', { sec: ((res.elapsed_ms || 0) / 1000).toFixed(1), sample: res.sample || '' })
             : t('admin.aiTestFail', { msg: res.error || '' });
@@ -417,39 +461,29 @@
       });
     });
 
-    const optBox = document.getElementById('ai-options');
-    const bindOptRemove = () => optBox.querySelectorAll('[data-opt-remove]').forEach((b) => {
-      b.onclick = () => b.closest('.admin-ai-option').remove();
-    });
-    bindOptRemove();
-    document.getElementById('ai-add-option').addEventListener('click', () => {
-      if (optBox.querySelectorAll('.admin-ai-option').length >= 10) return;
-      optBox.insertAdjacentHTML('beforeend', optionRowHtml(null));
-      bindOptRemove();
-    });
-
     document.getElementById('ai-save').addEventListener('click', async (ev) => {
       const btn = ev.currentTarget;
       const outEl = document.getElementById('ai-save-out');
-      const route = (task) => {
-        const box = panel.querySelector(`.admin-ai-route[data-task="${task}"]`);
-        return { provider: box.querySelector('[data-field="provider"]').value, model: box.querySelector('[data-field="model"]').value.trim() };
+      const modelOf = (id) => {
+        const box = panel.querySelector(`.admin-ai-route[data-provider="${id}"]`);
+        return box ? box.querySelector('[data-field="model"]').value.trim() : '';
       };
+      const providerModels = {};
+      AI_PROVIDER_ORDER.forEach((id) => { providerModels[id] = { model: modelOf(id) }; });
+      const translateId = document.getElementById('ai-default-translate').value;
+      const composeId = document.getElementById('ai-default-compose').value;
+      const capRaw = document.getElementById('ai-cap').value.trim();
+      const paidDailyCap = capRaw === '' ? 10 : Number(capRaw);
       btn.disabled = true;
       try {
         await api()('/llm', {
-          method: 'PUT',
+          method: 'POST',
           body: {
             enabled: document.getElementById('ai-enabled').checked,
-            translate: route('translate'),
-            compose: route('compose'),
-            paid_daily_cap: Number(document.getElementById('ai-cap').value || 0),
-            user_daily_cap: Number(document.getElementById('ai-user-cap').value || 0),
-            options: Array.from(optBox.querySelectorAll('.admin-ai-option')).map((row) => ({
-              provider: row.querySelector('[data-opt="provider"]').value,
-              model: row.querySelector('[data-opt="model"]').value.trim(),
-              label: row.querySelector('[data-opt="label"]').value.trim()
-            })).filter((o) => o.model)
+            paid_daily_cap: paidDailyCap,
+            providers: providerModels,
+            translate: { provider: translateId, model: providerModels[translateId] ? providerModels[translateId].model : '' },
+            compose: { provider: composeId, model: providerModels[composeId] ? providerModels[composeId].model : '' }
           }
         });
         outEl.textContent = t('admin.aiSaved');
