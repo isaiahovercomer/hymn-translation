@@ -5246,3 +5246,13 @@ html[data-lang="en"] .cmp-text { font-family: var(--font-en); }
 @media (max-width: 340px) {
   .brand-name { letter-spacing: 0.02em; }
 }
+
+/* 初譯 ⇄ 初創 滑動切換 */
+.studio-swipe-hint { text-align: center; font-size: 0.8rem; color: var(--text-muted); margin: 0.25rem 0 0; }
+@keyframes studioInFromRight { from { opacity: 0.2; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes studioInFromLeft { from { opacity: 0.2; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+#app.studio-slide-left { animation: studioInFromRight 0.28s ease-out; }
+#app.studio-slide-right { animation: studioInFromLeft 0.28s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  #app.studio-slide-left, #app.studio-slide-right { animation: none; }
+}

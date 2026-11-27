@@ -9845,7 +9845,8 @@
     copyToClipboard,
     showBriefToast,
     openModal,
-    sendToTranslate: sendComposedToTranslate
+    sendToTranslate: sendComposedToTranslate,
+    isTranslateMarkingOrEditing: () => Boolean(transSession.markMode || transSession.editMode)
   };
 
   window.addEventListener('hashchange', route);

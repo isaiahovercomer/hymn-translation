@@ -21,6 +21,7 @@
       pageTitle: '詩歌初創',
       tabTranslate: '詩歌初譯',
       tabCompose: '詩歌初創',
+      swipeHint: '‹ 左右滑動畫面，可以切換初譯與初創 ›',
       kicker: '詩歌初創',
       heroTitle: '從經文與真理，寫一首新的詩歌',
       heroIntro: '選定真理範圍與創作類別，參照既有詩歌的架構，產生可唱的初稿；再圈選、鎖定、編輯，一輪一輪修到滿意。',
@@ -157,6 +158,7 @@
       pageTitle: 'Compose',
       tabTranslate: 'Translate',
       tabCompose: 'Compose',
+      swipeHint: '‹ Swipe left or right to switch between Translate and Compose ›',
       kicker: 'Hymn Composing',
       heroTitle: 'Write a new hymn from the Word and the truth',
       heroIntro: 'Choose the scope of truth and the kind of hymn, borrow the structure of an existing hymn, and get a singable first draft. Then mark, lock and edit, round by round.',
@@ -689,7 +691,7 @@
     return `<nav class="studio-tabs" aria-label="${esc(tc('pageTitle'))}">
       <a class="studio-tab${active === 'translate' ? ' active' : ''}" href="#/"${active === 'translate' ? ' aria-current="page"' : ''}>${esc(tc('tabTranslate'))}</a>
       <a class="studio-tab${active === 'compose' ? ' active' : ''}" href="#/compose"${active === 'compose' ? ' aria-current="page"' : ''}>${esc(tc('tabCompose'))}</a>
-    </nav>`;
+    </nav>${swipeHintHtml()}`;
   }
 
   function catCard(id, title, desc) {
@@ -1682,6 +1684,77 @@
       saveHistory(loadHistory().filter(x => x.id !== b.dataset.histDel));
       renderHistory();
     }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 詩歌初譯 ⇄ 詩歌初創：手機上左右滑動切換
+  // ---------------------------------------------------------------------------
+
+  const SWIPE_HINT_KEY = 'hymn-swipe-hint-seen';
+  function studioPath() {
+    const h = (location.hash || '#/').split('?')[0].replace(/^#/, '') || '/';
+    if (h === '/' || h === '/index.html') return 'translate';
+    if (h === '/compose') return 'compose';
+    return '';
+  }
+  function swipeBlocked(target) {
+    if (!target || !target.closest) return false;
+    if (target.closest('input, textarea, select, button, [contenteditable], .hymn-modal, .site-header, .tour-overlay, .tour-card')) return true;
+    // 圈選、編輯時要選取文字，不切換頁面
+    if (target.closest('.cmp-lyrics.is-marking, .cmp-lyrics.is-editing')) return true;
+    const k = kit();
+    if (target.closest('#trans-result') && typeof k.isTranslateMarkingOrEditing === 'function' && k.isTranslateMarkingOrEditing()) return true;
+    // 可以左右捲動的區塊
+    let el = target;
+    while (el && el !== document.body) {
+      if (el.scrollWidth > el.clientWidth + 4) {
+        const ox = getComputedStyle(el).overflowX;
+        if (ox === 'auto' || ox === 'scroll') return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+  let sw = null;
+  document.addEventListener('touchstart', (ev) => {
+    sw = null;
+    if (ev.touches.length !== 1 || !studioPath() || swipeBlocked(ev.target)) return;
+    if (document.documentElement.classList.contains('nav-open')) return;
+    const t = ev.touches[0];
+    sw = { x: t.clientX, y: t.clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchend', (ev) => {
+    if (!sw) return;
+    const start = sw;
+    sw = null;
+    const t = ev.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Date.now() - start.t > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    const sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    const where = studioPath();
+    let to = '';
+    if (where === 'translate' && dx < 0) to = '#/compose';
+    if (where === 'compose' && dx > 0) to = '#/';
+    if (!to) return;
+    const app = document.getElementById('app');
+    if (app) {
+      app.classList.remove('studio-slide-left', 'studio-slide-right');
+      void app.offsetWidth;
+      app.classList.add(dx < 0 ? 'studio-slide-left' : 'studio-slide-right');
+      setTimeout(() => app.classList.remove('studio-slide-left', 'studio-slide-right'), 400);
+    }
+    try { localStorage.setItem(SWIPE_HINT_KEY, '1'); } catch (_) {}
+    location.hash = to;
+  }, { passive: true });
+
+  function swipeHintHtml() {
+    let seen = false;
+    try { seen = localStorage.getItem(SWIPE_HINT_KEY) === '1'; } catch (_) {}
+    const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    if (seen || !touch) return '';
+    return `<p class="studio-swipe-hint">${esc(tc('swipeHint'))}</p>`;
   }
 
   window.HymnCompose = {
