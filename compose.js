@@ -713,6 +713,9 @@
 
     appEl.innerHTML = `
       <section class="home-hero home-hero-art cmp-hero">
+        <div class="hero-seal-wrap">
+          <img class="hero-seal" src="assets/art/seal-shi.svg" alt="${esc(isEn() ? 'Seal: 詩 (hymn)' : '詩')}" width="88" height="88" decoding="async">
+        </div>
         <p class="hero-kicker">${esc(tc('kicker'))}</p>
         <h1>${esc(tc('heroTitle'))}</h1>
         <div class="hero-brush-rule" aria-hidden="true"></div>

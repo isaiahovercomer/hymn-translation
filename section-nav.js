@@ -93,6 +93,7 @@
   }
 
   function afterRoute() {
+    slideIn();
     const box = document.getElementById('section-tabs');
     if (!box) return;
     const cur = current();
@@ -129,39 +130,114 @@
     return false;
   }
 
-  let start = null;
+  // 手指拖著頁面左右移動；放開時夠遠（或夠快）就滑到下一頁，否則彈回原位
+  const app = () => document.getElementById('app');
+  let g = null;            // 進行中的手勢
+  let incoming = 0;        // 換頁後新頁面要從哪一邊滑進來（-1 左、1 右）
+
+  function setX(el, x, withTransition, ms) {
+    el.style.transition = withTransition ? `transform ${ms}ms cubic-bezier(.22,.61,.36,1), opacity ${ms}ms ease-out` : 'none';
+    el.style.transform = x ? `translate3d(${x}px,0,0)` : '';
+    const w = window.innerWidth || 1;
+    el.style.opacity = x ? String(Math.max(0.55, 1 - Math.abs(x) / w * 0.6)) : '';
+  }
+  function clearStyle(el) {
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.style.willChange = '';
+  }
+
   document.addEventListener('touchstart', (ev) => {
-    start = null;
+    g = null;
     if (ev.touches.length !== 1 || document.documentElement.classList.contains('nav-open')) return;
-    if (!current() || blocked(ev.target)) return;
+    const cur = current();
+    if (!cur || blocked(ev.target)) return;
     const p = ev.touches[0];
-    start = { x: p.clientX, y: p.clientY, t: Date.now() };
+    g = { x: p.clientX, y: p.clientY, t: Date.now(), cur, mode: '', dx: 0, lastX: p.clientX, lastT: Date.now(), v: 0 };
   }, { passive: true });
 
-  document.addEventListener('touchend', (ev) => {
-    if (!start) return;
-    const s = start;
-    start = null;
-    const p = ev.changedTouches[0];
-    const dx = p.clientX - s.x;
-    const dy = p.clientY - s.y;
-    if (Date.now() - s.t > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return;
-    const sel = window.getSelection && window.getSelection();
-    if (sel && !sel.isCollapsed) return;
-    const cur = current();
-    if (!cur) return;
-    const next = cur.idx + (dx < 0 ? 1 : -1);
-    if (next < 0 || next >= cur.group.items.length) return;
-    const app = document.getElementById('app');
-    if (app) {
-      app.classList.remove('studio-slide-left', 'studio-slide-right');
-      void app.offsetWidth;
-      app.classList.add(dx < 0 ? 'studio-slide-left' : 'studio-slide-right');
-      setTimeout(() => app.classList.remove('studio-slide-left', 'studio-slide-right'), 400);
+  document.addEventListener('touchmove', (ev) => {
+    if (!g) return;
+    const p = ev.touches[0];
+    const dx = p.clientX - g.x;
+    const dy = p.clientY - g.y;
+    if (!g.mode) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        const sel = window.getSelection && window.getSelection();
+        if (sel && !sel.isCollapsed) { g = null; return; }
+        g.mode = 'h';
+        const el = app();
+        if (el) el.style.willChange = 'transform, opacity';
+      } else if (Math.abs(dy) > 10) {
+        g = null;
+        return;
+      } else {
+        return;
+      }
     }
-    try { localStorage.setItem(HINT_KEY, '1'); } catch (_) {}
-    location.hash = cur.group.items[next].hash;
+    const now = Date.now();
+    g.v = (p.clientX - g.lastX) / Math.max(1, now - g.lastT);
+    g.lastX = p.clientX;
+    g.lastT = now;
+    const next = g.cur.idx + (dx < 0 ? 1 : -1);
+    const hasNext = next >= 0 && next < g.cur.group.items.length;
+    g.dx = hasNext ? dx : dx * 0.25;   // 沒有下一頁時只拉動一點點
+    const el = app();
+    if (el) setX(el, g.dx, false);
   }, { passive: true });
+
+  function finishGesture() {
+    if (!g) return;
+    const s = g;
+    g = null;
+    const el = app();
+    if (s.mode !== 'h' || !el) return;
+    const w = window.innerWidth || 375;
+    const dir = s.dx < 0 ? 1 : -1;
+    const next = s.cur.idx + dir;
+    const hasNext = next >= 0 && next < s.cur.group.items.length;
+    const far = Math.abs(s.dx) > w * 0.22 || (Math.abs(s.v) > 0.45 && Math.abs(s.dx) > 40 && Math.sign(s.v) === Math.sign(s.dx));
+    if (!hasNext || !far) {
+      setX(el, 0, true, 220);
+      setTimeout(() => clearStyle(el), 240);
+      return;
+    }
+    setX(el, -dir * w, true, 170);
+    try { localStorage.setItem(HINT_KEY, '1'); } catch (_) {}
+    setTimeout(() => {
+      incoming = dir;
+      el.style.transition = 'none';
+      el.style.opacity = '0';
+      location.hash = s.cur.group.items[next].hash;
+    }, 160);
+  }
+  document.addEventListener('touchend', finishGesture, { passive: true });
+  document.addEventListener('touchcancel', () => {
+    if (g && g.mode === 'h') {
+      const el = app();
+      if (el) { setX(el, 0, true, 200); setTimeout(() => clearStyle(el), 220); }
+    }
+    g = null;
+  }, { passive: true });
+
+  // 換頁後，新頁面從手指滑過來的那一邊滑進來
+  function slideIn() {
+    const el = app();
+    if (!el || !incoming) return;
+    const w = window.innerWidth || 375;
+    const from = incoming * w * 0.35;
+    incoming = 0;
+    el.style.transition = 'none';
+    el.style.transform = `translate3d(${from}px,0,0)`;
+    el.style.opacity = '0.6';
+    void el.offsetWidth;
+    requestAnimationFrame(() => {
+      setX(el, 0, true, 260);
+      el.style.opacity = '1';
+      setTimeout(() => clearStyle(el), 280);
+    });
+  }
 
   window.HymnSectionNav = { afterRoute, groups: GROUPS };
 })();
