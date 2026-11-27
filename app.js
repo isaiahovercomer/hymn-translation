@@ -3437,6 +3437,9 @@
     const col2Label = outFirst ? t('trans.colSource') : t('trans.colDraft');
 
     let html = `<div class="section-ornament"><span>${esc(t('trans.sectionTitle'))}</span></div>`;
+    if (window.HymnModelPicker && window.HymnModelPicker.responseExhausted(result)) {
+      html += `<div class="notice-box model-quota-note" role="status">${esc(window.HymnModelPicker.message(result))}</div>`;
+    }
     html += '<div class="result-summary">';
     html += directionBadge(dir);
     html += `<span class="badge badge-round">${esc(t('trans.roundBadge', { n: roundIndex + 1 }))}</span>`;
@@ -4612,8 +4615,8 @@
         };
         if (counts.values) payload.counts = counts.values;
         if (window.HymnModelPicker) {
-          const mc = window.HymnModelPicker.choice('translate');
-          if (mc) payload.model_choice = mc;
+          const provider = window.HymnModelPicker.choice('translate');
+          if (provider) payload.provider = provider;
         }
 
         if (isRetranslate && transSession.rounds.length) {
@@ -4718,9 +4721,14 @@
           abort = new AbortController();
           state.abort = abort;
           const timeoutId = setTimeout(() => abort.abort(), 150000);
+          const headers = { 'Content-Type': 'application/json' };
+          if (ACC && typeof ACC.getSession === 'function') {
+            const sess = ACC.getSession();
+            if (sess && sess.token) headers.Authorization = 'Bearer ' + sess.token;
+          }
           const res = await fetch(`${API_BASE}/api/translate`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify(payload),
             signal: abort.signal
           });
@@ -4787,7 +4795,7 @@
 
         const elapsed = ((Date.now() - started) / 1000).toFixed(1);
         status.textContent = t('home.statusDone', { round: transSession.activeIdx + 1, lines: data.lines.length, sec: elapsed });
-        if (window.HymnModelPicker) window.HymnModelPicker.refresh('translate');
+        if (window.HymnModelPicker) window.HymnModelPicker.refresh('translate', data);
         await renderActiveRound();
         const resultEl = document.getElementById('trans-result');
         if (resultEl) resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
