@@ -9860,6 +9860,11 @@
     showBriefToast,
     openModal,
     sendToTranslate: sendComposedToTranslate,
+    openBasisTooltip: (anchor, data, pinned) => openBasisTooltip(anchor, data, pinned),
+    closeBasisTooltip: () => closeBasisTooltip(),
+    scheduleBasisTooltipClose: () => scheduleBasisTooltipClose(),
+    isBasisTooltipOpenFor: (el) => Boolean(basisTooltipAnchor === el && basisTooltipEl && !basisTooltipEl.hidden && basisTooltipPinned),
+    hydrateCorpusStats: (el) => hydrateCorpusStats(el),
     isTranslateMarkingOrEditing: () => Boolean(transSession.markMode || transSession.editMode)
   };
 

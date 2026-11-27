@@ -5323,3 +5323,5 @@ html.has-install-banner body { padding-bottom: 5rem; }
 .cmp-result-title { margin-top: 0.2rem; }
 .cmp-legend { text-align: center; margin: 0 0 0.4rem; }
 .cmp-actions { margin-top: 0.9rem; }
+.cmp-basis.cmp-basis-hymn { border-bottom-style: dashed; border-bottom-color: var(--secondary); }
+.cmp-lyrics.is-marking .cmp-basis { cursor: text; }

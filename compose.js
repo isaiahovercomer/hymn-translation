@@ -111,7 +111,9 @@
       versesCount: '{n} 節',
       tuneCounts: '曲調每行：{counts}',
       resultTitle: '初稿結果',
-      legend: '每行右邊：字數／曲調要求（紅色＝不合）、經文出處、🔓 鎖定。標底色的字是名字或圈選處。',
+      legend: '有底線的詞句出自經文（實線）或參照詩歌（虛線），點一下可以看出處；每行右邊是字數／曲調要求（紅色＝不合）、經文出處與 🔓 鎖定。',
+      statsHeading: '語料庫統計',
+      statsLoading: '統計載入中…',
       editDone: '完成編輯',
       saveEdits: '儲存編輯',
       editsSaved: '已儲存編輯，並存到我的創作稿',
@@ -259,7 +261,9 @@
       versesCount: '{n} vv.',
       tuneCounts: 'Tune line counts: {counts}',
       resultTitle: 'Draft',
-      legend: 'Right of each line: count / tune target (red = off), Scripture basis, 🔓 lock. Highlighted characters are names or marked text.',
+      legend: 'Underlined words come from Scripture (solid) or a reference hymn (dashed); tap to see the source. Right of each line: count / tune target (red = off), Scripture reference and 🔓 lock.',
+      statsHeading: 'Corpus statistics',
+      statsLoading: 'Loading statistics…',
       editDone: 'Done editing',
       saveEdits: 'Save edits',
       editsSaved: 'Edits saved to My compositions',
@@ -872,9 +876,15 @@
       <section class="card cmp-result" id="cmp-result" hidden></section>
 
       <section class="cmp-history" id="cmp-history"></section>
+
+      <section class="corpus-stats" id="cmp-corpus-stats" aria-labelledby="cmp-corpus-stats-heading">
+        <div class="section-ornament"><span id="cmp-corpus-stats-heading">${esc(tc('statsHeading'))}</span></div>
+        <div class="corpus-stats-body"><p class="muted small">${esc(tc('statsLoading'))}</p></div>
+      </section>
     `;
 
     bindForm();
+    if (k.hydrateCorpusStats) k.hydrateCorpusStats(document.getElementById('cmp-corpus-stats'));
     if (window.HymnModelPicker) window.HymnModelPicker.mount(document.getElementById('model-picker-compose'), 'compose');
     renderResult();
     renderHistory();
@@ -1356,29 +1366,246 @@
     return (round.marks || []).filter(m => m.i === i);
   }
 
-  function highlightMarks(text, marks, nameChar) {
-    const ranges = [];
+  // 一行歌詞的顯示：真理根據底線（出自經文或詩歌的詞句）＋圈選處＋名字的字
+  function renderLineHtml(text, marks, nameChar, basisSpans) {
+    const chars = [...text];
+    const n = chars.length;
+    const basisAt = new Array(n).fill(-1);
+    const markAt = new Array(n).fill(false);
+    const nameAt = new Array(n).fill(false);
+    // 以 UTF-16 位置換算成字元位置
+    const cpIndex = (u16) => [...text.slice(0, u16)].length;
+    (basisSpans || []).forEach((b, bi) => {
+      const a = cpIndex(b.start);
+      const e = cpIndex(b.end);
+      for (let x = a; x < e && x < n; x++) basisAt[x] = bi;
+    });
+    for (const m of marks || []) {
+      if (m.whole) { markAt.fill(true); continue; }
+      const at = text.indexOf(m.text);
+      if (at < 0) continue;
+      const a = cpIndex(at);
+      const e = cpIndex(at + m.text.length);
+      for (let x = a; x < e; x++) markAt[x] = true;
+    }
     if (nameChar) {
       const at = text.indexOf(nameChar);
-      if (at >= 0) ranges.push([at, at + nameChar.length, 'name']);
+      if (at >= 0) { const a = cpIndex(at); nameAt[a] = true; }
     }
-    if (!marks.length && !ranges.length) return esc(text);
-    for (const m of marks) {
-      if (m.whole) { ranges.push([0, text.length]); continue; }
-      const at = text.indexOf(m.text);
-      if (at >= 0) ranges.push([at, at + m.text.length]);
-    }
-    ranges.sort((a, b) => a[0] - b[0] || (a[2] === 'name' ? 1 : -1));
     let out = '';
-    let pos = 0;
-    for (const [a, b, kind] of ranges) {
-      if (a < pos) continue;
-      out += esc(text.slice(pos, a)) + (kind === 'name'
-        ? `<b class="cmp-name-ch">${esc(text.slice(a, b))}</b>`
-        : `<mark class="cmp-mark">${esc(text.slice(a, b))}</mark>`);
-      pos = b;
+    let x = 0;
+    while (x < n) {
+      const b = basisAt[x];
+      let y = x;
+      while (y < n && basisAt[y] === b) y++;
+      let inner = '';
+      let z = x;
+      while (z < y) {
+        const mk = markAt[z];
+        const nm = nameAt[z];
+        let w = z;
+        while (w < y && markAt[w] === mk && nameAt[w] === nm) w++;
+        let seg = esc(chars.slice(z, w).join(''));
+        if (nm) seg = `<b class="cmp-name-ch">${seg}</b>`;
+        if (mk) seg = `<mark class="cmp-mark">${seg}</mark>`;
+        inner += seg;
+        z = w;
+      }
+      out += b >= 0
+        ? `<span class="basis-span cmp-basis${basisSpans[b].kind === 'hymn' ? ' cmp-basis-hymn' : ''}" tabindex="0" data-basis="${b}">${inner}</span>`
+        : inner;
+      x = y;
     }
-    return out + esc(text.slice(pos));
+    return out;
+  }
+
+  // ---- 真理根據：歌詞裏出自經文（或參照詩歌）的詞句 ----
+  const BASIS_STOP = new Set('我們 你們 他們 我的 你的 祂的 他的 一切 這個 那個 因為 所以 如此 就是 乃是 不是 沒有 我要 你要 都是 也是 在我 在你 使我 叫我 與我 同在 一同 的人 之人 為我 給我 我心 你是 我是 祂是 主你 主我 哦主 主啊 阿們'.split(' '));
+  const EN_STOP = new Set('a an and are as at be but by for from he her him his i in is it its me my of on or our she so that the their them they this to us was we were with you your thy thee thou shall will all'.split(' '));
+  const basisCache = new Map();
+
+  async function sourcesFor(round) {
+    const key = 'src:' + state.id + ':' + (round.n || 1) + ':' + state.form.refsText + '|' + state.form.truthHymnsText + '|' + state.form.refHymnsText;
+    if (basisCache.has(key)) return basisCache.get(key);
+    const p = (async () => {
+      const lang = round.result.lang || state.form.lang;
+      const verses = [];
+      const seen = new Set();
+      const k = kit();
+      const { books, entries } = await bookLookup();
+      const byB = new Map(books.map((b) => [b.b, b]));
+      const addPassage = async (pp, primaryLine) => {
+        let data;
+        try { data = await loadBookData(pp.book); } catch (_) { return; }
+        const book = byB.get(pp.book);
+        for (let c = pp.c1; c <= pp.c2; c++) {
+          for (const row of (data.c[String(c)] || [])) {
+            const v = Number(row[0]);
+            if ((c === pp.c1 && v < pp.v1) || (c === pp.c2 && v > (pp.v2 || 999))) continue;
+            const id = `${pp.book}.${c}.${v}`;
+            const zh = String(row[2] || '').replace(/[\[\]]/g, '');
+            const en = String(row[1] || '');
+            if (!seen.has(id)) {
+              seen.add(id);
+              verses.push({ id, kind: 'verse', zh, en, text: lang === 'zh' ? zh : en, lines: new Set(), ref: `${book ? (isEn() ? book.b : book.zh) : pp.book}${isEn() ? ' ' : ''}${c}:${v}`, link: `#/bible/${encodeURIComponent(pp.book)}/${c}?v=${v}` });
+            }
+            if (primaryLine != null) verses.find((x) => x.id === id).lines.add(primaryLine);
+          }
+        }
+      };
+      const main = await resolvePassages(state.form.refsText).catch(() => ({ passages: [] }));
+      for (const pp of main.passages) await addPassage(pp, null);
+      for (const l of round.result.lines) {
+        if (!l.ref) continue;
+        const parsed = parsePassages(String(l.ref).replace(/[–—]/g, '-'), entries);
+        for (const pp of parsed.passages.slice(0, 3)) {
+          if (pp.whole) continue;
+          if ((pp.c2 - pp.c1) > 1 || (pp.c1 === pp.c2 && pp.v2 - pp.v1 > 8)) continue;
+          await addPassage(pp, l.i);
+        }
+      }
+      const hymnLines = [];
+      for (const field of ['truthHymnsText', 'refHymnsText']) {
+        let res;
+        try { res = await resolveHymns(state.form[field], lang); } catch (_) { continue; }
+        for (const it of res.items.slice(0, 4)) {
+          let data;
+          try { data = await k.fetchJson('data/hymn/' + encodeURIComponent(it.key) + '.json'); } catch (_) { continue; }
+          for (const st of (data.stanzas || [])) {
+            const arrZh = st.zh || [];
+            const arrEn = st.en || [];
+            const arr = lang === 'zh' ? arrZh : arrEn;
+            arr.forEach((ln, li) => {
+              hymnLines.push({ kind: 'hymn', zh: arrZh[li] || '', en: arrEn[li] || '', text: String(ln), ref: hymnLabel(it.item, lang), link: `#/hymn/${encodeURIComponent(it.key)}?s=${encodeURIComponent(st.s)}&l=${li + 1}` });
+            });
+          }
+        }
+      }
+      return { verses, hymnLines, lang };
+    })();
+    basisCache.set(key, p);
+    return p;
+  }
+
+  function findBasisZh(text, lineIdx, src) {
+    const spans = [];
+    const isC = (ch) => /[㐀-鿿豈-﫿]/.test(ch);
+    const chars = [...text];
+    let i = 0;
+    let u16 = 0;
+    const u16At = [];
+    for (const ch of chars) { u16At.push(u16); u16 += ch.length; }
+    u16At.push(u16);
+    while (i < chars.length) {
+      if (!isC(chars[i])) { i++; continue; }
+      let best = null;
+      for (let len = Math.min(12, chars.length - i); len >= 2; len--) {
+        const sub = chars.slice(i, i + len);
+        if (!sub.every(isC)) continue;
+        const str = sub.join('');
+        if (len === 2 && BASIS_STOP.has(str)) continue;
+        const primary = src.verses.filter((v) => v.lines.has(lineIdx) && v.text.includes(str));
+        const verses = primary.length ? primary : src.verses.filter((v) => v.text.includes(str));
+        // 兩個字的詞只認這行標明出處的經文，避免把常用詞也畫上底線
+        if (len === 2 && !primary.length) continue;
+        if (verses.length) { best = { len, items: verses.slice(0, 2), kind: 'verse' }; break; }
+        if (len >= 3) {
+          const hy = src.hymnLines.filter((h) => h.text.includes(str));
+          if (hy.length) { best = { len, items: hy.slice(0, 2), kind: 'hymn' }; break; }
+        }
+      }
+      if (best) {
+        spans.push({ start: u16At[i], end: u16At[i + best.len], kind: best.kind, items: best.items });
+        i += best.len;
+      } else {
+        i++;
+      }
+    }
+    return spans;
+  }
+
+  function findBasisEn(text, lineIdx, src) {
+    const spans = [];
+    const re = /[A-Za-z’']+/g;
+    const words = [];
+    let m;
+    while ((m = re.exec(text))) words.push({ w: m[0].toLowerCase().replace(/’/g, "'"), start: m.index, end: m.index + m[0].length });
+    const norm = (t) => ' ' + String(t).toLowerCase().replace(/’/g, "'").replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    const vs = src.verses.map((v) => ({ v, n: norm(v.text) }));
+    const hs = src.hymnLines.map((h) => ({ h, n: norm(h.text) }));
+    let i = 0;
+    while (i < words.length) {
+      let best = null;
+      for (let len = Math.min(8, words.length - i); len >= 2; len--) {
+        const seq = words.slice(i, i + len).map((x) => x.w);
+        const content = seq.filter((w) => !EN_STOP.has(w));
+        if (!content.length || (len === 2 && content.length < 2)) continue;
+        const needle = ' ' + seq.join(' ') + ' ';
+        const primary = vs.filter((x) => x.v.lines.has(lineIdx) && x.n.includes(needle)).map((x) => x.v);
+        const verses = primary.length ? primary : (len >= 3 ? vs.filter((x) => x.n.includes(needle)).map((x) => x.v) : []);
+        if (verses.length) { best = { len, items: verses.slice(0, 2), kind: 'verse' }; break; }
+        if (len >= 3) {
+          const hy = hs.filter((x) => x.n.includes(needle)).map((x) => x.h);
+          if (hy.length) { best = { len, items: hy.slice(0, 2), kind: 'hymn' }; break; }
+        }
+      }
+      if (best) {
+        spans.push({ start: words[i].start, end: words[i + best.len - 1].end, kind: best.kind, items: best.items });
+        i += best.len;
+      } else {
+        i++;
+      }
+    }
+    return spans;
+  }
+
+  let basisSeq = 0;
+  async function applyBasis(round) {
+    const seq = ++basisSeq;
+    if (ui.editMode) return;
+    let src;
+    try { src = await sourcesFor(round); } catch (_) { return; }
+    if (seq !== basisSeq || ui.editMode || activeRound() !== round) return;
+    const lyrics = $('cmp-lyrics');
+    if (!lyrics) return;
+    const res = round.result;
+    const nameAt = {};
+    for (const c of (res.name_check || [])) {
+      if (c.mode === 'missing') continue;
+      [...c.given].forEach((ch, kx) => { if (c.lines[kx] != null) nameAt[c.lines[kx]] = ch; });
+    }
+    const k = kit();
+    lyrics.querySelectorAll('.cmp-text').forEach((span) => {
+      const i = Number(span.dataset.i);
+      const text = lineText(round, i);
+      const spans = src.lang === 'zh' ? findBasisZh(text, i, src) : findBasisEn(text, i, src);
+      if (!spans.length) return;
+      span.innerHTML = renderLineHtml(text, marksFor(round, i), nameAt[i], spans);
+      span.querySelectorAll('.cmp-basis').forEach((el) => {
+        const b = spans[Number(el.dataset.basis)];
+        const data = { basis: b.items.map((it) => ({ type: it.kind, ref: it.ref, zh: it.zh, en: it.en, link: it.link })) };
+        el.addEventListener('mouseenter', () => { if (!ui.markMode && !ui.editMode && k.openBasisTooltip) k.openBasisTooltip(el, data, false); });
+        el.addEventListener('mouseleave', () => { if (k.scheduleBasisTooltipClose) k.scheduleBasisTooltipClose(); });
+        el.addEventListener('click', (ev) => {
+          if (ui.markMode || ui.editMode || !k.openBasisTooltip) return;
+          ev.stopPropagation();
+          if (k.isBasisTooltipOpenFor && k.isBasisTooltipOpenFor(el)) k.closeBasisTooltip();
+          else k.openBasisTooltip(el, data, true);
+        });
+        el.addEventListener('keydown', (ev) => {
+          if ((ev.key === 'Enter' || ev.key === ' ') && !ui.markMode && k.openBasisTooltip) { ev.preventDefault(); k.openBasisTooltip(el, data, true); }
+        });
+      });
+      if (ui.markMode) {
+        span.querySelectorAll('mark.cmp-mark').forEach(mk => mk.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const txt = mk.textContent;
+          round.marks = (round.marks || []).filter(m => !(m.i === i && (m.text === txt || (m.whole && lineText(round, i) === txt))));
+          saveState();
+          renderResult();
+        }));
+      }
+    });
   }
 
   function refLink(ref) {
@@ -1440,7 +1667,7 @@
       const edited = round.edits && Object.prototype.hasOwnProperty.call(round.edits, i) && round.edits[i] !== l.out;
       linesHtml += `<div class="cmp-line${locked ? ' is-locked' : ''}${edited ? ' is-edited' : ''}" data-i="${i}">
         <button type="button" class="cmp-no" data-mark-line="${i}" title="${esc(tc('lineMarked'))}">${i + 1}</button>
-        <span class="cmp-text" data-i="${i}"${ui.editMode ? ' contenteditable="plaintext-only" spellcheck="false"' : ''}>${ui.editMode ? esc(text) : highlightMarks(text, marksFor(round, i), nameAt[i])}</span>
+        <span class="cmp-text" data-i="${i}"${ui.editMode ? ' contenteditable="plaintext-only" spellcheck="false"' : ''}>${ui.editMode ? esc(text) : renderLineHtml(text, marksFor(round, i), nameAt[i], null)}</span>
         ${l.repeat ? `<span class="cmp-tag">${esc(tc('repeatTag'))}</span>` : ''}
         <span class="cmp-count${countCls}" data-count="${i}" title="${esc(unit)}">${n}${target != null ? '/' + target : ''}</span>
         ${refLink(l.ref)}
@@ -1518,6 +1745,7 @@
     `;
     bindResult(round, lang);
     syncOffline();
+    applyBasis(round);
   }
 
   // ---- 圈選：選取文字後出現「圈選」浮動按鈕（和初譯頁一樣，手機也好用） ----
@@ -1670,7 +1898,7 @@
       saveState();
       renderResult();
     }));
-    $('cmp-mark-mode').addEventListener('click', () => { ui.markMode = !ui.markMode; if (ui.markMode) ui.editMode = false; hideMarkFloat(); renderResult(); });
+    $('cmp-mark-mode').addEventListener('click', () => { const kk = kit(); if (kk.closeBasisTooltip) kk.closeBasisTooltip(); ui.markMode = !ui.markMode; if (ui.markMode) ui.editMode = false; hideMarkFloat(); renderResult(); });
     $('cmp-edit-mode').addEventListener('click', () => {
       ui.editMode = !ui.editMode;
       if (ui.editMode) ui.markMode = false;
