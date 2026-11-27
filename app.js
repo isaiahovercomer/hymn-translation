@@ -8,7 +8,7 @@
     isEnglish: () => false,
     parallelPair: (zh, en) => [zh, en],
     onChange: () => () => {},
-    applyMeta: (p) => { document.title = p ? `${p} — 主恢復詩歌翻譯` : '主恢復詩歌翻譯'; },
+    applyMeta: (p) => { document.title = p ? `${p} — 主恢復詩歌翻譯與創作平台` : '主恢復詩歌翻譯與創作平台'; },
     updateStaticChrome: () => {},
     getTourSteps: () => [],
     getGuideSections: () => [],
@@ -4093,6 +4093,7 @@
       : `<option value="auto">${esc(t('dir.auto'))}</option><option value="en->zh">${esc(t('dir.enZh'))}</option><option value="zh->en">${esc(t('dir.zhEn'))}</option>`;
     const pendingJobs = ACC ? ACC.listPendingJobs() : [];
     appEl.innerHTML = `
+      ${window.HymnCompose && typeof window.HymnCompose.studioTabsHtml === 'function' ? window.HymnCompose.studioTabsHtml('translate') : ''}
       <section class="home-announcements" id="home-announcements" hidden aria-label=""></section>
 
       <section class="home-hero home-hero-art">
@@ -9171,6 +9172,12 @@
       renderLinkConfirm(queryParams);
     } else if (normalized === '/login-error') {
       renderLoginError(queryParams);
+    } else if (normalized === '/compose') {
+      if (window.HymnCompose && typeof window.HymnCompose.render === 'function') {
+        window.HymnCompose.render(appEl);
+      } else {
+        appEl.innerHTML = `<p class="muted">${esc(t('common.loadError'))}</p>`;
+      }
     } else if (normalized === '/mine') {
       renderMine();
     } else if (normalized === '/public') {
@@ -9777,6 +9784,42 @@
       ev.returnValue = '';
     }
   });
+
+  // Shared helpers for compose.js (詩歌初創).
+  function sendComposedToTranslate(text, title, direction, confirmMsg) {
+    const hasWork = Boolean(transSession.rounds.length || (homeDraftState.text && homeDraftState.text.trim()));
+    if (hasWork && !window.confirm(confirmMsg || t('home.startOverTitle'))) return false;
+    clearHomeWorkspace();
+    homeDraftState.text = String(text || '');
+    homeDraftState.extractedTitle = String(title || '');
+    homeDraftState.extractedText = homeDraftState.text;
+    if (direction === 'zh->en' || direction === 'en->zh') {
+      homeDraftState.direction = direction;
+      homeDraftState.directionChosen = true;
+    }
+    location.hash = '#/';
+    return true;
+  }
+
+  window.__hymnKit = {
+    API_BASE,
+    esc,
+    t,
+    isEnglish,
+    setTitle,
+    setActiveNav,
+    fetchJson,
+    loadBooks,
+    loadHymns,
+    buildBibleBookLookup,
+    parseChineseNumber,
+    parseBibleRef,
+    countEnglishSyllables,
+    copyToClipboard,
+    showBriefToast,
+    openModal,
+    sendToTranslate: sendComposedToTranslate
+  };
 
   window.addEventListener('hashchange', route);
   window.addEventListener('DOMContentLoaded', () => {

@@ -1,0 +1,1531 @@
+/*
+ * compose.js — 詩歌初創（#/compose）
+ * 依經節範圍、真理重點、創作類別與參照詩歌架構，呼叫 Worker 的 POST /api/compose 產生詩歌初稿，
+ * 之後可圈選、鎖定、編輯，再產生第二輪、第三輪。工作內容存在本機（localStorage）。
+ * 需要 app.js 提供的 window.__hymnKit。
+ */
+(function () {
+  'use strict';
+
+  const STORE_KEY = 'hymn-compose-v1';
+  const HIST_KEY = 'hymn-compose-history-v1';
+  const HIST_MAX = 30;
+  const REQUEST_TIMEOUT_MS = 180000;
+
+  const I18N = window.__hymnI18n || { isEnglish: () => false };
+  const kit = () => window.__hymnKit || {};
+  const isEn = () => Boolean(I18N.isEnglish && I18N.isEnglish());
+
+  const STR = {
+    zh: {
+      pageTitle: '詩歌初創',
+      tabTranslate: '詩歌初譯',
+      tabCompose: '詩歌初創',
+      kicker: '詩歌初創',
+      heroTitle: '從經文與真理，寫一首新的詩歌',
+      heroIntro: '選定真理範圍與創作類別，參照既有詩歌的架構，產生可唱的初稿；再圈選、鎖定、編輯，一輪一輪修到滿意。',
+      step1: '一、真理範圍',
+      refsLabel: '經節出處',
+      refsPlaceholder: '例：弗三16-19；約一1-4, 14；羅八2',
+      refsHint: '可直接輸入，或用下面的選單加入。多段用「；」分開。',
+      pickBook: '書卷',
+      pickFrom: '起',
+      pickTo: '迄',
+      chapter: '章',
+      verse: '節',
+      addPassage: '加入',
+      themeLabel: '想表達的重點（選填）',
+      themePlaceholder: '例：基督作生命分賜到我們裏面，使我們被變化、被建造……也可貼上信息綱要。',
+      truthHymnsLabel: '真理上參照的詩歌（選填）',
+      truthHymnsPlaceholder: '例：大本 539、補充本 216、Hymns 501',
+      truthTextLabel: '真理上參照的內容（選填，貼上詩歌或文字）',
+      step2: '二、創作類別',
+      catScripture: '經文詩歌',
+      catScriptureDesc: '一字都不更改，只安排斷行、分節、反覆，配上曲調。',
+      catTruth: '真理性詩歌',
+      catTruthDesc: '多節並行，客觀陳明真理（李常受弟兄的詩歌多為此類）。',
+      catExperience: '經歷性詩歌',
+      catExperienceDesc: '主觀、出自經歷，多是向主的禱告。',
+      catMixed: '綜合類',
+      catMixedDesc: '真理與經歷並重，例如前幾節講真理，末節轉為禱告。',
+      mixedPlanLabel: '綜合安排（選填）',
+      mixedPlanPlaceholder: '例：第1–3節真理，第4節與副歌向主禱告',
+      step3: '三、架構與曲調',
+      refHymnsLabel: '參照架構的詩歌',
+      refHymnsPlaceholder: '例：大本 298、補充本 216，或貼 hymnal.net 網址',
+      refUrlPlaceholder: '或貼上其他詩歌網址',
+      refUrlBtn: '擷取歌詞',
+      refTextLabel: '或貼上參照詩歌的歌詞（只學架構，不抄詞句）',
+      tuneLabel: '套用曲調（選填，填一首詩歌，依它的每行字數／音節）',
+      tunePlaceholder: '例：大本 298',
+      meterLabel: '韻律／每行字數',
+      meterPlaceholder: '例：8.7.8.7 或 7,7,7,7',
+      meterPreset: '常用',
+      meterCustom: '自訂',
+      stanzasLabel: '節數',
+      stanzasAuto: '自動',
+      chorusLabel: '要有副歌',
+      rhymeLabel: '韻式',
+      rhymeAuto: '自動',
+      rhymeNone: '不押韻',
+      titleLabel: '詩題（選填）',
+      langLabel: '創作語言',
+      langZh: '中文',
+      langEn: '英文',
+      generate: '產生初稿',
+      startOver: '重新開始',
+      startOverConfirm: '要清除目前的創作嗎？（已存到「我的創作稿」的不受影響）',
+      offline: '目前離線，連線後才能產生。',
+      working: '正在創作… {sec} 秒（約 20–90 秒）',
+      workingRound: '正在產生第 {n} 輪… {sec} 秒',
+      done: '完成第 {n} 輪，共 {lines} 行，用時 {sec} 秒。',
+      errPrefix: '產生失敗：{msg}',
+      errTimeout: '等候逾時，請稍後再試。',
+      errNotLive: '創作服務正在上線中，請稍後再試。',
+      errNoBasis: '請至少輸入經節出處、想表達的重點或真理參照。',
+      errScriptureNeedsVerses: '經文詩歌必須輸入經節出處。',
+      errRefs: '看不懂這段經節：{seg}',
+      errHymn: '找不到這首詩歌：{seg}',
+      errExtract: '擷取失敗：{msg}',
+      extracting: '擷取中…',
+      extracted: '已擷取〈{title}〉',
+      resolving: '正在整理經節與參照詩歌…',
+      versesCount: '{n} 節',
+      tuneCounts: '曲調每行：{counts}',
+      roundLabel: '第 {n} 輪',
+      stanzaLabel: '第 {n} 節',
+      chorus: '副歌',
+      meterShown: '韻律 {meter}',
+      notes: '說明',
+      sources: '依據',
+      scriptureOk: '經文逐字核對通過',
+      scriptureFixed: '模型改動了經文，已改用逐字斷行（請自行調整斷行與反覆）',
+      repeatTag: '反覆',
+      markMode: '圈選',
+      markModeOn: '圈選中（選取文字即圈選）',
+      editMode: '編輯',
+      editModeOn: '編輯中',
+      lockHint: '鎖定這一行（下一輪不改）',
+      unlockHint: '解除鎖定',
+      marksTitle: '圈選要改的地方',
+      marksEmpty: '還沒有圈選。按「圈選」後選取歌詞文字，或點行號圈選整行。',
+      markNotePlaceholder: '想怎麼改（選填）',
+      removeMark: '移除',
+      instructionLabel: '這一輪想怎麼改（選填）',
+      instructionPlaceholder: '例：第2節更多經歷；副歌短一點；多用「那靈」',
+      keepStructure: '保持行數與分節',
+      nextRound: '產生第 {n} 輪',
+      copy: '複製歌詞',
+      copied: '已複製',
+      download: '下載文字檔',
+      sendToTranslate: '送去翻譯',
+      sendConfirm: '初譯頁目前有內容，要清除並換成這首詩歌嗎？',
+      save: '存到我的創作稿',
+      saved: '已存到我的創作稿',
+      historyTitle: '我的創作稿（存在這台裝置）',
+      historyEmpty: '還沒有存過的創作稿。',
+      historyLoad: '載入',
+      historyDelete: '刪除',
+      historyDeleteConfirm: '確定刪除這份創作稿？',
+      historyLoadConfirm: '載入會取代目前畫面上的創作，要繼續嗎？',
+      untitled: '（未命名）',
+      countUnitZh: '字',
+      countUnitEn: '音節',
+      viewingOld: '你正在看第 {n} 輪；下一輪會以這一輪為底稿。',
+      disclaimer: '初稿只供參考，真理與用詞請對照恢復本與職事話語仔細斟酌。',
+      lineMarked: '整行已圈選'
+    },
+    en: {
+      pageTitle: 'Compose',
+      tabTranslate: 'Translate',
+      tabCompose: 'Compose',
+      kicker: 'Hymn Composing',
+      heroTitle: 'Write a new hymn from the Word and the truth',
+      heroIntro: 'Choose the scope of truth and the kind of hymn, borrow the structure of an existing hymn, and get a singable first draft. Then mark, lock and edit, round by round.',
+      step1: '1. Scope of truth',
+      refsLabel: 'Scripture references',
+      refsPlaceholder: 'e.g. Eph. 3:16-19; John 1:1-4, 14; Rom. 8:2',
+      refsHint: 'Type them, or add them with the pickers below. Separate passages with ";".',
+      pickBook: 'Book',
+      pickFrom: 'From',
+      pickTo: 'To',
+      chapter: 'ch.',
+      verse: 'v.',
+      addPassage: 'Add',
+      themeLabel: 'What you want to express (optional)',
+      themePlaceholder: 'e.g. Christ as life dispensed into us to transform and build us… You may paste a message outline.',
+      truthHymnsLabel: 'Hymns to draw truth from (optional)',
+      truthHymnsPlaceholder: 'e.g. Hymns 501, 539, or Chinese 大本 298',
+      truthTextLabel: 'Text to draw truth from (optional, paste lyrics or notes)',
+      step2: '2. Kind of hymn',
+      catScripture: 'Scripture song',
+      catScriptureDesc: 'Not one word changed; only line breaks, stanzas and repeats are arranged for a tune.',
+      catTruth: 'Truth hymn',
+      catTruthDesc: 'Parallel stanzas presenting the truth objectively (like most of Witness Lee\'s hymns).',
+      catExperience: 'Experiential hymn',
+      catExperienceDesc: 'Subjective, from experience, mostly a prayer to the Lord.',
+      catMixed: 'Mixed',
+      catMixedDesc: 'Truth and experience together, e.g. truth first, then a prayer in the last stanza.',
+      mixedPlanLabel: 'How to mix (optional)',
+      mixedPlanPlaceholder: 'e.g. stanzas 1–3 truth; stanza 4 and chorus a prayer',
+      step3: '3. Structure & tune',
+      refHymnsLabel: 'Hymns to borrow the structure from',
+      refHymnsPlaceholder: 'e.g. Hymns 501, 1151, or a hymnal.net URL',
+      refUrlPlaceholder: 'or paste another hymn URL',
+      refUrlBtn: 'Fetch lyrics',
+      refTextLabel: 'Or paste a reference hymn (structure only, wording is not copied)',
+      tuneLabel: 'Use the tune of (optional: a hymn whose line counts to follow)',
+      tunePlaceholder: 'e.g. Hymns 501',
+      meterLabel: 'Meter / counts per line',
+      meterPlaceholder: 'e.g. 8.7.8.7 or 7,7,7,7',
+      meterPreset: 'Common',
+      meterCustom: 'Custom',
+      stanzasLabel: 'Stanzas',
+      stanzasAuto: 'Auto',
+      chorusLabel: 'Include a chorus',
+      rhymeLabel: 'Rhyme',
+      rhymeAuto: 'Auto',
+      rhymeNone: 'None',
+      titleLabel: 'Title (optional)',
+      langLabel: 'Language',
+      langZh: 'Chinese',
+      langEn: 'English',
+      generate: 'Compose draft',
+      startOver: 'Start over',
+      startOverConfirm: 'Clear the current composition? (Drafts saved to My compositions are kept.)',
+      offline: 'You are offline. Connect to compose.',
+      working: 'Composing… {sec}s (about 20–90s)',
+      workingRound: 'Composing round {n}… {sec}s',
+      done: 'Round {n} ready: {lines} lines in {sec}s.',
+      errPrefix: 'Failed: {msg}',
+      errTimeout: 'Timed out. Please try again later.',
+      errNotLive: 'The composing service is being switched on. Please try again shortly.',
+      errNoBasis: 'Enter at least a Scripture reference, what you want to express, or a truth reference.',
+      errScriptureNeedsVerses: 'A Scripture song needs Scripture references.',
+      errRefs: 'Could not read this reference: {seg}',
+      errHymn: 'Hymn not found: {seg}',
+      errExtract: 'Fetch failed: {msg}',
+      extracting: 'Fetching…',
+      extracted: 'Fetched "{title}"',
+      resolving: 'Looking up verses and reference hymns…',
+      versesCount: '{n} vv.',
+      tuneCounts: 'Tune line counts: {counts}',
+      roundLabel: 'Round {n}',
+      stanzaLabel: 'Stanza {n}',
+      chorus: 'Chorus',
+      meterShown: 'Meter {meter}',
+      notes: 'Notes',
+      sources: 'Basis',
+      scriptureOk: 'Scripture checked word for word',
+      scriptureFixed: 'The model altered the Scripture, so a verbatim line split is shown instead (adjust breaks and repeats yourself).',
+      repeatTag: 'repeat',
+      markMode: 'Mark',
+      markModeOn: 'Marking (select text to mark)',
+      editMode: 'Edit',
+      editModeOn: 'Editing',
+      lockHint: 'Lock this line (keep it next round)',
+      unlockHint: 'Unlock',
+      marksTitle: 'Marked for change',
+      marksEmpty: 'Nothing marked yet. Press "Mark" and select lyric text, or tap a line number to mark the whole line.',
+      markNotePlaceholder: 'How to change it (optional)',
+      removeMark: 'Remove',
+      instructionLabel: 'What to change this round (optional)',
+      instructionPlaceholder: 'e.g. more experience in stanza 2; a shorter chorus',
+      keepStructure: 'Keep lines and stanzas',
+      nextRound: 'Compose round {n}',
+      copy: 'Copy lyrics',
+      copied: 'Copied',
+      download: 'Download text',
+      sendToTranslate: 'Send to Translate',
+      sendConfirm: 'The Translate page has content. Replace it with this hymn?',
+      save: 'Save to My compositions',
+      saved: 'Saved to My compositions',
+      historyTitle: 'My compositions (on this device)',
+      historyEmpty: 'No saved compositions yet.',
+      historyLoad: 'Open',
+      historyDelete: 'Delete',
+      historyDeleteConfirm: 'Delete this composition?',
+      historyLoadConfirm: 'Opening replaces the composition on screen. Continue?',
+      untitled: '(untitled)',
+      countUnitZh: 'chars',
+      countUnitEn: 'syl.',
+      viewingOld: 'You are viewing round {n}; the next round will build on it.',
+      disclaimer: 'Drafts are for reference only. Weigh every truth and term against the Recovery Version and the ministry.',
+      lineMarked: 'Whole line marked'
+    }
+  };
+
+  function tc(key, vars) {
+    const dict = isEn() ? STR.en : STR.zh;
+    let s = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (STR.zh[key] || key);
+    if (vars) s = s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
+    return s;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  // ---------------------------------------------------------------------------
+  // State
+  // ---------------------------------------------------------------------------
+
+  function uuid() {
+    try { return crypto.randomUUID(); } catch (_) { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  }
+
+  function defaultForm() {
+    return {
+      lang: isEn() ? 'en' : 'zh',
+      refsText: '',
+      theme: '',
+      truthHymnsText: '',
+      truthText: '',
+      category: 'truth',
+      mixedPlan: '',
+      refHymnsText: '',
+      refUrl: '',
+      refText: '',
+      tuneText: '',
+      meter: '',
+      stanzas: 0,
+      chorus: false,
+      rhyme: 'auto',
+      title: ''
+    };
+  }
+
+  function freshState() {
+    return { id: uuid(), created_at: Date.now(), form: defaultForm(), rounds: [], activeIdx: 0, keepStructure: true, instruction: '' };
+  }
+
+  let state = loadState() || freshState();
+  const ui = { markMode: false, editMode: false, busy: false, status: '', statusErr: false };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (!s || typeof s !== 'object' || !s.form) return null;
+      s.form = Object.assign(defaultForm(), s.form);
+      s.rounds = Array.isArray(s.rounds) ? s.rounds : [];
+      s.activeIdx = Math.max(0, Math.min(s.rounds.length - 1, Number(s.activeIdx) || 0));
+      if (typeof s.keepStructure !== 'boolean') s.keepStructure = true;
+      return s;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  let saveTimer = null;
+  function saveState(now) {
+    clearTimeout(saveTimer);
+    const write = () => {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {}
+    };
+    if (now) write(); else saveTimer = setTimeout(write, 300);
+  }
+
+  function loadHistory() {
+    try {
+      const list = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveHistory(list) {
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(list.slice(0, HIST_MAX))); } catch (_) {}
+  }
+
+  function activeRound() {
+    return state.rounds[state.activeIdx] || null;
+  }
+
+  function lineText(round, i) {
+    if (!round) return '';
+    if (round.edits && Object.prototype.hasOwnProperty.call(round.edits, i)) return round.edits[i];
+    const l = round.result.lines[i];
+    return l ? l.out : '';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Counting
+  // ---------------------------------------------------------------------------
+
+  function countFor(text, lang) {
+    if (lang === 'zh') {
+      const m = String(text || '').match(/[㐀-鿿豈-﫿]/g);
+      return m ? m.length : 0;
+    }
+    const k = kit();
+    return typeof k.countEnglishSyllables === 'function' ? k.countEnglishSyllables(text) : String(text || '').split(/\s+/).filter(Boolean).length;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Scripture references
+  // ---------------------------------------------------------------------------
+
+  const ZH_NUM = '零〇一二三四五六七八九十百';
+  const ZH_NUM_RE = new RegExp('^[' + ZH_NUM + ']+$');
+
+  function num(raw) {
+    const s = String(raw || '').trim();
+    if (/^\d+$/.test(s)) return Number(s);
+    const k = kit();
+    if (ZH_NUM_RE.test(s) && typeof k.parseChineseNumber === 'function') return k.parseChineseNumber(s);
+    return NaN;
+  }
+
+  async function bookLookup() {
+    const k = kit();
+    const books = await k.loadBooks();
+    const entries = k.buildBibleBookLookup(books).filter(e => !/^約[一二三]$/.test(e.key));
+    return { books, entries };
+  }
+
+  function matchBook(seg, entries) {
+    const s = seg.trim();
+    const lower = s.toLowerCase();
+    for (const e of entries) {
+      if (/^[a-z0-9.\s]+$/i.test(e.key)) {
+        if (lower.startsWith(e.lower)) {
+          const next = s.slice(e.key.length, e.key.length + 1);
+          if (!next || /[\s.0-9]/.test(next)) return { book: e.book, rest: s.slice(e.key.length) };
+        }
+      } else if (s.startsWith(e.key)) {
+        const rest = s.slice(e.key.length);
+        if (!rest || /^[\s.:：0-9零〇一二三四五六七八九十百章篇]/.test(rest)) return { book: e.book, rest };
+      }
+    }
+    return null;
+  }
+
+  function normalizeRefText(raw) {
+    return String(raw || '')
+      .replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0))
+      .replace(/[：]/g, ':')
+      .replace(/[－–—~～〜至到]/g, '-')
+      .replace(/[，、]/g, ',')
+      .replace(/[；;\n]+/g, ';')
+      .replace(/\s*-\s*/g, '-')
+      .replace(/\s*:\s*/g, ':');
+  }
+
+  // Returns { passages: [{book, c1, v1, c2, v2, whole}], errors: [segment] }
+  function parsePassages(raw, entries) {
+    const passages = [];
+    const errors = [];
+    let lastBook = null;
+    const N = '(\\d+|[' + ZH_NUM + ']+)';
+    const reCV = new RegExp('^' + N + '\\s*[:章篇]\\s*(\\d+)\\s*節?(?:-(?:' + N + '\\s*[:章]\\s*)?(\\d+)\\s*節?)?$');
+    const reZhCV = new RegExp('^([' + ZH_NUM + ']+)(\\d+)(?:-(?:([' + ZH_NUM + ']+):?|(\\d+):)?(\\d+))?$');
+    const reChap = new RegExp('^' + N + '\\s*[章篇]?(?:-' + N + '\\s*[章篇]?)?$');
+    for (const segRaw of normalizeRefText(raw).split(';')) {
+      const seg = segRaw.trim().replace(/[。.]$/, '');
+      if (!seg) continue;
+      const m = matchBook(seg, entries);
+      let book = m ? m.book : lastBook;
+      let rest = m ? m.rest : seg;
+      rest = rest.replace(/^[\s.]+/, '').trim();
+      if (!book || !rest) { errors.push(segRaw.trim()); continue; }
+      lastBook = book;
+      let chap = null;
+      let ok = true;
+      for (const partRaw of rest.split(',')) {
+        const part = partRaw.trim();
+        if (!part) continue;
+        let x = part.match(reCV);
+        if (x) {
+          const c1 = num(x[1]);
+          const v1 = Number(x[2]);
+          const c2 = x[3] ? num(x[3]) : c1;
+          const v2 = x[4] ? Number(x[4]) : v1;
+          passages.push({ book: book.b, c1, v1, c2, v2 });
+          chap = c2;
+          continue;
+        }
+        x = part.match(reZhCV);
+        if (x) {
+          const c1 = num(x[1]);
+          const v1 = Number(x[2]);
+          const c2 = x[3] ? num(x[3]) : (x[4] ? Number(x[4]) : c1);
+          const v2 = x[5] ? Number(x[5]) : v1;
+          passages.push({ book: book.b, c1, v1, c2, v2 });
+          chap = c2;
+          continue;
+        }
+        if (chap != null && /^\d+(?:-\d+)?$/.test(part)) {
+          const [a, b] = part.split('-').map(Number);
+          passages.push({ book: book.b, c1: chap, v1: a, c2: chap, v2: b || a });
+          continue;
+        }
+        x = part.match(reChap);
+        if (x && chap == null) {
+          const c1 = num(x[1]);
+          const c2 = x[2] ? num(x[2]) : c1;
+          passages.push({ book: book.b, c1, v1: 1, c2, v2: null, whole: true });
+          chap = c2;
+          continue;
+        }
+        ok = false;
+      }
+      if (!ok) errors.push(segRaw.trim());
+    }
+    return { passages, errors };
+  }
+
+  async function loadBookData(b) {
+    return kit().fetchJson('data/bible/' + encodeURIComponent(b) + '.json');
+  }
+
+  // Validate against the actual Bible data, fill whole-chapter ends, count verses.
+  async function resolvePassages(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return { passages: [], labels: [], errors: [], total: 0 };
+    const { books, entries } = await bookLookup();
+    const parsed = parsePassages(text, entries);
+    const byB = new Map(books.map(b => [b.b, b]));
+    const out = [];
+    const labels = [];
+    const errors = parsed.errors.slice();
+    let total = 0;
+    for (const p of parsed.passages) {
+      const book = byB.get(p.book);
+      if (!book || !Number.isFinite(p.c1) || !Number.isFinite(p.c2) || p.c1 < 1 || p.c2 > book.chapters || p.c2 < p.c1) {
+        errors.push(formatPassage(p, book));
+        continue;
+      }
+      let data;
+      try { data = await loadBookData(p.book); } catch (_) { data = null; }
+      if (!data || !data.c) { errors.push(formatPassage(p, book)); continue; }
+      const lastOf = (c) => {
+        const vs = data.c[String(c)] || [];
+        return vs.length ? Number(vs[vs.length - 1][0]) : 0;
+      };
+      if (p.whole) p.v2 = lastOf(p.c2);
+      if (!lastOf(p.c1) || p.v1 > lastOf(p.c1) || p.v2 > lastOf(p.c2) || (p.c1 === p.c2 && p.v2 < p.v1)) {
+        errors.push(formatPassage(p, book));
+        continue;
+      }
+      let n = 0;
+      for (let c = p.c1; c <= p.c2; c++) {
+        for (const row of (data.c[String(c)] || [])) {
+          const v = Number(row[0]);
+          if ((c === p.c1 && v < p.v1) || (c === p.c2 && v > p.v2)) continue;
+          n++;
+        }
+      }
+      total += n;
+      out.push({ book: p.book, c1: p.c1, v1: p.v1, c2: p.c2, v2: p.v2 });
+      labels.push({ label: formatPassage(p, book), n });
+    }
+    return { passages: out, labels, errors, total };
+  }
+
+  function formatPassage(p, book) {
+    const name = book ? (isEn() ? book.b : book.zh) : p.book;
+    const sep = isEn() ? ' ' : '';
+    if (p.whole && p.v2 == null) return `${name}${sep}${p.c1}${p.c2 !== p.c1 ? '-' + p.c2 : ''}`;
+    if (p.c1 === p.c2) return `${name}${sep}${p.c1}:${p.v1}${p.v2 !== p.v1 ? '-' + p.v2 : ''}`;
+    return `${name}${sep}${p.c1}:${p.v1}-${p.c2}:${p.v2}`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hymn references
+  // ---------------------------------------------------------------------------
+
+  function hymnalUrl(id) {
+    const type = id.split('/')[0];
+    const zh = type === 'ch' || type === 'ts';
+    return `https://www.hymnal.net/${zh ? 'zh' : 'en'}/hymn/${id}`;
+  }
+
+  // Returns { items: [{key, item}], external: [{id|url, label}], errors: [] }
+  async function resolveHymns(raw, lang) {
+    const text = String(raw || '').trim();
+    const res = { items: [], external: [], errors: [] };
+    if (!text) return res;
+    const hymns = await kit().loadHymns();
+    const byEn = new Map();
+    const byZh = new Map();
+    for (const it of hymns.items) {
+      if (it.en_id) byEn.set(it.en_id, it);
+      if (it.zh_id) byZh.set(it.zh_id, it);
+    }
+    const tokens = text.split(/[,，、;；\n]+/).map(s => s.trim()).filter(Boolean);
+    for (const tok of tokens) {
+      let id = '';
+      const url = tok.match(/^https?:\/\/\S+$/i);
+      if (url) {
+        const hm = tok.match(/hymnal\.net\/(?:en|zh|cn)\/hymn\/([a-z]+)\/(\d+[a-z]?)/i);
+        if (hm) id = `${hm[1].toLowerCase() === 'c' ? 'ch' : hm[1].toLowerCase()}/${hm[2]}`;
+        else { res.external.push({ url: tok, label: tok }); continue; }
+      } else {
+        const s = tok.replace(/\s+/g, ' ');
+        let m;
+        if ((m = s.match(/^(?:大本|大|ch|詩歌)\s*#?\s*(\d+)$/i))) id = 'ch/' + m[1];
+        else if ((m = s.match(/^(?:補充本|補充|補|ts)\s*#?\s*(\d+)$/i))) id = 'ts/' + m[1];
+        else if ((m = s.match(/^(?:新歌|ns)\s*#?\s*(\d+)$/i))) id = 'ns/' + m[1];
+        else if ((m = s.match(/^(?:英文?|英文詩歌|hymns?|h|e)\s*#?\s*(\d+)$/i))) id = 'h/' + m[1];
+        else if ((m = s.match(/^#?(\d+)$/))) id = (lang === 'zh' ? 'ch/' : 'h/') + m[1];
+        else { res.errors.push(tok); continue; }
+      }
+      const item = byZh.get(id) || byEn.get(id);
+      if (item) {
+        if (!res.items.some(x => x.key === item.key)) res.items.push({ key: item.key, item, label: tok });
+      } else {
+        res.external.push({ url: hymnalUrl(id), label: tok });
+      }
+    }
+    return res;
+  }
+
+  async function extractUrl(url) {
+    const k = kit();
+    const res = await fetch(`${k.API_BASE}/api/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    let data = null;
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok || !data || !data.text) {
+      throw new Error((data && (data.error || data.message)) || (res.status === 429 ? 'rate limited' : 'HTTP ' + res.status));
+    }
+    return { title: String(data.title || '').trim(), text: String(data.text || '').trim(), stanzas: data.stanzas || [] };
+  }
+
+  function hymnLabel(item, lang) {
+    const zhNo = item.zh_id ? item.zh_id.replace(/^ch\//, isEn() ? 'Ch ' : '大本 ').replace(/^ts\//, isEn() ? 'Supp. ' : '補充本 ') : '';
+    const enNo = item.en_id ? item.en_id.replace(/^h\//, 'Hymns ').replace(/^ns\//, 'NS ') : '';
+    const title = lang === 'zh' ? (item.zh_title || item.en_title) : (item.en_title || item.zh_title);
+    const no = lang === 'zh' ? (zhNo || enNo) : (enNo || zhNo);
+    return `${no}${isEn() ? ` “${title}”` : `〈${title}〉`}${item.meter ? ' ' + item.meter.replace(/\s*with chorus\.?/i, '+C') : ''}`;
+  }
+
+  async function tuneCounts(raw, lang) {
+    const res = await resolveHymns(raw, lang);
+    let stanzas = null;
+    let label = '';
+    let key = '';
+    let meter = '';
+    if (res.items.length) {
+      const it = res.items[0].item;
+      key = it.key;
+      label = hymnLabel(it, lang);
+      meter = it.meter || '';
+      const data = await kit().fetchJson('data/hymn/' + encodeURIComponent(it.key) + '.json');
+      stanzas = (data.stanzas || []).map(s => ({ s: String(s.s || ''), lines: (s[lang] || []).filter(l => String(l).trim()) }));
+    } else if (res.external.length) {
+      const ex = await extractUrl(res.external[0].url);
+      label = ex.title || res.external[0].label;
+      stanzas = (ex.stanzas || []).map((s, i) => ({ s: String(s.label || s.s || i + 1), lines: s.lines || [] }));
+    } else {
+      return null;
+    }
+    const first = stanzas.find(s => !/^c|chorus/i.test(s.s) && s.lines.length);
+    const chorus = stanzas.find(s => /^c|chorus/i.test(s.s) && s.lines.length);
+    if (!first) return null;
+    return {
+      key,
+      label,
+      meter,
+      counts: first.lines.slice(0, 16).map(l => countFor(l, lang)).map(n => Math.max(1, Math.min(30, n))),
+      chorusCounts: chorus ? chorus.lines.slice(0, 16).map(l => Math.max(1, Math.min(30, countFor(l, lang)))) : null
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
+  const METER_PRESETS = ['8.7.8.7', '8.7.8.7.D', 'C.M.', 'C.M.D.', 'L.M.', 'S.M.', '7.7.7.7', '6.6.8.6', '8.8.8.8', '7.6.7.6.D', '10.10.10.10', '11.10.11.10'];
+
+  function studioTabsHtml(active) {
+    return `<nav class="studio-tabs" aria-label="${esc(tc('pageTitle'))}">
+      <a class="studio-tab${active === 'translate' ? ' active' : ''}" href="#/"${active === 'translate' ? ' aria-current="page"' : ''}>${esc(tc('tabTranslate'))}</a>
+      <a class="studio-tab${active === 'compose' ? ' active' : ''}" href="#/compose"${active === 'compose' ? ' aria-current="page"' : ''}>${esc(tc('tabCompose'))}</a>
+    </nav>`;
+  }
+
+  function catCard(id, title, desc) {
+    const f = state.form;
+    return `<label class="cmp-cat${f.category === id ? ' active' : ''}">
+      <input type="radio" name="cmp-category" value="${id}"${f.category === id ? ' checked' : ''}>
+      <span class="cmp-cat-title">${esc(title)}</span>
+      <span class="cmp-cat-desc">${esc(desc)}</span>
+    </label>`;
+  }
+
+  let rootEl = null;
+
+  function render(appEl) {
+    rootEl = appEl;
+    const k = kit();
+    if (k.setTitle) k.setTitle(tc('pageTitle'));
+    if (k.setActiveNav) k.setActiveNav('compose');
+    const f = state.form;
+    const stanzaOpts = [`<option value="0">${esc(tc('stanzasAuto'))}</option>`]
+      .concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}"${f.stanzas === n ? ' selected' : ''}>${n}</option>`)).join('');
+    const meterOpts = [`<option value="">${esc(tc('meterCustom'))}</option>`]
+      .concat(METER_PRESETS.map(m => `<option value="${esc(m)}"${f.meter === m ? ' selected' : ''}>${esc(m)}</option>`)).join('');
+    const rhymeOpts = [['auto', tc('rhymeAuto')], ['none', tc('rhymeNone')], ['ABAB', 'ABAB'], ['ABCB', 'ABCB'], ['AABB', 'AABB']]
+      .map(([v, l]) => `<option value="${v}"${f.rhyme === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+
+    appEl.innerHTML = `
+      ${studioTabsHtml('compose')}
+      <section class="home-hero home-hero-art cmp-hero">
+        <p class="hero-kicker">${esc(tc('kicker'))}</p>
+        <h1>${esc(tc('heroTitle'))}</h1>
+        <div class="hero-brush-rule" aria-hidden="true"></div>
+        <p class="hero-intro">${esc(tc('heroIntro'))}</p>
+      </section>
+
+      <section class="card tool-card cmp-card">
+        <h2 class="cmp-step">${esc(tc('step1'))}</h2>
+        <div class="tool-field">
+          <label for="cmp-refs">${esc(tc('refsLabel'))}</label>
+          <input id="cmp-refs" type="text" class="cmp-input" data-field="refsText" placeholder="${esc(tc('refsPlaceholder'))}" value="${esc(f.refsText)}" autocomplete="off">
+          <p class="tool-hint">${esc(tc('refsHint'))}</p>
+          <div class="cmp-picker" id="cmp-picker">
+            <select id="cmp-pick-book" aria-label="${esc(tc('pickBook'))}"><option value="">${esc(tc('pickBook'))}…</option></select>
+            <span class="cmp-pick-group"><span class="muted small">${esc(tc('pickFrom'))}</span>
+              <select id="cmp-pick-c1" aria-label="${esc(tc('pickFrom'))} ${esc(tc('chapter'))}"></select><span class="muted small">${esc(tc('chapter'))}</span>
+              <select id="cmp-pick-v1" aria-label="${esc(tc('pickFrom'))} ${esc(tc('verse'))}"></select><span class="muted small">${esc(tc('verse'))}</span></span>
+            <span class="cmp-pick-group"><span class="muted small">${esc(tc('pickTo'))}</span>
+              <select id="cmp-pick-c2" aria-label="${esc(tc('pickTo'))} ${esc(tc('chapter'))}"></select><span class="muted small">${esc(tc('chapter'))}</span>
+              <select id="cmp-pick-v2" aria-label="${esc(tc('pickTo'))} ${esc(tc('verse'))}"></select><span class="muted small">${esc(tc('verse'))}</span></span>
+            <button type="button" class="btn btn-secondary btn-sm" id="cmp-pick-add" disabled>${esc(tc('addPassage'))}</button>
+          </div>
+          <div class="cmp-chips" id="cmp-refs-preview" aria-live="polite"></div>
+        </div>
+        <div class="tool-field">
+          <label for="cmp-theme">${esc(tc('themeLabel'))}</label>
+          <textarea id="cmp-theme" class="cmp-textarea" data-field="theme" rows="3" placeholder="${esc(tc('themePlaceholder'))}">${esc(f.theme)}</textarea>
+        </div>
+        <div class="tool-field">
+          <label for="cmp-truth-hymns">${esc(tc('truthHymnsLabel'))}</label>
+          <input id="cmp-truth-hymns" type="text" class="cmp-input" data-field="truthHymnsText" placeholder="${esc(tc('truthHymnsPlaceholder'))}" value="${esc(f.truthHymnsText)}" autocomplete="off">
+          <div class="cmp-chips" id="cmp-truth-preview"></div>
+        </div>
+        <details class="cmp-details"${f.truthText ? ' open' : ''}>
+          <summary>${esc(tc('truthTextLabel'))}</summary>
+          <textarea id="cmp-truth-text" class="cmp-textarea" data-field="truthText" rows="4">${esc(f.truthText)}</textarea>
+        </details>
+      </section>
+
+      <section class="card tool-card cmp-card">
+        <h2 class="cmp-step">${esc(tc('step2'))}</h2>
+        <div class="cmp-cats" role="radiogroup" aria-label="${esc(tc('step2'))}">
+          ${catCard('scripture', tc('catScripture'), tc('catScriptureDesc'))}
+          ${catCard('truth', tc('catTruth'), tc('catTruthDesc'))}
+          ${catCard('experience', tc('catExperience'), tc('catExperienceDesc'))}
+          ${catCard('mixed', tc('catMixed'), tc('catMixedDesc'))}
+        </div>
+        <div class="tool-field cmp-mixed-plan"${f.category === 'mixed' ? '' : ' hidden'}>
+          <label for="cmp-mixed">${esc(tc('mixedPlanLabel'))}</label>
+          <input id="cmp-mixed" type="text" class="cmp-input" data-field="mixedPlan" placeholder="${esc(tc('mixedPlanPlaceholder'))}" value="${esc(f.mixedPlan)}">
+        </div>
+      </section>
+
+      <section class="card tool-card cmp-card">
+        <h2 class="cmp-step">${esc(tc('step3'))}</h2>
+        <div class="tool-field">
+          <label for="cmp-ref-hymns">${esc(tc('refHymnsLabel'))}</label>
+          <input id="cmp-ref-hymns" type="text" class="cmp-input" data-field="refHymnsText" placeholder="${esc(tc('refHymnsPlaceholder'))}" value="${esc(f.refHymnsText)}" autocomplete="off">
+          <div class="cmp-chips" id="cmp-ref-preview"></div>
+          <div class="url-import-row cmp-url-row">
+            <input id="cmp-ref-url" type="url" class="url-import-input" data-field="refUrl" placeholder="${esc(tc('refUrlPlaceholder'))}" value="${esc(f.refUrl)}" autocomplete="off">
+            <button type="button" class="btn btn-secondary url-import-btn" id="cmp-ref-url-btn">${esc(tc('refUrlBtn'))}</button>
+          </div>
+          <div class="url-import-status" id="cmp-ref-url-status" role="status"></div>
+          <details class="cmp-details"${f.refText ? ' open' : ''}>
+            <summary>${esc(tc('refTextLabel'))}</summary>
+            <textarea id="cmp-ref-text" class="cmp-textarea" data-field="refText" rows="5">${esc(f.refText)}</textarea>
+          </details>
+        </div>
+        <div class="tool-field">
+          <label for="cmp-tune">${esc(tc('tuneLabel'))}</label>
+          <input id="cmp-tune" type="text" class="cmp-input" data-field="tuneText" placeholder="${esc(tc('tunePlaceholder'))}" value="${esc(f.tuneText)}" autocomplete="off">
+          <div class="cmp-chips" id="cmp-tune-preview"></div>
+        </div>
+        <div class="trans-controls cmp-controls">
+          <div class="filter-field grow">
+            <label for="cmp-meter">${esc(tc('meterLabel'))}</label>
+            <div class="cmp-meter-row">
+              <input id="cmp-meter" type="text" data-field="meter" placeholder="${esc(tc('meterPlaceholder'))}" value="${esc(f.meter)}">
+              <select id="cmp-meter-preset" aria-label="${esc(tc('meterPreset'))}">${meterOpts}</select>
+            </div>
+          </div>
+          <div class="filter-field">
+            <label for="cmp-stanzas">${esc(tc('stanzasLabel'))}</label>
+            <select id="cmp-stanzas">${stanzaOpts}</select>
+          </div>
+          <div class="filter-field">
+            <label for="cmp-rhyme">${esc(tc('rhymeLabel'))}</label>
+            <select id="cmp-rhyme">${rhymeOpts}</select>
+          </div>
+          <div class="filter-field">
+            <label for="cmp-lang">${esc(tc('langLabel'))}</label>
+            <select id="cmp-lang">
+              <option value="zh"${f.lang === 'zh' ? ' selected' : ''}>${esc(tc('langZh'))}</option>
+              <option value="en"${f.lang === 'en' ? ' selected' : ''}>${esc(tc('langEn'))}</option>
+            </select>
+          </div>
+        </div>
+        <div class="trans-controls cmp-controls">
+          <label class="cmp-check"><input type="checkbox" id="cmp-chorus"${f.chorus ? ' checked' : ''}> ${esc(tc('chorusLabel'))}</label>
+          <div class="filter-field grow">
+            <label for="cmp-title">${esc(tc('titleLabel'))}</label>
+            <input id="cmp-title" type="text" data-field="title" value="${esc(f.title)}" maxlength="60">
+          </div>
+        </div>
+        <div class="notice-box offline-notice" id="cmp-offline" role="status" hidden>${esc(tc('offline'))}</div>
+        <div class="tool-actions">
+          <button type="button" class="btn btn-primary" id="cmp-generate">${esc(tc('generate'))}</button>
+          <button type="button" class="btn btn-secondary" id="cmp-start-over">${esc(tc('startOver'))}</button>
+        </div>
+        <div class="gen-status" id="cmp-status" role="status"></div>
+        <p class="tool-hint">${esc(tc('disclaimer'))}</p>
+      </section>
+
+      <section class="card cmp-result" id="cmp-result" hidden></section>
+
+      <section class="cmp-history" id="cmp-history"></section>
+    `;
+
+    bindForm();
+    renderResult();
+    renderHistory();
+    syncOffline();
+    refreshPreviews();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Form bindings
+  // ---------------------------------------------------------------------------
+
+  function $(id) { return document.getElementById(id); }
+
+  let previewTimer = null;
+  function schedulePreviews() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(refreshPreviews, 500);
+  }
+
+  function chip(text, cls) {
+    return `<span class="cmp-chip${cls ? ' ' + cls : ''}">${esc(text)}</span>`;
+  }
+
+  let previewSeq = 0;
+  async function refreshPreviews() {
+    const seq = ++previewSeq;
+    const f = state.form;
+    try {
+      const r = await resolvePassages(f.refsText);
+      if (seq !== previewSeq) return;
+      const el = $('cmp-refs-preview');
+      if (el) {
+        el.innerHTML = r.labels.map(l => chip(isEn() ? `${l.label} (${tc('versesCount', { n: l.n })})` : `${l.label}（${tc('versesCount', { n: l.n })}）`)).join('')
+          + r.errors.map(e => chip(tc('errRefs', { seg: e }), 'is-error')).join('');
+      }
+    } catch (_) {}
+    for (const [field, elId] of [['truthHymnsText', 'cmp-truth-preview'], ['refHymnsText', 'cmp-ref-preview']]) {
+      try {
+        const r = await resolveHymns(f[field], f.lang);
+        if (seq !== previewSeq) return;
+        const el = $(elId);
+        if (el) {
+          el.innerHTML = r.items.map(x => chip(hymnLabel(x.item, f.lang))).join('')
+            + r.external.map(x => chip(x.label + ' ↗', 'is-ext')).join('')
+            + r.errors.map(e => chip(tc('errHymn', { seg: e }), 'is-error')).join('');
+        }
+      } catch (_) {}
+    }
+    const tuneEl = $('cmp-tune-preview');
+    if (tuneEl) {
+      if (!f.tuneText.trim()) {
+        tuneEl.innerHTML = '';
+      } else {
+        try {
+          const r = await resolveHymns(f.tuneText, f.lang);
+          if (seq !== previewSeq) return;
+          if (r.items.length) {
+            const tune = await tuneCounts(f.tuneText, f.lang);
+            if (seq !== previewSeq) return;
+            tuneEl.innerHTML = tune
+              ? chip(tune.label) + chip(tc('tuneCounts', { counts: tune.counts.join(',') + (tune.chorusCounts ? ' ／ C ' + tune.chorusCounts.join(',') : '') }), 'is-ok')
+              : '';
+          } else {
+            tuneEl.innerHTML = r.external.map(x => chip(x.label + ' ↗', 'is-ext')).join('')
+              + r.errors.map(e => chip(tc('errHymn', { seg: e }), 'is-error')).join('');
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  function bindForm() {
+    rootEl.querySelectorAll('[data-field]').forEach(el => {
+      el.addEventListener('input', () => {
+        state.form[el.dataset.field] = el.value;
+        saveState();
+        if (['refsText', 'truthHymnsText', 'refHymnsText', 'tuneText'].includes(el.dataset.field)) schedulePreviews();
+        if (el.dataset.field === 'meter') {
+          const preset = $('cmp-meter-preset');
+          if (preset) preset.value = METER_PRESETS.includes(el.value) ? el.value : '';
+        }
+      });
+    });
+    rootEl.querySelectorAll('input[name="cmp-category"]').forEach(r => {
+      r.addEventListener('change', () => {
+        state.form.category = r.value;
+        rootEl.querySelectorAll('.cmp-cat').forEach(c => c.classList.toggle('active', c.querySelector('input').checked));
+        const mp = rootEl.querySelector('.cmp-mixed-plan');
+        if (mp) mp.hidden = r.value !== 'mixed';
+        saveState();
+      });
+    });
+    $('cmp-meter-preset').addEventListener('change', (ev) => {
+      if (!ev.target.value) return;
+      state.form.meter = ev.target.value;
+      $('cmp-meter').value = ev.target.value;
+      saveState();
+    });
+    $('cmp-stanzas').addEventListener('change', (ev) => { state.form.stanzas = Number(ev.target.value) || 0; saveState(); });
+    $('cmp-rhyme').addEventListener('change', (ev) => { state.form.rhyme = ev.target.value; saveState(); });
+    $('cmp-lang').addEventListener('change', (ev) => { state.form.lang = ev.target.value === 'en' ? 'en' : 'zh'; saveState(); schedulePreviews(); });
+    $('cmp-chorus').addEventListener('change', (ev) => { state.form.chorus = ev.target.checked; saveState(); });
+    $('cmp-ref-url-btn').addEventListener('click', handleRefUrl);
+    $('cmp-ref-url').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); handleRefUrl(); } });
+    $('cmp-generate').addEventListener('click', () => generate(false));
+    $('cmp-start-over').addEventListener('click', () => {
+      if ((state.rounds.length || state.form.refsText || state.form.theme) && !window.confirm(tc('startOverConfirm'))) return;
+      state = freshState();
+      saveState(true);
+      render(rootEl);
+    });
+    initPicker();
+  }
+
+  async function handleRefUrl() {
+    const input = $('cmp-ref-url');
+    const status = $('cmp-ref-url-status');
+    const url = input.value.trim();
+    if (!/^https?:\/\//i.test(url)) { input.focus(); return; }
+    status.classList.remove('is-error');
+    status.innerHTML = `<span class="spinner"></span>${esc(tc('extracting'))}`;
+    try {
+      const ex = await extractUrl(url);
+      state.form.refText = (state.form.refText ? state.form.refText.trim() + '\n\n' : '') + (ex.title ? `〈${ex.title}〉\n` : '') + ex.text;
+      const ta = $('cmp-ref-text');
+      if (ta) {
+        ta.value = state.form.refText;
+        ta.closest('details').open = true;
+      }
+      saveState();
+      status.textContent = tc('extracted', { title: ex.title || url });
+    } catch (err) {
+      status.classList.add('is-error');
+      status.textContent = tc('errExtract', { msg: err && err.message ? err.message : '' });
+    }
+  }
+
+  // Book / chapter / verse picker
+  async function initPicker() {
+    const bookSel = $('cmp-pick-book');
+    const c1 = $('cmp-pick-c1');
+    const v1 = $('cmp-pick-v1');
+    const c2 = $('cmp-pick-c2');
+    const v2 = $('cmp-pick-v2');
+    const addBtn = $('cmp-pick-add');
+    let books = [];
+    let data = null;
+    try { books = await kit().loadBooks(); } catch (_) { return; }
+    if (!bookSel) return;
+    bookSel.innerHTML = `<option value="">${esc(tc('pickBook'))}…</option>` + books.map(b => `<option value="${esc(b.b)}">${esc(isEn() ? b.en : b.zhFull)}</option>`).join('');
+    const opts = (n, from) => {
+      let h = '';
+      for (let i = from || 1; i <= n; i++) h += `<option value="${i}">${i}</option>`;
+      return h;
+    };
+    const versesIn = (c) => {
+      const vs = data && data.c && data.c[String(c)];
+      return vs && vs.length ? Number(vs[vs.length - 1][0]) : 0;
+    };
+    const syncV1 = () => { v1.innerHTML = opts(versesIn(Number(c1.value))); };
+    const syncC2 = () => {
+      const book = books.find(b => b.b === bookSel.value);
+      const keep = Number(c2.value);
+      c2.innerHTML = opts(Math.min(book.chapters, Number(c1.value) + 3), Number(c1.value));
+      if (keep >= Number(c1.value)) c2.value = String(Math.min(keep, Number(c1.value) + 3));
+    };
+    const syncV2 = () => {
+      const from = Number(c2.value) === Number(c1.value) ? Number(v1.value) : 1;
+      const keep = Number(v2.value);
+      v2.innerHTML = opts(versesIn(Number(c2.value)), from);
+      if (keep >= from) v2.value = String(keep);
+    };
+    bookSel.addEventListener('change', async () => {
+      addBtn.disabled = true;
+      [c1, v1, c2, v2].forEach(s => { s.innerHTML = ''; });
+      const book = books.find(b => b.b === bookSel.value);
+      if (!book) return;
+      try { data = await loadBookData(book.b); } catch (_) { data = null; return; }
+      c1.innerHTML = opts(book.chapters);
+      syncV1(); syncC2(); syncV2();
+      addBtn.disabled = false;
+    });
+    c1.addEventListener('change', () => { syncV1(); syncC2(); syncV2(); });
+    v1.addEventListener('change', syncV2);
+    c2.addEventListener('change', syncV2);
+    addBtn.addEventListener('click', () => {
+      const book = books.find(b => b.b === bookSel.value);
+      if (!book) return;
+      const p = { c1: Number(c1.value), v1: Number(v1.value), c2: Number(c2.value), v2: Number(v2.value) };
+      const label = formatPassage(p, book);
+      const cur = state.form.refsText.trim();
+      state.form.refsText = cur ? `${cur.replace(/[；;]\s*$/, '')}${isEn() ? '; ' : '；'}${label}` : label;
+      $('cmp-refs').value = state.form.refsText;
+      saveState();
+      refreshPreviews();
+    });
+  }
+
+  function syncOffline() {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const n = $('cmp-offline');
+    if (n) n.hidden = !offline;
+    const g = $('cmp-generate');
+    if (g) g.disabled = ui.busy || offline;
+    const nr = $('cmp-next-round');
+    if (nr) nr.disabled = ui.busy || offline;
+  }
+  window.addEventListener('online', () => { if (rootEl && $('cmp-generate')) syncOffline(); });
+  window.addEventListener('offline', () => { if (rootEl && $('cmp-generate')) syncOffline(); });
+
+  // ---------------------------------------------------------------------------
+  // Generation
+  // ---------------------------------------------------------------------------
+
+  function setStatus(html, isErr) {
+    ui.status = html;
+    ui.statusErr = Boolean(isErr);
+    const el = $('cmp-status');
+    if (el) {
+      el.innerHTML = html;
+      el.classList.toggle('error-text', Boolean(isErr));
+    }
+  }
+
+  async function buildPayload(isRound) {
+    const f = state.form;
+    const lang = f.lang;
+    const passagesRes = await resolvePassages(f.refsText);
+    if (passagesRes.errors.length) throw new Error(tc('errRefs', { seg: passagesRes.errors[0] }));
+    const truth = await resolveHymns(f.truthHymnsText, lang);
+    if (truth.errors.length) throw new Error(tc('errHymn', { seg: truth.errors[0] }));
+    const refs = await resolveHymns(f.refHymnsText, lang);
+    if (refs.errors.length) throw new Error(tc('errHymn', { seg: refs.errors[0] }));
+
+    let truthText = f.truthText.trim();
+    for (const ex of truth.external.slice(0, 2)) {
+      try {
+        const got = await extractUrl(ex.url);
+        truthText += `\n\n〈${got.title || ex.label}〉\n${got.text}`;
+      } catch (_) {}
+    }
+    let refText = f.refText.trim();
+    for (const ex of refs.external.slice(0, 2)) {
+      try {
+        const got = await extractUrl(ex.url);
+        refText += `\n\n〈${got.title || ex.label}〉\n${got.text}`;
+      } catch (_) {}
+    }
+
+    const structure = {
+      meter: f.meter.trim(),
+      stanzas: Number(f.stanzas) || 0,
+      chorus: Boolean(f.chorus),
+      rhyme: f.rhyme,
+      mixed_plan: f.category === 'mixed' ? f.mixedPlan.trim() : '',
+      title: f.title.trim()
+    };
+    if (f.tuneText.trim()) {
+      const tune = await tuneCounts(f.tuneText, lang);
+      if (!tune) throw new Error(tc('errHymn', { seg: f.tuneText.trim() }));
+      structure.counts = tune.counts;
+      if (tune.chorusCounts) structure.chorus_counts = tune.chorusCounts;
+      if (!structure.meter && tune.meter) structure.meter = tune.meter;
+      if (tune.key) structure.tune_key = tune.key;
+    }
+
+    const payload = {
+      lang,
+      category: f.category,
+      passages: passagesRes.passages,
+      theme: f.theme.trim(),
+      truth_hymns: truth.items.map(x => x.key),
+      truth_text: truthText.trim().slice(0, 4000),
+      ref_hymns: refs.items.map(x => x.key),
+      ref_text: refText.trim().slice(0, 4000),
+      structure
+    };
+    if (!payload.passages.length && !payload.theme && !payload.truth_text && !payload.truth_hymns.length) {
+      throw new Error(tc('errNoBasis'));
+    }
+    if (payload.category === 'scripture' && !payload.passages.length) throw new Error(tc('errScriptureNeedsVerses'));
+
+    if (isRound) {
+      const r = activeRound();
+      const prev = r.result.lines.map((l, i) => ({ text: lineText(r, i), s: l.s, ref: l.ref || '' }));
+      const edited = Object.keys(r.edits || {}).map(Number)
+        .filter(i => r.edits[i] !== (r.result.lines[i] && r.result.lines[i].out))
+        .map(i => ({ i, text: r.edits[i] }));
+      const rejected = [];
+      for (const rd of state.rounds) for (const m of (rd.marks || [])) if (m.text && !rejected.includes(m.text)) rejected.push(m.text);
+      payload.round = {
+        n: state.rounds.length + 1,
+        previous: prev,
+        marked: (r.marks || []).map(m => ({ i: m.i, text: m.text, note: m.note || '' })),
+        locked: (r.locked || []).slice(),
+        edited,
+        rejected: rejected.slice(0, 60),
+        instruction: (state.instruction || '').trim(),
+        keep_structure: state.keepStructure !== false
+      };
+    }
+    return payload;
+  }
+
+  async function generate(isRound) {
+    if (ui.busy) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { syncOffline(); return; }
+    ui.busy = true;
+    syncOffline();
+    const started = Date.now();
+    let timer = null;
+    try {
+      setStatus(`<span class="spinner"></span>${esc(tc('resolving'))}`);
+      const payload = await buildPayload(isRound);
+      const n = isRound ? state.rounds.length + 1 : 1;
+      const tick = () => {
+        const sec = Math.floor((Date.now() - started) / 1000);
+        setStatus(`<span class="spinner"></span>${esc(isRound ? tc('workingRound', { n, sec }) : tc('working', { sec }))}`);
+      };
+      tick();
+      timer = setInterval(tick, 1000);
+      const ctrl = new AbortController();
+      const to = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+      let res;
+      try {
+        res = await fetch(`${kit().API_BASE}/api/compose`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal
+        });
+      } finally {
+        clearTimeout(to);
+      }
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      if (res.status === 404) throw new Error(tc('errNotLive'));
+      if (!res.ok || !data || !Array.isArray(data.lines)) {
+        throw new Error((data && data.error) || ('HTTP ' + res.status));
+      }
+      const round = { n, result: data, marks: [], locked: [], edits: {}, created_at: Date.now(), instruction: isRound ? (state.instruction || '') : '' };
+      if (isRound) {
+        // Carry locks forward when the structure is unchanged.
+        const base = activeRound();
+        if (base && base.result.lines.length === data.lines.length) round.locked = (base.locked || []).slice();
+        state.rounds.push(round);
+      } else {
+        state.rounds = [round];
+        state.id = state.id || uuid();
+      }
+      state.activeIdx = state.rounds.length - 1;
+      state.instruction = '';
+      if (!state.form.title && data.title) state.form.title = data.title;
+      ui.markMode = false;
+      ui.editMode = false;
+      saveState(true);
+      autoSaveHistory();
+      const sec = ((Date.now() - started) / 1000).toFixed(1);
+      setStatus(esc(tc('done', { n, lines: data.lines.length, sec })));
+      renderResult();
+      renderHistory();
+      const el = $('cmp-result');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      const msg = err && err.name === 'AbortError' ? tc('errTimeout') : (err && err.message ? err.message : '');
+      setStatus(esc(tc('errPrefix', { msg })), true);
+    } finally {
+      if (timer) clearInterval(timer);
+      ui.busy = false;
+      syncOffline();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Result
+  // ---------------------------------------------------------------------------
+
+  function marksFor(round, i) {
+    return (round.marks || []).filter(m => m.i === i);
+  }
+
+  function highlightMarks(text, marks) {
+    if (!marks.length) return esc(text);
+    const ranges = [];
+    for (const m of marks) {
+      if (m.whole) { ranges.push([0, text.length]); continue; }
+      const at = text.indexOf(m.text);
+      if (at >= 0) ranges.push([at, at + m.text.length]);
+    }
+    ranges.sort((a, b) => a[0] - b[0]);
+    let out = '';
+    let pos = 0;
+    for (const [a, b] of ranges) {
+      if (a < pos) continue;
+      out += esc(text.slice(pos, a)) + `<mark class="cmp-mark">${esc(text.slice(a, b))}</mark>`;
+      pos = b;
+    }
+    return out + esc(text.slice(pos));
+  }
+
+  function refLink(ref) {
+    if (!ref) return '';
+    return `<a class="cmp-ref" href="#" data-ref="${esc(ref)}" title="${esc(ref)}">${esc(ref)}</a>`;
+  }
+
+  function stanzaTitle(s) {
+    return s === 'C' ? tc('chorus') : tc('stanzaLabel', { n: s });
+  }
+
+  function lyricsText(round, withLabels) {
+    if (!round) return '';
+    const lines = round.result.lines;
+    const out = [];
+    const title = state.form.title || round.result.title;
+    if (title) out.push(title, '');
+    let cur = null;
+    lines.forEach((l, i) => {
+      if (l.s !== cur) {
+        if (cur !== null) out.push('');
+        if (withLabels) out.push(`【${stanzaTitle(l.s)}】`);
+        cur = l.s;
+      }
+      out.push(lineText(round, i));
+    });
+    return out.join('\n');
+  }
+
+  function renderResult() {
+    const box = $('cmp-result');
+    if (!box) return;
+    const round = activeRound();
+    if (!round) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const res = round.result;
+    const lang = res.lang || state.form.lang;
+    const unit = lang === 'zh' ? tc('countUnitZh') : tc('countUnitEn');
+    const isLatest = state.activeIdx === state.rounds.length - 1;
+    const tabs = state.rounds.map((r, idx) => `<button type="button" class="seg-btn${idx === state.activeIdx ? ' active' : ''}" data-round-idx="${idx}">${esc(tc('roundLabel', { n: r.n || idx + 1 }))}</button>`).join('');
+
+    let linesHtml = '';
+    let cur = null;
+    res.lines.forEach((l, i) => {
+      if (l.s !== cur) {
+        if (cur !== null) linesHtml += '</div>';
+        linesHtml += `<div class="cmp-stanza${l.s === 'C' ? ' is-chorus' : ''}"><div class="cmp-stanza-label">${esc(stanzaTitle(l.s))}</div>`;
+        cur = l.s;
+      }
+      const text = lineText(round, i);
+      const n = countFor(text, lang);
+      const target = l.target;
+      const countCls = target == null ? '' : (n === target ? ' is-ok' : ' is-bad');
+      const locked = (round.locked || []).includes(i);
+      const edited = round.edits && Object.prototype.hasOwnProperty.call(round.edits, i) && round.edits[i] !== l.out;
+      linesHtml += `<div class="cmp-line${locked ? ' is-locked' : ''}${edited ? ' is-edited' : ''}" data-i="${i}">
+        <button type="button" class="cmp-no" data-mark-line="${i}" title="${esc(tc('lineMarked'))}">${i + 1}</button>
+        <span class="cmp-text" data-i="${i}"${ui.editMode ? ' contenteditable="plaintext-only" spellcheck="false"' : ''}>${ui.editMode ? esc(text) : highlightMarks(text, marksFor(round, i))}</span>
+        ${l.repeat ? `<span class="cmp-tag">${esc(tc('repeatTag'))}</span>` : ''}
+        <span class="cmp-count${countCls}" data-count="${i}" title="${esc(unit)}">${n}${target != null ? '/' + target : ''}</span>
+        ${refLink(l.ref)}
+        <button type="button" class="cmp-lock" data-lock="${i}" aria-pressed="${locked}" title="${esc(locked ? tc('unlockHint') : tc('lockHint'))}">${locked ? '🔒' : '🔓'}</button>
+      </div>`;
+    });
+    if (cur !== null) linesHtml += '</div>';
+
+    const marks = round.marks || [];
+    const marksHtml = marks.length
+      ? `<ul class="cmp-marks">${marks.map((m, idx) => `<li>
+          <span class="cmp-mark-what"><strong>${m.i + 1}</strong>「${esc(m.whole ? lineText(round, m.i) : m.text)}」</span>
+          <input type="text" class="cmp-mark-note" data-mark-note="${idx}" value="${esc(m.note || '')}" placeholder="${esc(tc('markNotePlaceholder'))}" maxlength="200">
+          <button type="button" class="btn btn-sm btn-secondary" data-mark-remove="${idx}">${esc(tc('removeMark'))}</button>
+        </li>`).join('')}</ul>`
+      : `<p class="muted small">${esc(tc('marksEmpty'))}</p>`;
+
+    let scriptureHtml = '';
+    if (res.scripture) {
+      scriptureHtml = res.scripture.repaired
+        ? `<div class="notice-box">${esc(tc('scriptureFixed'))}</div>`
+        : (res.scripture.ok ? `<div class="cmp-ok-badge">✓ ${esc(tc('scriptureOk'))}</div>` : '');
+    }
+    const src = res.sources || {};
+    const srcBits = []
+      .concat((src.verses || []).map(v => `${v.ref}`))
+      .concat((src.ref_hymns || []).map(h => `〈${h.title}〉`))
+      .concat((src.truth_hymns || []).map(h => `〈${h.title}〉`));
+
+    box.innerHTML = `
+      <div class="cmp-result-head">
+        <div class="seg-buttons cmp-round-tabs">${tabs}</div>
+        <div class="cmp-modes">
+          <button type="button" class="btn btn-sm ${ui.markMode ? 'btn-primary' : 'btn-secondary'}" id="cmp-mark-mode" aria-pressed="${ui.markMode}">${esc(ui.markMode ? tc('markModeOn') : tc('markMode'))}</button>
+          <button type="button" class="btn btn-sm ${ui.editMode ? 'btn-primary' : 'btn-secondary'}" id="cmp-edit-mode" aria-pressed="${ui.editMode}">${esc(ui.editMode ? tc('editModeOn') : tc('editMode'))}</button>
+        </div>
+      </div>
+      ${isLatest ? '' : `<p class="notice-box">${esc(tc('viewingOld', { n: round.n || state.activeIdx + 1 }))}</p>`}
+      <h2 class="cmp-song-title">${esc(state.form.title || res.title || tc('untitled'))}</h2>
+      <p class="cmp-meta muted small">${res.meter ? esc(tc('meterShown', { meter: res.meter })) : ''}${srcBits.length ? `${res.meter ? (isEn() ? ' · ' : '｜') : ''}${esc(tc('sources'))}${isEn() ? ': ' : '：'}${esc(srcBits.join(isEn() ? '; ' : '、'))}` : ''}</p>
+      ${scriptureHtml}
+      <div class="cmp-lyrics${ui.markMode ? ' is-marking' : ''}${ui.editMode ? ' is-editing' : ''}" id="cmp-lyrics">${linesHtml}</div>
+      ${res.notes ? `<details class="cmp-notes" open><summary>${esc(tc('notes'))}</summary><p>${esc(res.notes)}</p></details>` : ''}
+
+      <div class="cmp-revise">
+        <h3>${esc(tc('marksTitle'))}</h3>
+        ${marksHtml}
+        <div class="tool-field">
+          <label for="cmp-instruction">${esc(tc('instructionLabel'))}</label>
+          <textarea id="cmp-instruction" class="cmp-textarea" rows="2" maxlength="600" placeholder="${esc(tc('instructionPlaceholder'))}">${esc(state.instruction || '')}</textarea>
+        </div>
+        <label class="cmp-check"><input type="checkbox" id="cmp-keep-structure"${state.keepStructure !== false ? ' checked' : ''}> ${esc(tc('keepStructure'))}</label>
+        <div class="tool-actions">
+          <button type="button" class="btn btn-primary" id="cmp-next-round">${esc(tc('nextRound', { n: state.rounds.length + 1 }))}</button>
+          <button type="button" class="btn btn-secondary" id="cmp-copy">${esc(tc('copy'))}</button>
+          <button type="button" class="btn btn-secondary" id="cmp-download">${esc(tc('download'))}</button>
+          <button type="button" class="btn btn-secondary" id="cmp-send">${esc(tc('sendToTranslate'))}</button>
+          <button type="button" class="btn btn-secondary" id="cmp-save">${esc(tc('save'))}</button>
+        </div>
+      </div>
+    `;
+    bindResult(round, lang);
+    syncOffline();
+  }
+
+  function bindResult(round, lang) {
+    const box = $('cmp-result');
+    box.querySelectorAll('[data-round-idx]').forEach(b => b.addEventListener('click', () => {
+      state.activeIdx = Number(b.dataset.roundIdx);
+      ui.editMode = false;
+      saveState();
+      renderResult();
+    }));
+    $('cmp-mark-mode').addEventListener('click', () => { ui.markMode = !ui.markMode; if (ui.markMode) ui.editMode = false; renderResult(); });
+    $('cmp-edit-mode').addEventListener('click', () => { ui.editMode = !ui.editMode; if (ui.editMode) ui.markMode = false; renderResult(); });
+
+    box.querySelectorAll('[data-lock]').forEach(b => b.addEventListener('click', () => {
+      const i = Number(b.dataset.lock);
+      round.locked = round.locked || [];
+      const at = round.locked.indexOf(i);
+      if (at >= 0) round.locked.splice(at, 1); else round.locked.push(i);
+      saveState();
+      renderResult();
+    }));
+
+    box.querySelectorAll('[data-mark-line]').forEach(b => b.addEventListener('click', () => {
+      if (!ui.markMode) return;
+      const i = Number(b.dataset.markLine);
+      round.marks = round.marks || [];
+      const existing = round.marks.findIndex(m => m.i === i && m.whole);
+      if (existing >= 0) round.marks.splice(existing, 1);
+      else round.marks.push({ i, text: lineText(round, i), whole: true, note: '' });
+      saveState();
+      renderResult();
+    }));
+
+    const lyrics = $('cmp-lyrics');
+    if (ui.markMode) {
+      const onSelect = () => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+        const range = sel.getRangeAt(0);
+        const startEl = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement);
+        const span = startEl && startEl.closest('.cmp-text');
+        if (!span || !lyrics.contains(span)) return;
+        const i = Number(span.dataset.i);
+        const full = lineText(round, i);
+        let picked = sel.toString().replace(/\s+/g, ' ').trim();
+        if (!picked) return;
+        if (!full.includes(picked)) return;
+        round.marks = round.marks || [];
+        if (!round.marks.some(m => m.i === i && m.text === picked)) round.marks.push({ i, text: picked, note: '' });
+        sel.removeAllRanges();
+        saveState();
+        renderResult();
+      };
+      lyrics.addEventListener('mouseup', () => setTimeout(onSelect, 0));
+      lyrics.addEventListener('touchend', () => setTimeout(onSelect, 250));
+      lyrics.querySelectorAll('mark.cmp-mark').forEach(mk => mk.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const span = mk.closest('.cmp-text');
+        const i = Number(span.dataset.i);
+        const txt = mk.textContent;
+        round.marks = (round.marks || []).filter(m => !(m.i === i && (m.text === txt || (m.whole && lineText(round, i) === txt))));
+        saveState();
+        renderResult();
+      }));
+    }
+
+    if (ui.editMode) {
+      lyrics.querySelectorAll('.cmp-text').forEach(span => {
+        span.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); span.blur(); } });
+        span.addEventListener('paste', (ev) => {
+          ev.preventDefault();
+          const text = (ev.clipboardData || window.clipboardData).getData('text').replace(/\s*\n\s*/g, ' ');
+          document.execCommand('insertText', false, text);
+        });
+        span.addEventListener('input', () => {
+          const i = Number(span.dataset.i);
+          const text = span.textContent.replace(/\s*\n\s*/g, ' ');
+          round.edits = round.edits || {};
+          if (text === round.result.lines[i].out) delete round.edits[i]; else round.edits[i] = text;
+          const cnt = box.querySelector(`[data-count="${i}"]`);
+          if (cnt) {
+            const n = countFor(text, lang);
+            const target = round.result.lines[i].target;
+            cnt.textContent = `${n}${target != null ? '/' + target : ''}`;
+            cnt.classList.toggle('is-ok', target != null && n === target);
+            cnt.classList.toggle('is-bad', target != null && n !== target);
+          }
+          span.closest('.cmp-line').classList.toggle('is-edited', Object.prototype.hasOwnProperty.call(round.edits, i));
+          saveState();
+        });
+      });
+    }
+
+    box.querySelectorAll('[data-mark-note]').forEach(inp => inp.addEventListener('input', () => {
+      const m = round.marks[Number(inp.dataset.markNote)];
+      if (m) { m.note = inp.value; saveState(); }
+    }));
+    box.querySelectorAll('[data-mark-remove]').forEach(b => b.addEventListener('click', () => {
+      round.marks.splice(Number(b.dataset.markRemove), 1);
+      saveState();
+      renderResult();
+    }));
+    box.querySelectorAll('a.cmp-ref').forEach(a => a.addEventListener('click', async (ev) => {
+      ev.preventDefault();
+      try {
+        const k = kit();
+        const books = await k.loadBooks();
+        const p = k.parseBibleRef(a.dataset.ref, books);
+        if (p) location.hash = `#/bible/${encodeURIComponent(p.book)}/${p.chapter}?v=${p.verse}`;
+      } catch (_) {}
+    }));
+
+    $('cmp-instruction').addEventListener('input', (ev) => { state.instruction = ev.target.value; saveState(); });
+    $('cmp-keep-structure').addEventListener('change', (ev) => { state.keepStructure = ev.target.checked; saveState(); });
+    $('cmp-next-round').addEventListener('click', () => generate(true));
+    $('cmp-copy').addEventListener('click', async () => {
+      const k = kit();
+      const text = lyricsText(round, true);
+      try {
+        if (k.copyToClipboard) await k.copyToClipboard(text); else await navigator.clipboard.writeText(text);
+        if (k.showBriefToast) k.showBriefToast(tc('copied'));
+      } catch (_) {}
+    });
+    $('cmp-download').addEventListener('click', () => {
+      const text = lyricsText(round, true) + (round.result.notes ? `\n\n${tc('notes')}：\n${round.result.notes}` : '');
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(state.form.title || round.result.title || 'hymn').replace(/[\\/:*?"<>|]/g, '')}-${tc('roundLabel', { n: round.n || 1 }).replace(/\s+/g, '')}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    });
+    $('cmp-send').addEventListener('click', () => {
+      const k = kit();
+      if (typeof k.sendToTranslate !== 'function') return;
+      const title = state.form.title || round.result.title || '';
+      const body = lyricsText(round, false).split('\n');
+      if (title && body[0] === title) body.splice(0, 2);
+      k.sendToTranslate(body.join('\n').trim(), title, lang === 'zh' ? 'zh->en' : 'en->zh', tc('sendConfirm'));
+    });
+    $('cmp-save').addEventListener('click', () => {
+      autoSaveHistory(true);
+      const k = kit();
+      if (k.showBriefToast) k.showBriefToast(tc('saved'));
+      renderHistory();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // History (local)
+  // ---------------------------------------------------------------------------
+
+  function autoSaveHistory() {
+    if (!state.rounds.length) return;
+    const list = loadHistory().filter(h => h.id !== state.id);
+    const round = state.rounds[state.rounds.length - 1];
+    list.unshift({
+      id: state.id,
+      title: state.form.title || round.result.title || '',
+      category: state.form.category,
+      lang: state.form.lang,
+      rounds: state.rounds.length,
+      first: lineText(round, 0),
+      updated_at: Date.now(),
+      snapshot: JSON.parse(JSON.stringify(state))
+    });
+    saveHistory(list);
+  }
+
+  function renderHistory() {
+    const el = $('cmp-history');
+    if (!el) return;
+    const list = loadHistory();
+    const catName = { scripture: tc('catScripture'), truth: tc('catTruth'), experience: tc('catExperience'), mixed: tc('catMixed') };
+    el.innerHTML = `<div class="section-ornament"><span>${esc(tc('historyTitle'))}</span></div>` + (list.length
+      ? `<ul class="cmp-history-list">${list.map(h => `<li class="${h.id === state.id ? 'is-current' : ''}">
+          <div class="cmp-history-main"><strong>${esc(h.title || tc('untitled'))}</strong>
+            <span class="muted small">${esc(catName[h.category] || '')}${isEn() ? ' · ' : '｜'}${esc(tc('roundLabel', { n: h.rounds }))}${isEn() ? ' · ' : '｜'}${esc(new Date(h.updated_at).toLocaleString(isEn() ? 'en-CA' : 'zh-Hant-TW', { hour12: false }))}</span>
+            <span class="muted small cmp-history-first">${esc(h.first || '')}</span></div>
+          <div class="cmp-history-actions">
+            <button type="button" class="btn btn-sm btn-secondary" data-hist-load="${esc(h.id)}">${esc(tc('historyLoad'))}</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-hist-del="${esc(h.id)}">${esc(tc('historyDelete'))}</button>
+          </div></li>`).join('')}</ul>`
+      : `<p class="muted small">${esc(tc('historyEmpty'))}</p>`);
+    el.querySelectorAll('[data-hist-load]').forEach(b => b.addEventListener('click', () => {
+      const h = loadHistory().find(x => x.id === b.dataset.histLoad);
+      if (!h || !h.snapshot) return;
+      if (h.id !== state.id && state.rounds.length && !window.confirm(tc('historyLoadConfirm'))) return;
+      state = JSON.parse(JSON.stringify(h.snapshot));
+      state.form = Object.assign(defaultForm(), state.form);
+      saveState(true);
+      render(rootEl);
+      const r = $('cmp-result');
+      if (r && !r.hidden) r.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    el.querySelectorAll('[data-hist-del]').forEach(b => b.addEventListener('click', () => {
+      if (!window.confirm(tc('historyDeleteConfirm'))) return;
+      saveHistory(loadHistory().filter(x => x.id !== b.dataset.histDel));
+      renderHistory();
+    }));
+  }
+
+  window.HymnCompose = {
+    render,
+    studioTabsHtml,
+    // test hooks
+    _parsePassages: parsePassages,
+    _normalizeRefText: normalizeRefText
+  };
+})();

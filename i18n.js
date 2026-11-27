@@ -35,16 +35,17 @@
 
   const MESSAGES = {
     'zh-Hant': {
-      'site.title': '主恢復詩歌翻譯',
-      'site.shortTitle': '詩歌翻譯',
-      'site.description': '貼上中文或英文詩歌，參考語料庫產生字數、音節相符的初譯；另有中英搜尋、韻腳檢索與恢復本經文。',
+      'site.title': '主恢復詩歌翻譯與創作平台',
+      'site.shortTitle': '詩歌翻譯創作',
+      'site.description': '貼上中文或英文詩歌，參考語料庫產生字數、音節相符的初譯；也可依經節與真理範圍創作新詩歌；另有中英搜尋、韻腳檢索與恢復本經文。',
       'site.ogLocale': 'zh_TW',
-      'site.ogImageAlt': '主恢復詩歌翻譯：詩歌初譯、中英搜尋、韻腳檢索與恢復本經文',
+      'site.ogImageAlt': '主恢復詩歌翻譯與創作平台：詩歌初譯、詩歌初創、中英搜尋、韻腳檢索與恢復本經文',
       'site.sealAlt': '詩',
 
       'nav.aria': '主導覽',
       'nav.menu': '選單',
       'nav.translate': '翻譯',
+      'nav.compose': '創作',
       'nav.mine': '我的詩歌翻譯',
       'nav.community': '交流',
       'nav.public': '正在翻譯的詩歌',
@@ -76,7 +77,7 @@
       'theme.dark': '深',
       'theme.darkTitle': '深色（夜墨）',
 
-      'footer.lineHtml': '歌詞來源：<a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a>（Living Stream Ministry）｜經文：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本</a>｜本站只供翻譯研究參考（<a href="#/about">關於與來源</a>）｜<a href="privacy.html">隱私說明</a>',
+      'footer.lineHtml': '歌詞來源：<a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a>（Living Stream Ministry）｜經文：<a href="https://www.lsm.org/" target="_blank" rel="noopener">聖經恢復本</a>｜本站只供翻譯與創作研究參考（<a href="#/about">關於與來源</a>）｜<a href="privacy.html">隱私說明</a>',
       'footer.versionLoading': '版本資料載入中',
       'footer.versionTitle': '更新紀錄（CHANGELOG.md）',
       'footer.admin': '後台',
@@ -507,7 +508,7 @@
 
       'guide.pageTitle': '使用教學',
       'guide.kicker': '使用教學',
-      'guide.heroTitle': '主恢復詩歌翻譯站使用指南',
+      'guide.heroTitle': '主恢復詩歌翻譯與創作平台使用指南',
       'guide.heroIntro': '本頁說明初譯工具、首頁分區、帳號綁定、投稿審核、語料搜尋、韻腳檢索、恢復本經文、字數音節計算與安裝到主畫面的操作方式。',
       'guide.tourBtn': '開始導覽教學',
       'guide.tocAria': '教學目錄',
@@ -515,8 +516,8 @@
 
       'about.pageTitle': '關於',
       'about.kicker': '關於本站',
-      'about.heroTitle': '為詩歌翻譯留下一個工作臺',
-      'about.heroIntro': '本站整理主恢復詩歌的中英對照、翻譯註解、搜尋與韻腳資料，並提供詩歌初譯工具，供翻譯研究與服事參考。',
+      'about.heroTitle': '為詩歌翻譯與創作留下一個工作臺',
+      'about.heroIntro': '本站整理主恢復詩歌的中英對照、翻譯註解、搜尋與韻腳資料，並提供詩歌初譯與詩歌初創工具，供翻譯、創作研究與服事參考。',
       'about.bodyHtml': `
         <h2>詩歌初譯工具</h2>
         <p>初譯工具透過本站的 Cloudflare Worker，呼叫 NVIDIA Build 託管的語言模型，參考站內語料與韻腳資料產生初稿。模型輸出會有變動，結果僅為<strong>初步草稿</strong>，必須經人工逐行校閱、修改與確認，不可直接當作定稿使用。</p>
@@ -867,16 +868,17 @@
     },
 
     en: {
-      'site.title': 'Hymn Translation Studio',
+      'site.title': 'Hymn Translation & Composition Studio',
       'site.shortTitle': 'Hymn Studio',
-      'site.description': 'Draft singable English or Chinese hymn translations grounded in the Recovery hymn corpus, with bilingual search, rhyme lookup, and the Recovery Version Bible.',
+      'site.description': 'Draft singable hymn translations and compose new hymns from Scripture and truth, grounded in the Recovery hymn corpus, with bilingual search, rhyme lookup, and the Recovery Version Bible.',
       'site.ogLocale': 'en_US',
-      'site.ogImageAlt': 'Hymn Translation Studio: hymn drafting, bilingual search, rhyme lookup, and Recovery Version Bible',
+      'site.ogImageAlt': 'Hymn Translation & Composition Studio: hymn drafting, composing, bilingual search, rhyme lookup, and Recovery Version Bible',
       'site.sealAlt': 'Hymn seal',
 
       'nav.aria': 'Main navigation',
       'nav.menu': 'Menu',
       'nav.translate': 'Translate',
+      'nav.compose': 'Compose',
       'nav.mine': 'My translations',
       'nav.community': 'Community',
       'nav.public': 'Hymns in progress',
@@ -908,7 +910,7 @@
       'theme.dark': 'Dark',
       'theme.darkTitle': 'Dark theme (night ink)',
 
-      'footer.lineHtml': 'Hymn texts: <a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a> (Living Stream Ministry) · Scripture: <a href="https://www.lsm.org/" target="_blank" rel="noopener">Recovery Version</a> · For translation study and reference (<a href="#/about">About &amp; sources</a>) · <a href="privacy.html">Privacy</a>',
+      'footer.lineHtml': 'Hymn texts: <a href="https://www.hymnal.net/" target="_blank" rel="noopener">hymnal.net</a> (Living Stream Ministry) · Scripture: <a href="https://www.lsm.org/" target="_blank" rel="noopener">Recovery Version</a> · For translation and composition study (<a href="#/about">About &amp; sources</a>) · <a href="privacy.html">Privacy</a>',
       'footer.versionLoading': 'Loading version…',
       'footer.versionTitle': "What's new (CHANGELOG.md)",
       'footer.admin': 'Admin',
@@ -1339,7 +1341,7 @@
 
       'guide.pageTitle': 'User guide',
       'guide.kicker': 'User Guide',
-      'guide.heroTitle': 'How to use Hymn Translation Studio',
+      'guide.heroTitle': 'How to use Hymn Translation & Composition Studio',
       'guide.heroIntro': 'Everything you need to draft translations, use the Community and Tools sections on the home page, link Google and LINE accounts, search the bilingual corpus, look up rhymes, read parallel Scripture, and install the app.',
       'guide.tourBtn': 'Take a guided tour',
       'guide.tocAria': 'Guide sections',
@@ -1347,8 +1349,8 @@
 
       'about.pageTitle': 'About',
       'about.kicker': 'About',
-      'about.heroTitle': 'A workbench for hymn translation',
-      'about.heroIntro': 'Hymn Translation Studio brings together parallel Recovery hymns, translation annotations, search, rhyme tables, and a corpus-grounded drafting tool for study and service.',
+      'about.heroTitle': 'A workbench for hymn translation and composition',
+      'about.heroIntro': 'Hymn Translation & Composition Studio brings together parallel Recovery hymns, translation annotations, search, rhyme tables, a corpus-grounded drafting tool, and a hymn composing tool for study and service.',
       'about.bodyHtml': `
         <h2>Drafting tool</h2>
         <p>The drafting tool connects through a Cloudflare Worker to a language model hosted on NVIDIA Build, grounding each draft in similar corpus lines and rhyme tables. Model output varies—every result is a <strong>working draft</strong> that should be carefully checked for meaning, truth, stress, and singability.</p>
@@ -1753,7 +1755,7 @@
   function syncBrandName() {
     const brandName = document.querySelector('.brand-name');
     if (!brandName) return;
-    const useShort = currentLang === 'en' && typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 420px)').matches;
+    const useShort = typeof window !== 'undefined' && window.matchMedia && window.matchMedia(currentLang === 'en' ? '(max-width: 420px)' : '(max-width: 400px)').matches;
     brandName.textContent = useShort ? t('site.shortTitle') : t('site.title');
   }
 
@@ -1781,6 +1783,7 @@
     };
 
     setText('a[data-nav="home"]', 'nav.translate');
+    setText('a[data-nav="compose"]', 'nav.compose');
     setText('a[data-nav="mine"]', 'nav.mine');
     setGroupBtnText('nav-group-community', 'nav.community');
     setText('a[data-nav="public"]', 'nav.public');
@@ -1878,7 +1881,7 @@
         {
           route: '#/',
           selector: () => '.site-logo',
-          title: () => 'Welcome to Hymn Translation Studio',
+          title: () => 'Welcome to Hymn Translation & Composition Studio',
           body: () => 'A quiet workbench for drafting singable hymns, revising line by line, saving versions, searching the Recovery corpus, and collaborating with fellow translators.'
         },
         {
@@ -1948,7 +1951,7 @@
       {
         route: '#/',
         selector: () => '.site-logo',
-        title: () => '歡迎來到主恢復詩歌翻譯',
+        title: () => '歡迎來到主恢復詩歌翻譯與創作平台',
         body: () => '這是一個為詩歌翻譯與服事準備的工作臺，提供初譯草稿、人工編修、版本保存、中英搜尋、韻腳檢索與弟兄姊妹交流空間。'
       },
       {
@@ -2018,6 +2021,7 @@
     if (isEnglish()) {
       return [
         { id: 'guide-translate', label: 'Hymn drafting & Start over' },
+        { id: 'guide-compose', label: 'Composing a new hymn' },
         { id: 'guide-home', label: 'Home page sections' },
         { id: 'guide-editing', label: 'Manual editing' },
         { id: 'guide-mine', label: 'My translations & Submission' },
@@ -2037,6 +2041,7 @@
     }
     return [
       { id: 'guide-translate', label: '詩歌初譯與重新開始' },
+      { id: 'guide-compose', label: '詩歌初創' },
       { id: 'guide-home', label: '首頁分區' },
       { id: 'guide-editing', label: '人工編修' },
       { id: 'guide-mine', label: '我的詩歌翻譯與投稿' },
@@ -2071,6 +2076,19 @@
             <li><strong>Copy &amp; export</strong>: Use <strong>Copy draft</strong>, <strong>Copy parallel</strong>, or <strong>Save image</strong> to export a classical PNG card. All exports include your latest manual edits.</li>
             <li><strong>Draft quality &amp; corpus</strong>: Drafts draw on the distilled guidance from all <strong>785 fully annotated hymns</strong>. After generation, the site automatically checks Recovery Version official wording and lightly adjusts English or Chinese meter when a line is off by one syllable or character. Search and similar-line lookup now run on demand, so the page no longer downloads a large corpus file first.</li>
             <li><strong>Limits &amp; reminder</strong>: Rate limits apply per minute and per day. Every output is a <strong>working draft</strong>—always review for truth, wording, stress, and singability.</li>
+          </ol>
+        </section>
+
+        <section class="card guide-section" id="guide-compose">
+          <h2>Composing a new hymn</h2>
+          <ol>
+            <li><strong>Open Compose</strong>: Use the <strong>Compose</strong> tab next to Translate (or <a href="#/compose">this link</a>).</li>
+            <li><strong>Scope of truth</strong>: Type Scripture references such as <code>Eph. 3:16-19; John 1:1-4, 14</code>, or pick book, chapter and verses from the menus and click <strong>Add</strong>. You may also write what you want to express, list hymns to draw truth from (e.g. <code>Hymns 501</code>, <code>大本 298</code>, <code>補充本 216</code>) or paste text.</li>
+            <li><strong>Kind of hymn</strong>: <strong>Scripture song</strong> (not one word changed; only line breaks, stanzas and repeats), <strong>Truth hymn</strong> (parallel stanzas, like most of Witness Lee's hymns), <strong>Experiential hymn</strong> (a prayer to the Lord) or <strong>Mixed</strong>.</li>
+            <li><strong>Structure &amp; tune</strong>: Enter hymns whose structure to follow, fetch lyrics from a URL, or paste a hymn. <strong>Use the tune of</strong> takes the line counts of a hymn's first stanza (and chorus); or type a meter such as <code>8.7.8.7</code>. Choose stanzas, chorus, rhyme and language (Chinese or English).</li>
+            <li><strong>Revise round by round</strong>: In the draft, turn on <strong>Mark</strong> and select words (or tap a line number) to mark what should change, add a note if you like; tap 🔓 to lock lines you are happy with; use <strong>Edit</strong> to rewrite lines yourself. Then click <strong>Compose round 2</strong>, 3… Earlier rounds stay in the round tabs.</li>
+            <li><strong>Checks</strong>: Every line shows its count against the tune (red when off) and its Scripture basis. Scripture songs are checked word for word against the Recovery Version.</li>
+            <li><strong>Keep &amp; share</strong>: Each round is saved on this device under <strong>My compositions</strong>. <strong>Copy lyrics</strong>, <strong>Download text</strong>, or <strong>Send to Translate</strong> to draft the other language.</li>
           </ol>
         </section>
 
@@ -2202,7 +2220,7 @@
 
         <section class="card guide-section" id="guide-pwa">
           <h2>Install as an app</h2>
-          <p>Hymn Translation Studio is a Progressive Web App (PWA) you can add to your home screen for full-screen access:</p>
+          <p>Hymn Translation & Composition Studio is a Progressive Web App (PWA) you can add to your home screen for full-screen access:</p>
           <ul>
             <li><strong>iPhone / iPad (Safari)</strong>: Open this site in Safari → tap <strong>Share</strong> → choose <strong>Add to Home Screen</strong> → tap <strong>Add</strong>.</li>
             <li><strong>Android (Chrome)</strong>: Open the browser menu → tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
@@ -2232,6 +2250,19 @@
           <li><strong>複製與截圖</strong>：下方提供「複製」、「複製中英對照」與「截圖」（產生古典風格 PNG 圖檔），都會採用你最新的人工編修內容。</li>
           <li><strong>翻譯品質與語料</strong>：初譯會參考已完整標註的 <strong>785 首詩歌語料精華</strong>；譯後會自動核對恢復本官方用字，並對中英格律（字數或音節相差 1 者）做自動微調。搜尋與相似句改為即時查詢，不必再整包下載大型對照檔。</li>
           <li><strong>使用限制與提醒</strong>：為維持服務穩定，初譯功能設有每人每分鐘與每日次數上限。此處產出僅為<strong>初譯草稿</strong>，仍須人工校譯、核對真理用詞並實際試唱。</li>
+        </ol>
+      </section>
+
+      <section class="card guide-section" id="guide-compose">
+        <h2>詩歌初創</h2>
+        <ol>
+          <li><strong>進入頁面</strong>：點上方「翻譯」旁邊的<strong>創作</strong>，或頁面上方的「詩歌初創」頁籤（<a href="#/compose">直接前往</a>）。</li>
+          <li><strong>真理範圍</strong>：輸入經節出處，例如 <code>弗三16-19；約一1-4, 14</code>，或用書卷、章、節選單選好後按<strong>加入</strong>。也可寫下想表達的重點、填入真理上參照的詩歌（如 <code>大本 298</code>、<code>補充本 216</code>、<code>Hymns 501</code>），或貼上文字。</li>
+          <li><strong>創作類別</strong>：<strong>經文詩歌</strong>（一字不改，只安排斷行、分節與反覆）、<strong>真理性詩歌</strong>（多節並行，李常受弟兄的詩歌多為此類）、<strong>經歷性詩歌</strong>（向主的禱告）、<strong>綜合類</strong>。</li>
+          <li><strong>架構與曲調</strong>：填入要參照架構的詩歌、用網址擷取歌詞或直接貼上；<strong>套用曲調</strong>會採用該首第一節（和副歌）每行的字數／音節，也可直接填韻律如 <code>8.7.8.7</code>。另可選節數、副歌、韻式與創作語言（中文或英文）。</li>
+          <li><strong>一輪一輪修改</strong>：在初稿上按<strong>圈選</strong>後選取文字（或點行號圈整行），可補一句想怎麼改；滿意的行按 🔓 鎖定；按<strong>編輯</strong>可自己改字。然後按<strong>產生第 2 輪</strong>、第 3 輪……之前的輪次都留在上方頁籤。</li>
+          <li><strong>自動檢查</strong>：每行顯示字數／音節是否合曲調（不合會標紅）與經文依據；經文詩歌會逐字對照恢復本。</li>
+          <li><strong>保存與分享</strong>：每一輪自動存在這台裝置的<strong>我的創作稿</strong>；可<strong>複製歌詞</strong>、<strong>下載文字檔</strong>，或<strong>送去翻譯</strong>產生另一種語言的初譯。</li>
         </ol>
       </section>
 

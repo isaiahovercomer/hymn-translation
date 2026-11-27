@@ -1,7 +1,7 @@
 {
-  "name": "Hymn Translation Studio",
+  "name": "Hymn Translation & Composition Studio",
   "short_name": "Hymn Studio",
-  "description": "Paste a Chinese or English hymn to draft a singable translation grounded in the Recovery hymn corpus, with bilingual search, rhyme lookup, and the Recovery Version Bible.",
+  "description": "Draft singable hymn translations and compose new hymns from Scripture and truth, grounded in the Recovery hymn corpus, with bilingual search, rhyme lookup, and the Recovery Version Bible.",
   "lang": "en",
   "start_url": "./?lang=en#/",
   "scope": "./",

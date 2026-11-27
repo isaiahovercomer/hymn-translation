@@ -9,7 +9,7 @@
     getLang: () => 'zh-Hant',
     t: (k) => k,
     isEnglish: () => false,
-    applyMeta: (p) => { document.title = p ? `${p} — 主恢復詩歌翻譯` : '主恢復詩歌翻譯'; },
+    applyMeta: (p) => { document.title = p ? `${p} — 主恢復詩歌翻譯與創作平台` : '主恢復詩歌翻譯與創作平台'; },
     onChange: () => () => {}
   };
   const t = (k, vars) => {

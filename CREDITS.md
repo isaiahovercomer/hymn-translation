@@ -8,7 +8,7 @@
   - 授權：SIL Open Font License 1.1（OFL 1.1）
   - 來源：<https://github.com/CatharsisFonts/Cormorant>
   - 用途：英文主標題與英文站名（`assets/fonts/cormorant-garamond-latin.woff2`），字重 600、字距 0.02em；不用於英文內文。完整授權條文見 [assets/fonts/OFL-CormorantGaramond.txt](assets/fonts/OFL-CormorantGaramond.txt)。
-- **GenWanMin 2 TW SemiBold（中文 600 字子集）**
+- **GenWanMin 2 TW SemiBold（中文 610 字子集）**
   - 授權：SIL Open Font License 1.1（OFL 1.1）
   - 來源：<https://github.com/ButTaiwan/genwan-font>
   - 用途：中文主標題與站名（`assets/fonts/genwanmin2-tw-sb-subset.woff2`），取代原本的文楷標題字。完整授權條文見 [assets/fonts/OFL-GenWanMin2.txt](assets/fonts/OFL-GenWanMin2.txt)。

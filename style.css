@@ -4934,3 +4934,260 @@ tbody tr:hover {
   font-size: 0.85em;
   color: var(--muted, #6b5b48);
 }
+
+/* ===== 詩歌初譯／初創 頁籤 ===== */
+.studio-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  margin: 0.4rem auto 0.2rem;
+  max-width: 22rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 3px;
+  box-shadow: var(--shadow);
+}
+.studio-tab {
+  flex: 1 1 0;
+  text-align: center;
+  padding: 0.38rem 0.9rem;
+  border-radius: 999px;
+  font-family: var(--font-hero);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.studio-tab:hover { color: var(--text); }
+.studio-tab.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+/* ===== 詩歌初創 ===== */
+.cmp-card .cmp-step {
+  font-family: var(--font-hero);
+  font-weight: 600;
+  font-size: 1.12rem;
+  letter-spacing: 0.06em;
+  margin: 0 0 0.8rem;
+  color: var(--accent);
+}
+.cmp-input, .cmp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.cmp-textarea { resize: vertical; line-height: 1.7; }
+.cmp-input:focus, .cmp-textarea:focus { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+.cmp-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0.4rem 0 0.3rem;
+}
+.cmp-picker select {
+  padding: 0.28rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+}
+.cmp-pick-group { display: inline-flex; align-items: center; gap: 0.25rem; }
+.cmp-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; min-height: 0; }
+.cmp-chip {
+  display: inline-block;
+  font-size: 0.82rem;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: var(--secondary-soft);
+  color: var(--secondary);
+  border: 1px solid transparent;
+}
+.cmp-chip.is-error { background: var(--err-bg); color: var(--err-text); border-color: var(--err-border); }
+.cmp-chip.is-ext { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+.cmp-chip.is-ok { background: var(--status-final-bg); color: var(--status-final-text); }
+.cmp-details { margin: 0.5rem 0 0.2rem; }
+.cmp-details summary { cursor: pointer; color: var(--text-muted); font-size: 0.92rem; margin-bottom: 0.35rem; }
+.cmp-url-row { margin-top: 0.55rem; }
+.cmp-cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.55rem;
+}
+.cmp-cat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.cmp-cat input { position: absolute; opacity: 0; pointer-events: none; }
+.cmp-cat:hover { border-color: var(--accent-border); }
+.cmp-cat.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.cmp-cat:focus-within { outline: 2px solid var(--accent-border); outline-offset: 2px; }
+.cmp-cat-title { font-family: var(--font-hero); font-weight: 600; letter-spacing: 0.05em; }
+.cmp-cat-desc { font-size: 0.86rem; color: var(--text-muted); line-height: 1.6; }
+.cmp-mixed-plan { margin-top: 0.7rem; }
+.cmp-controls { align-items: flex-end; margin-top: 0.4rem; }
+.cmp-meter-row { display: flex; gap: 0.35rem; }
+.cmp-meter-row input { flex: 1 1 auto; min-width: 0; }
+.cmp-check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.95rem; padding-bottom: 0.45rem; cursor: pointer; }
+
+.cmp-result { margin-top: 1rem; }
+.cmp-result-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; align-items: center; }
+.cmp-modes { display: flex; gap: 0.35rem; }
+.cmp-song-title {
+  font-family: var(--font-hero);
+  font-weight: 600;
+  text-align: center;
+  font-size: 1.45rem;
+  letter-spacing: 0.06em;
+  margin: 0.9rem 0 0.2rem;
+}
+.cmp-meta { text-align: center; margin: 0 0 0.6rem; }
+.cmp-ok-badge {
+  display: inline-block;
+  margin: 0 auto 0.5rem;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--status-final-bg);
+  color: var(--status-final-text);
+  border: 1px solid var(--status-final-border);
+}
+.cmp-lyrics { margin: 0.4rem 0 0.8rem; }
+.cmp-stanza {
+  margin: 0 0 0.9rem;
+  padding: 0.5rem 0.4rem 0.4rem;
+  border-top: 1px dashed var(--border);
+}
+.cmp-stanza.is-chorus { background: var(--surface-alt); border-radius: var(--radius); border-top: none; padding-left: 0.8rem; }
+.cmp-stanza-label { font-size: 0.8rem; color: var(--rule); letter-spacing: 0.12em; margin-bottom: 0.2rem; }
+.cmp-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  padding: 0.18rem 0.2rem;
+  border-radius: 4px;
+}
+.cmp-line.is-locked { background: color-mix(in srgb, var(--secondary-soft) 70%, transparent); }
+.cmp-line.is-edited .cmp-text { box-shadow: inset 0 -2px 0 var(--user-edit-border); }
+.cmp-no {
+  flex: 0 0 auto;
+  min-width: 1.6rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  cursor: default;
+}
+.cmp-lyrics.is-marking .cmp-no { cursor: pointer; text-decoration: underline dotted; }
+.cmp-text {
+  flex: 1 1 auto;
+  font-size: 1.08rem;
+  line-height: 1.85;
+  word-break: break-word;
+}
+html[data-lang="en"] .cmp-text { font-family: var(--font-en); }
+.cmp-lyrics.is-marking .cmp-text { cursor: text; user-select: text; }
+.cmp-lyrics.is-editing .cmp-text {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 0.35rem;
+  outline: none;
+}
+.cmp-lyrics.is-editing .cmp-text:focus { border-color: var(--accent); }
+.cmp-mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 2px; padding: 0 1px; cursor: pointer; }
+.cmp-tag { font-size: 0.72rem; color: var(--text-muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 0.25rem; }
+.cmp-count { flex: 0 0 auto; font-size: 0.76rem; font-family: var(--font-mono); color: var(--text-muted); }
+.cmp-count.is-ok { color: var(--status-final-text); }
+.cmp-count.is-bad { color: var(--err-text); font-weight: 600; }
+.cmp-ref {
+  flex: 0 0 auto;
+  font-size: 0.76rem;
+  color: var(--secondary);
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-lock {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.85rem;
+  opacity: 0.45;
+  padding: 0 0.1rem;
+}
+.cmp-lock[aria-pressed="true"], .cmp-lock:hover { opacity: 1; }
+.cmp-notes { margin: 0.2rem 0 0.9rem; font-size: 0.93rem; color: var(--text-muted); }
+.cmp-notes summary { cursor: pointer; }
+.cmp-notes p { white-space: pre-wrap; line-height: 1.75; margin: 0.35rem 0 0; }
+.cmp-revise { border-top: 1px solid var(--border); padding-top: 0.8rem; }
+.cmp-revise h3 { font-size: 1rem; margin: 0 0 0.45rem; }
+.cmp-marks { list-style: none; padding: 0; margin: 0 0 0.7rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.cmp-marks li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.cmp-mark-what { flex: 0 1 auto; font-size: 0.92rem; }
+.cmp-mark-note {
+  flex: 1 1 10rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+.cmp-history { margin: 1.4rem 0 0.6rem; }
+.cmp-history-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+.cmp-history-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.cmp-history-list li.is-current { border-color: var(--accent-border); }
+.cmp-history-main { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; flex: 1 1 14rem; }
+.cmp-history-first { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-history-actions { display: flex; gap: 0.3rem; align-items: center; }
+@media (max-width: 560px) {
+  .cmp-ref { display: none; }
+  .cmp-text { font-size: 1.02rem; }
+  .studio-tabs { max-width: none; margin-left: 0.2rem; margin-right: 0.2rem; }
+}
+.cmp-mixed-plan[hidden] { display: none !important; }
+.cmp-controls .filter-field.grow { flex: 2 1 14rem; }
+.cmp-controls .filter-field { flex: 1 1 8rem; }
+
+/* 站名加長後：中等寬度把主導覽放到第二列，避免和登入、語言、主題按鈕重疊 */
+@media (min-width: 721px) and (max-width: 1180px) {
+  .header-inner { flex-wrap: wrap; row-gap: 0.25rem; }
+  .site-logo { order: 1; }
+  .account-chip { order: 2; margin-left: auto; }
+  .header-controls { order: 3; }
+  .site-nav { order: 4; flex: 1 1 100%; justify-content: center; flex-wrap: wrap; }
+}
