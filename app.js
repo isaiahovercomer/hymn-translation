@@ -9841,6 +9841,7 @@
     return true;
   }
 
+  window.__hymnCloseMenus = closeAllNavMenus;
   window.__hymnKit = {
     API_BASE,
     esc,

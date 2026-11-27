@@ -2184,7 +2184,7 @@
 
         <section class="card guide-section" id="guide-pwa">
           <h2>Install as an app</h2>
-          <p>Hymn Translation & Composition Studio is a Progressive Web App (PWA) you can add to your home screen for full-screen access:</p>
+          <p>Hymn Translation & Composition Studio is a Progressive Web App (PWA) you can add to your home screen for full-screen access. The easiest way: open <strong>Help → Install on home screen</strong> (or tap <strong>Install</strong> on the banner at the bottom of your phone); it installs directly where supported, or shows the steps for your phone. Inside LINE, it first opens the site in your browser.</p>
           <ul>
             <li><strong>iPhone / iPad (Safari)</strong>: Open this site in Safari → tap <strong>Share</strong> → choose <strong>Add to Home Screen</strong> → tap <strong>Add</strong>.</li>
             <li><strong>Android (Chrome)</strong>: Open the browser menu → tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
@@ -2378,7 +2378,7 @@
 
       <section class="card guide-section" id="guide-pwa">
         <h2>加到手機主畫面</h2>
-        <p>本站支援漸進式網頁應用程式（PWA），可像一般 App 一樣加入主畫面全螢幕使用：</p>
+        <p>本站支援漸進式網頁應用程式（PWA），可像一般 App 一樣加入主畫面全螢幕使用。最簡單的方法：點選單「說明 → 安裝到手機主畫面」（手機下方出現提示時也可以直接按「安裝」）；支援的瀏覽器會直接安裝，其他會依你的手機顯示步驟。在 LINE 裏開啟時，會先幫你改用瀏覽器開啟。</p>
         <ul>
           <li><strong>iPhone／iPad（Safari）</strong>：請務必用 Safari 開啟本站 → 點底部「分享」按鈕 → 選「加入主畫面」→ 點「新增」。</li>
           <li><strong>Android（Chrome）</strong>：點右上角選單 → 選「安裝應用程式」或「加到主畫面」；若網址列直接出現安裝提示，也可直接點「安裝」。</li>

@@ -1,4 +1,4 @@
-const VERSION = '2.12.0';
+const VERSION = '2.13.0';
 const SHELL_CACHE = `hymn-v${VERSION}`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
@@ -13,6 +13,7 @@ const PRECACHE_URLS = [
   'namehymn.js',
   'section-nav.js',
   'model-picker.js',
+  'install.js',
   'app.js',
   'config.js',
   'md.js',
