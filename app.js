@@ -654,9 +654,28 @@
     }
   }
 
+  // 手機選單打開時：選單本身可以捲動，背景網頁不跟著捲
+  function fitMobileNav() {
+    if (!navEl || !navEl.classList.contains('open')) return;
+    navEl.style.maxHeight = '';
+    const top = navEl.getBoundingClientRect().top;
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    navEl.style.maxHeight = Math.max(160, Math.floor(vh - top - 8)) + 'px';
+  }
+
+  function setMobileNavLock(open) {
+    document.documentElement.classList.toggle('nav-open', Boolean(open) && isMobileViewport());
+    if (open) {
+      requestAnimationFrame(fitMobileNav);
+    } else if (navEl) {
+      navEl.style.maxHeight = '';
+    }
+  }
+
   function closeMobileNav() {
     if (!navEl) return;
     navEl.classList.remove('open');
+    setMobileNavLock(false);
     const toggle = document.getElementById('nav-toggle');
     if (toggle) toggle.setAttribute('aria-expanded', 'false');
   }
@@ -672,6 +691,13 @@
 
   function initGroupedNav() {
     if (!navEl) return;
+    const refit = () => {
+      if (!navEl.classList.contains('open')) return;
+      if (!isMobileViewport()) { closeMobileNav(); return; }
+      fitMobileNav();
+    };
+    window.addEventListener('resize', refit);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', refit);
     const toggle = document.getElementById('nav-toggle');
     const groups = Array.from(navEl.querySelectorAll('.nav-group'));
 
@@ -681,6 +707,7 @@
         const open = !navEl.classList.contains('open');
         navEl.classList.toggle('open', open);
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        setMobileNavLock(open);
         if (!open) closeNavDropdowns();
       });
     }

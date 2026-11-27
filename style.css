@@ -3016,6 +3016,14 @@ tbody tr:hover {
 
   .site-nav.open {
     display: flex;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html.nav-open,
+  html.nav-open body {
+    overflow: hidden;
   }
 
   .site-nav .nav-top-link {
