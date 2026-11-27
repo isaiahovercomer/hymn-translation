@@ -36,7 +36,7 @@
   const MESSAGES = {
     'zh-Hant': {
       'site.title': '主恢復詩歌翻譯與創作平台',
-      'site.shortTitle': '詩歌翻譯創作',
+      'site.shortTitle': '主恢復詩歌翻譯創作',
       'site.description': '貼上中文或英文詩歌，參考語料庫產生字數、音節相符的初譯；也可依經節與真理範圍創作新詩歌；另有中英搜尋、韻腳檢索與恢復本經文。',
       'site.ogLocale': 'zh_TW',
       'site.ogImageAlt': '主恢復詩歌翻譯與創作平台：詩歌初譯、詩歌初創、中英搜尋、韻腳檢索與恢復本經文',

@@ -5234,3 +5234,7 @@ html[data-lang="en"] .cmp-text { font-family: var(--font-en); }
 .cmp-name-head strong { font-family: var(--font-hero); font-size: 1.05rem; letter-spacing: 0.1em; margin-right: 0.3rem; }
 .cmp-name-ch { color: var(--accent); font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent-border); text-underline-offset: 3px; }
 .cmp-name-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; margin: 0 0 0.5rem; }
+
+@media (max-width: 340px) {
+  .brand-name { letter-spacing: 0.02em; }
+}
