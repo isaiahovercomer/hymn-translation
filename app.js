@@ -4057,6 +4057,46 @@
     if (shotCb) homeDraftState.shotIncludeSrc = Boolean(shotCb.checked);
   }
 
+  // 詩歌初譯、詩歌初創兩頁共用的下半部：社群交流、工具與查詢、語料庫統計
+  function studioSharedSectionsHtml(statsId) {
+    return `
+      <section class="community-entry" aria-labelledby="home-community-heading">
+        <div class="section-ornament"><span id="home-community-heading">${esc(t('home.communityHeading'))}</span></div>
+        <p class="community-entry-intro">${esc(t('home.communityIntro'))}</p>
+        <div class="community-entry-grid">
+          <a class="community-entry-card" href="#/mine">
+            <span class="community-pill">${esc(t('home.communityBadgeMine'))}</span>
+            <h3>${esc(t('home.quickMineTitle'))}</h3>
+            <p>${esc(t('home.quickMineDesc'))}</p>
+            <span class="community-cta">${esc(t('home.communityCta'))}</span>
+          </a>
+          <a class="community-entry-card" href="#/public">
+            <span class="community-pill">${esc(t('home.communityBadgePublic'))}</span>
+            <h3>${esc(t('home.quickPublicTitle'))}</h3>
+            <p>${esc(t('home.quickPublicDesc'))}</p>
+            <span class="community-cta">${esc(t('home.communityCta'))}</span>
+          </a>
+        </div>
+        ${ACC && ACC.isLoggedIn() ? '' : `<p class="community-login-hint">${esc(t('home.communityLoginHint'))}</p>`}
+      </section>
+
+      <section class="tools-entry" aria-labelledby="home-tools-heading">
+        <div class="section-ornament"><span id="home-tools-heading">${esc(t('home.toolsHeading'))}</span></div>
+        <div class="quick-grid">
+          <a class="quick-card" href="#/search"><h3>${esc(t('home.quickSearchTitle'))}</h3><p>${esc(t('home.quickSearchDesc'))}</p></a>
+          <a class="quick-card" href="#/hymns"><h3>${esc(t('home.quickHymnsTitle'))}</h3><p>${esc(t('home.quickHymnsDesc'))}</p></a>
+          <a class="quick-card" href="#/rhyme"><h3>${esc(t('home.quickRhymeTitle'))}</h3><p>${esc(t('home.quickRhymeDesc'))}</p></a>
+          <a class="quick-card" href="#/bible"><h3>${esc(t('home.quickBibleTitle'))}</h3><p>${esc(t('home.quickBibleDesc'))}</p></a>
+        </div>
+      </section>
+
+      <section class="corpus-stats" id="${statsId}" aria-labelledby="${statsId}-heading">
+        <div class="section-ornament"><span id="${statsId}-heading">${esc(t('home.statsHeading'))}</span></div>
+        <div class="corpus-stats-body"><p class="muted small">${esc(t('home.statsLoading'))}</p></div>
+      </section>
+    `;
+  }
+
   function renderLocalBannerHtml() {
     if (!ACC || ACC.isLoggedIn() || ACC.isBannerDismissed() || !ACC.listLocal().length) return '';
     return `
@@ -4178,40 +4218,7 @@
         <div id="trans-result"></div>
       </section>
 
-      <section class="community-entry" aria-labelledby="home-community-heading">
-        <div class="section-ornament"><span id="home-community-heading">${esc(t('home.communityHeading'))}</span></div>
-        <p class="community-entry-intro">${esc(t('home.communityIntro'))}</p>
-        <div class="community-entry-grid">
-          <a class="community-entry-card" href="#/mine">
-            <span class="community-pill">${esc(t('home.communityBadgeMine'))}</span>
-            <h3>${esc(t('home.quickMineTitle'))}</h3>
-            <p>${esc(t('home.quickMineDesc'))}</p>
-            <span class="community-cta">${esc(t('home.communityCta'))}</span>
-          </a>
-          <a class="community-entry-card" href="#/public">
-            <span class="community-pill">${esc(t('home.communityBadgePublic'))}</span>
-            <h3>${esc(t('home.quickPublicTitle'))}</h3>
-            <p>${esc(t('home.quickPublicDesc'))}</p>
-            <span class="community-cta">${esc(t('home.communityCta'))}</span>
-          </a>
-        </div>
-        ${ACC && ACC.isLoggedIn() ? '' : `<p class="community-login-hint">${esc(t('home.communityLoginHint'))}</p>`}
-      </section>
-
-      <section class="tools-entry" aria-labelledby="home-tools-heading">
-        <div class="section-ornament"><span id="home-tools-heading">${esc(t('home.toolsHeading'))}</span></div>
-        <div class="quick-grid">
-          <a class="quick-card" href="#/search"><h3>${esc(t('home.quickSearchTitle'))}</h3><p>${esc(t('home.quickSearchDesc'))}</p></a>
-          <a class="quick-card" href="#/hymns"><h3>${esc(t('home.quickHymnsTitle'))}</h3><p>${esc(t('home.quickHymnsDesc'))}</p></a>
-          <a class="quick-card" href="#/rhyme"><h3>${esc(t('home.quickRhymeTitle'))}</h3><p>${esc(t('home.quickRhymeDesc'))}</p></a>
-          <a class="quick-card" href="#/bible"><h3>${esc(t('home.quickBibleTitle'))}</h3><p>${esc(t('home.quickBibleDesc'))}</p></a>
-        </div>
-      </section>
-
-      <section class="corpus-stats" id="corpus-stats" aria-labelledby="corpus-stats-heading">
-        <div class="section-ornament"><span id="corpus-stats-heading">${esc(t('home.statsHeading'))}</span></div>
-        <div class="corpus-stats-body"><p class="muted small">${esc(t('home.statsLoading'))}</p></div>
-      </section>
+      ${studioSharedSectionsHtml('corpus-stats')}
     `;
     bindLocalBanner(appEl);
     if (window.HymnModelPicker) window.HymnModelPicker.mount(document.getElementById('model-picker-translate'), 'translate');
@@ -7592,6 +7599,52 @@
     `;
   }
 
+  // 「我的詩歌」裏的創作稿卡片
+  function buildComposeCard(c, loggedIn) {
+    const HC = window.HymnCompose;
+    const card = document.createElement('article');
+    card.className = 'project-card project-card-compose';
+    const cat = HC && c.category ? HC.categoryName(c.category) : '';
+    const langLabel = c.lang === 'en' ? t('mine.composeLangEn') : t('mine.composeLangZh');
+    card.innerHTML = `
+      <div class="project-card-head">
+        <div class="project-title-row"><h3 class="project-title-static">${esc(c.title || t('mine.untitled'))}</h3></div>
+        <div class="project-badges">
+          <span class="kind-badge kind-compose">${esc(t('mine.kindCompose'))}</span>
+          <span class="badge">${esc(langLabel)}</span>
+          ${cat ? `<span class="badge">${esc(cat)}</span>` : ''}
+          ${c.rounds ? `<span class="badge">${esc(t('mine.roundsBadge', { n: c.rounds }))}</span>` : ''}
+          <span class="badge">${esc(loggedIn ? t('mine.cloudBadge') : t('mine.localBadge'))}</span>
+        </div>
+      </div>
+      <div class="project-submeta">
+        ${c.first ? `<span class="project-first-line">${esc(c.first)}</span>` : ''}
+        <span>${esc(t('mine.updatedAt', { time: formatLocalTime(c.updated_at) }))}</span>
+      </div>
+      <div class="project-actions">
+        <button type="button" class="btn btn-primary" data-act="open">${esc(t('mine.openBtn'))}</button>
+        <button type="button" class="btn btn-danger" data-act="delete">${esc(t('mine.deleteBtn'))}</button>
+      </div>`;
+    card.querySelector('[data-act="open"]').addEventListener('click', async (ev) => {
+      ev.currentTarget.disabled = true;
+      try { await HC.openEntry(c); } catch (err) {
+        ev.currentTarget.disabled = false;
+        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+      }
+    });
+    card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
+      if (!window.confirm(t('mine.deleteComposeConfirm', { title: c.title || t('mine.untitled') }))) return;
+      try {
+        await HC.deleteEntry(c);
+        showBriefToast(t('mine.deleted', { title: c.title || t('mine.untitled') }));
+        renderMine();
+      } catch (err) {
+        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+      }
+    });
+    return card;
+  }
+
   async function renderMine() {
     setTitle(t('mine.pageTitle'));
     setActiveNav('mine');
@@ -7632,8 +7685,38 @@
       items = null;
     }
 
+    // 創作稿：雲端專案 client_id 以 cmp- 開頭；未登入時用本機的創作稿
+    const HC = window.HymnCompose;
+    let composeEntries = [];
     if (items !== null) {
-      if (!items.length) {
+      if (loggedIn && HC) {
+        try {
+          const synced = await HC.syncLocalToCloud();
+          if (synced) {
+            items = await ACC.listCloud();
+            items.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+          }
+        } catch (_) {}
+      }
+      const localCompose = HC ? HC.listLocalEntries() : [];
+      if (loggedIn) {
+        composeEntries = items.filter((x) => String(x.client_id || '').startsWith('cmp-')).map((x) => {
+          const lid = String(x.client_id).slice(4);
+          const local = localCompose.find((l) => l.id === lid || l.cloud_id === x.id) || {};
+          return { kind: 'compose', id: lid, cloud_id: x.id, title: x.title || local.title, category: local.category, lang: local.lang || (x.direction === 'en->zh' ? 'en' : 'zh'), rounds: local.rounds, first: local.first, updated_at: x.updated_at, version: x.version };
+        });
+        items = items.filter((x) => !String(x.client_id || '').startsWith('cmp-'));
+      } else {
+        composeEntries = localCompose.map((l) => Object.assign({ kind: 'compose' }, l));
+      }
+    }
+    const timeOf = (v) => (typeof v === 'number' ? v : (Date.parse(v) || Number(v) || 0));
+
+    if (items !== null) {
+      const entries = items.map((it) => ({ kind: 'translate', item: it, at: timeOf(it.updated_at) }))
+        .concat(composeEntries.map((c) => ({ kind: 'compose', item: c, at: timeOf(c.updated_at) })))
+        .sort((a, b) => b.at - a.at);
+      if (!entries.length) {
         listBox.innerHTML = `
           <div class="empty-state">
             <p>${esc(t('mine.empty'))}</p>
@@ -7644,7 +7727,12 @@
         const listEl = document.createElement('div');
         listEl.className = 'project-list';
 
-        for (const item of items) {
+        for (const entry of entries) {
+          if (entry.kind === 'compose') {
+            listEl.appendChild(buildComposeCard(entry.item, loggedIn));
+            continue;
+          }
+          const item = entry.item;
           const isCloud = loggedIn;
           const id = isCloud ? item.id : item.client_id;
           const localData = isCloud ? null : ACC.latestLocalData(item);
@@ -7693,6 +7781,7 @@
           const badges = document.createElement('div');
           badges.className = 'project-badges';
           badges.innerHTML = `
+            <span class="kind-badge kind-translate">${esc(t('mine.kindTranslate'))}</span>
             ${directionBadge(item.direction || '')}
             <span class="badge">${esc(t('mine.versionBadge', { n: verNum }))}</span>
             <span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span>
@@ -9874,6 +9963,12 @@
     scheduleBasisTooltipClose: () => scheduleBasisTooltipClose(),
     isBasisTooltipOpenFor: (el) => Boolean(basisTooltipAnchor === el && basisTooltipEl && !basisTooltipEl.hidden && basisTooltipPinned),
     hydrateCorpusStats: (el) => hydrateCorpusStats(el),
+    studioSharedSectionsHtml: (statsId) => studioSharedSectionsHtml(statsId),
+    renderLocalBannerHtml: () => renderLocalBannerHtml(),
+    bindLocalBanner: (root) => bindLocalBanner(root),
+    mountAnnouncements: (el) => {
+      if (el && window.HymnAdmin && typeof window.HymnAdmin.mountHomeAnnouncements === 'function') window.HymnAdmin.mountHomeAnnouncements(el);
+    },
     isTranslateMarkingOrEditing: () => Boolean(transSession.markMode || transSession.editMode)
   };
 

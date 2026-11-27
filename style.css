@@ -5336,3 +5336,10 @@ html.has-install-banner body { padding-bottom: 5rem; }
 .cmp-actions { margin-top: 0.9rem; }
 .cmp-basis.cmp-basis-hymn { border-bottom-style: dashed; border-bottom-color: var(--secondary); }
 .cmp-lyrics.is-marking .cmp-basis { cursor: text; }
+
+/* 我的詩歌：作品種類 */
+.kind-badge { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 999px; letter-spacing: 0.05em; }
+.kind-badge.kind-translate { background: var(--secondary-soft); color: var(--secondary); }
+.kind-badge.kind-compose { background: var(--accent-soft); color: var(--accent); }
+.project-title-static { margin: 0; font-size: 1.1rem; font-family: var(--font-hero); font-weight: 600; letter-spacing: 0.04em; }
+.project-first-line { font-family: var(--font-serif, inherit); color: var(--text); }

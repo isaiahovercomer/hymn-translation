@@ -24,6 +24,7 @@
       kicker: '詩歌初創',
       heroTitle: '從經文與真理，寫一首新的詩歌',
       heroIntro: '選定真理範圍與創作類別，參照既有詩歌的架構，產生可唱的初稿；再圈選、鎖定、編輯，一輪一輪修到滿意。',
+      guideLink: '使用教學',
       step1: '一、真理範圍',
       refsLabel: '經節出處',
       refsPlaceholder: '例：弗三16-19；約一1-4, 14；羅八2',
@@ -92,7 +93,7 @@
       langEn: '英文',
       generate: '產生初稿',
       startOver: '重新開始',
-      startOverConfirm: '要清除目前的創作嗎？（已存到「我的創作稿」的不受影響）',
+      startOverConfirm: '要清除目前的創作嗎？（已存到「我的詩歌」的不受影響）',
       offline: '目前離線，連線後才能產生。',
       working: '正在創作… {sec} 秒（約 20–90 秒）',
       workingRound: '正在產生第 {n} 輪… {sec} 秒',
@@ -116,7 +117,7 @@
       statsLoading: '統計載入中…',
       editDone: '完成編輯',
       saveEdits: '儲存編輯',
-      editsSaved: '已儲存編輯，並存到我的創作稿',
+      editsSaved: '已儲存編輯，並存到我的詩歌',
       editHint: '直接點任一行修改，按 Enter 換到完成；字數會即時重算，綠色底線是你改過的行。',
       markHint: '選取要改的字詞，再按出現的「圈選」；點行號可以圈整行，點已圈選的字可以取消。',
       markThis: '圈選',
@@ -152,9 +153,10 @@
       download: '下載文字檔',
       sendToTranslate: '送去翻譯',
       sendConfirm: '初譯頁目前有內容，要清除並換成這首詩歌嗎？',
-      save: '存到我的創作稿',
-      saved: '已存到我的創作稿',
-      historyTitle: '我的創作稿（存在這台裝置）',
+      save: '存到我的詩歌',
+      saved: '已存到我的詩歌',
+      historyTitle: '我的創作稿（也列在「我的詩歌」）',
+      openFailed: '找不到這份創作稿',
       historyEmpty: '還沒有存過的創作稿。',
       historyLoad: '載入',
       historyDelete: '刪除',
@@ -173,7 +175,8 @@
       tabCompose: 'Compose',
       kicker: 'Hymn Composing',
       heroTitle: 'Write a new hymn from the Word and the truth',
-      heroIntro: 'Choose the scope of truth and the kind of hymn, borrow the structure of an existing hymn, and get a singable first draft. Then mark, lock and edit, round by round.',
+      heroIntro: 'Choose the scope of truth and the kind of hymn, borrow the structure of an existing hymn, and get a singable first draft. Then mark, lock and edit, round by round. ',
+      guideLink: 'User guide',
       step1: '1. Scope of truth',
       refsLabel: 'Scripture references',
       refsPlaceholder: 'e.g. Eph. 3:16-19; John 1:1-4, 14; Rom. 8:2',
@@ -242,7 +245,7 @@
       langEn: 'English',
       generate: 'Compose draft',
       startOver: 'Start over',
-      startOverConfirm: 'Clear the current composition? (Drafts saved to My compositions are kept.)',
+      startOverConfirm: 'Clear the current composition? (Hymns saved to My hymns are kept.)',
       offline: 'You are offline. Connect to compose.',
       working: 'Composing… {sec}s (about 20–90s)',
       workingRound: 'Composing round {n}… {sec}s',
@@ -266,7 +269,7 @@
       statsLoading: 'Loading statistics…',
       editDone: 'Done editing',
       saveEdits: 'Save edits',
-      editsSaved: 'Edits saved to My compositions',
+      editsSaved: 'Edits saved to My hymns',
       editHint: 'Tap any line to change it; press Enter to finish. Counts update live; a green underline marks lines you changed.',
       markHint: 'Select the words to change, then tap the "Mark" button that appears; tap a line number to mark the whole line, or tap marked text to unmark it.',
       markThis: 'Mark',
@@ -302,9 +305,10 @@
       download: 'Download text',
       sendToTranslate: 'Send to Translate',
       sendConfirm: 'The Translate page has content. Replace it with this hymn?',
-      save: 'Save to My compositions',
-      saved: 'Saved to My compositions',
-      historyTitle: 'My compositions (on this device)',
+      save: 'Save to My hymns',
+      saved: 'Saved to My hymns',
+      historyTitle: 'My compositions (also listed in My hymns)',
+      openFailed: 'This composition could not be found',
       historyEmpty: 'No saved compositions yet.',
       historyLoad: 'Open',
       historyDelete: 'Delete',
@@ -738,6 +742,8 @@
       .map(([v, l]) => `<option value="${v}"${f.rhyme === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
     appEl.innerHTML = `
+      <section class="home-announcements" id="cmp-announcements" hidden aria-label=""></section>
+
       <section class="home-hero home-hero-art cmp-hero">
         <div class="hero-seal-wrap">
           <img class="hero-seal" src="assets/art/seal-shi.svg" alt="${esc(isEn() ? 'Seal: 詩 (hymn)' : '詩')}" width="88" height="88" decoding="async">
@@ -745,8 +751,10 @@
         <p class="hero-kicker">${esc(tc('kicker'))}</p>
         <h1>${esc(tc('heroTitle'))}</h1>
         <div class="hero-brush-rule" aria-hidden="true"></div>
-        <p class="hero-intro">${esc(tc('heroIntro'))}</p>
+        <p class="hero-intro">${esc(tc('heroIntro'))}<a class="guide-intro-link" href="#/guide">${esc(tc('guideLink'))}</a></p>
       </section>
+
+      ${k.renderLocalBannerHtml ? k.renderLocalBannerHtml() : ''}
 
       <section class="card tool-card cmp-card">
         <h2 class="cmp-step">${esc(tc('step1'))}</h2>
@@ -875,19 +883,15 @@
 
       <section class="card cmp-result" id="cmp-result" hidden></section>
 
-      <section class="cmp-history" id="cmp-history"></section>
-
-      <section class="corpus-stats" id="cmp-corpus-stats" aria-labelledby="cmp-corpus-stats-heading">
-        <div class="section-ornament"><span id="cmp-corpus-stats-heading">${esc(tc('statsHeading'))}</span></div>
-        <div class="corpus-stats-body"><p class="muted small">${esc(tc('statsLoading'))}</p></div>
-      </section>
+      ${k.studioSharedSectionsHtml ? k.studioSharedSectionsHtml('cmp-corpus-stats') : ''}
     `;
 
     bindForm();
+    if (k.bindLocalBanner) k.bindLocalBanner(appEl);
     if (k.hydrateCorpusStats) k.hydrateCorpusStats(document.getElementById('cmp-corpus-stats'));
+    if (k.mountAnnouncements) k.mountAnnouncements(document.getElementById('cmp-announcements'));
     if (window.HymnModelPicker) window.HymnModelPicker.mount(document.getElementById('model-picker-compose'), 'compose');
     renderResult();
-    renderHistory();
     syncOffline();
     refreshPreviews();
   }
@@ -2051,12 +2055,142 @@
   // History (local)
   // ---------------------------------------------------------------------------
 
+  // ---- 雲端同步：登入時，創作稿也存成雲端專案（client_id 以 cmp- 開頭），在「我的詩歌」和翻譯列在一起 ----
+  function acc() { return window.HymnAccount || null; }
+  function loggedIn() { const a = acc(); return Boolean(a && a.isLoggedIn && a.isLoggedIn()); }
+  function compactSnapshot(st) {
+    const snap = JSON.parse(JSON.stringify(st));
+    if (snap.rounds.length > 12) {
+      snap.rounds = snap.rounds.slice(-12);
+      snap.activeIdx = Math.min(snap.activeIdx, snap.rounds.length - 1);
+    }
+    delete snap.cloud_id;
+    return snap;
+  }
+  function cloudTitle(st) {
+    const r = st.rounds[st.rounds.length - 1];
+    const t0 = (st.form && st.form.title) || (r && r.result && r.result.title) || '';
+    const first = r ? lineText(r, 0) : '';
+    return String(t0 || first || tc('untitled')).slice(0, 200);
+  }
+  async function pushCloud(st) {
+    const a = acc();
+    if (!a || !loggedIn() || !st.rounds.length) return null;
+    const body = {
+      title: cloudTitle(st),
+      direction: (st.form && st.form.lang) === 'en' ? 'en->zh' : 'zh->en',
+      data: { kind: 'compose', v: 1, snapshot: compactSnapshot(st) },
+      note: tc('roundLabel', { n: st.rounds.length })
+    };
+    if (st.cloud_id) {
+      try {
+        await a.updateCloud(st.cloud_id, body);
+        return st.cloud_id;
+      } catch (err) {
+        if (!err || err.status !== 404) throw err;
+        st.cloud_id = '';
+      }
+    }
+    try {
+      const created = await a.createCloud(Object.assign({ client_id: 'cmp-' + st.id }, body));
+      return created && created.id;
+    } catch (err) {
+      if (!err || err.status !== 409) throw err;
+      const list = await a.listCloud();
+      const hit = list.find((x) => x.client_id === 'cmp-' + st.id);
+      if (!hit) throw err;
+      await a.updateCloud(hit.id, body);
+      return hit.id;
+    }
+  }
+  let syncTimer = null;
+  function scheduleCloudSync() {
+    if (!loggedIn()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(async () => {
+      try {
+        const id = await pushCloud(state);
+        if (id && state.cloud_id !== id) {
+          state.cloud_id = id;
+          saveState(true);
+          const list = loadHistory();
+          const h = list.find((x) => x.id === state.id);
+          if (h) { h.cloud_id = id; saveHistory(list); }
+        }
+      } catch (_) {}
+    }, 800);
+  }
+
+  // 「我的詩歌」用：本機的創作稿（登入時先把還沒上傳的同步上去）
+  function listLocalEntries() {
+    return loadHistory().map((h) => ({
+      id: h.id,
+      cloud_id: h.cloud_id || (h.snapshot && h.snapshot.cloud_id) || '',
+      title: h.title,
+      category: h.category,
+      lang: h.lang,
+      rounds: h.rounds,
+      first: h.first,
+      updated_at: h.updated_at
+    }));
+  }
+  async function syncLocalToCloud() {
+    if (!loggedIn()) return 0;
+    const list = loadHistory();
+    let n = 0;
+    for (const h of list.slice(0, 30)) {
+      if (h.cloud_id || !h.snapshot) continue;
+      try {
+        const snap = h.snapshot;
+        snap.id = snap.id || h.id;
+        const id = await pushCloud(snap);
+        if (id) { h.cloud_id = id; n++; }
+      } catch (_) {}
+    }
+    if (n) saveHistory(list);
+    return n;
+  }
+  function categoryName(cat) {
+    return { scripture: tc('catScripture'), truth: tc('catTruth'), experience: tc('catExperience'), mixed: tc('catMixed') }[cat] || '';
+  }
+  // 從「我的詩歌」開啟一份創作稿
+  async function openEntry(entry) {
+    let snap = null;
+    const local = loadHistory().find((h) => (entry.id && h.id === entry.id) || (entry.cloud_id && h.cloud_id === entry.cloud_id));
+    if (entry.cloud_id && loggedIn()) {
+      try {
+        const p = await acc().getCloud(entry.cloud_id);
+        if (p && p.data && p.data.snapshot) snap = p.data.snapshot;
+      } catch (_) {}
+    }
+    if (!snap && local) snap = local.snapshot;
+    if (!snap) throw new Error(tc('openFailed'));
+    if (state.rounds.length && state.id !== snap.id) autoSaveHistory();
+    state = JSON.parse(JSON.stringify(snap));
+    state.form = Object.assign(defaultForm(), state.form);
+    if (!Array.isArray(state.form.names) || !state.form.names.length) state.form.names = [''];
+    if (entry.cloud_id) state.cloud_id = entry.cloud_id;
+    saveState(true);
+    location.hash = '#/compose';
+  }
+  async function deleteEntry(entry) {
+    if (entry.cloud_id && loggedIn()) await acc().deleteCloud(entry.cloud_id);
+    saveHistory(loadHistory().filter((h) => !((entry.id && h.id === entry.id) || (entry.cloud_id && h.cloud_id === entry.cloud_id))));
+    if (state.id === entry.id || (entry.cloud_id && state.cloud_id === entry.cloud_id)) {
+      state = freshState();
+      saveState(true);
+    }
+  }
+
   function autoSaveHistory() {
     if (!state.rounds.length) return;
+    scheduleCloudSync();
     const list = loadHistory().filter(h => h.id !== state.id);
     const round = state.rounds[state.rounds.length - 1];
+    const prevEntry = loadHistory().find(h => h.id === state.id);
     list.unshift({
       id: state.id,
+      cloud_id: state.cloud_id || (prevEntry && prevEntry.cloud_id) || '',
       title: state.form.title || round.result.title || '',
       category: state.form.category,
       lang: state.form.lang,
@@ -2103,6 +2237,11 @@
 
   window.HymnCompose = {
     render,
+    listLocalEntries,
+    syncLocalToCloud,
+    openEntry,
+    deleteEntry,
+    categoryName,
     // test hooks
     _parsePassages: parsePassages,
     _normalizeRefText: normalizeRefText
