@@ -410,7 +410,16 @@
   }
 
   function saveHistory(list) {
-    try { localStorage.setItem(HIST_KEY, JSON.stringify(list.slice(0, HIST_MAX))); } catch (_) {}
+    const items = list.slice(0, HIST_MAX);
+    // 空間不夠時先減少舊稿的版本紀錄，再不行就只留目前內容
+    for (const keep of [Infinity, 3, 1, 0]) {
+      const trimmed = keep === Infinity ? items : items.map((h, idx) => {
+        if (!Array.isArray(h.versions)) return h;
+        const n = idx === 0 ? Math.max(keep, 1) : keep;
+        return Object.assign({}, h, { versions: n ? h.versions.slice(-n) : [] });
+      });
+      try { localStorage.setItem(HIST_KEY, JSON.stringify(trimmed)); return; } catch (_) {}
+    }
   }
 
   function activeRound() {
@@ -1621,11 +1630,11 @@
     return s === 'C' ? tc('chorus') : tc('stanzaLabel', { n: s });
   }
 
-  function lyricsText(round, withLabels) {
+  function lyricsText(round, withLabels, titleOverride) {
     if (!round) return '';
     const lines = round.result.lines;
     const out = [];
-    const title = state.form.title || round.result.title;
+    const title = titleOverride !== undefined ? titleOverride : (state.form.title || round.result.title);
     if (title) out.push(title, '');
     let cur = null;
     lines.forEach((l, i) => {
@@ -1817,11 +1826,11 @@
   window.addEventListener('hashchange', hideMarkFloat);
 
   // ---- 存成圖片 ----
-  async function renderImageBlob(round, lang) {
+  async function renderImageBlob(round, lang, titleOverride) {
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) {} }
     const W = 1080;
     const pad = 84;
-    const title = state.form.title || round.result.title || tc('untitled');
+    const title = (titleOverride !== undefined ? titleOverride : (state.form.title || round.result.title)) || tc('untitled');
     const lines = round.result.lines;
     const body = [];
     let cur = null;
@@ -1872,10 +1881,11 @@
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   }
 
-  async function shareImage(round, lang) {
-    const blob = await renderImageBlob(round, lang);
+  async function shareImage(round, lang, titleOverride) {
+    const blob = await renderImageBlob(round, lang, titleOverride);
     if (!blob) return;
-    const name = `${(state.form.title || round.result.title || 'hymn').replace(/[\\/:*?"<>|]/g, '')}.png`;
+    const titleForName = titleOverride !== undefined ? titleOverride : (state.form.title || round.result.title);
+    const name = `${(titleForName || 'hymn').replace(/[\\/:*?"<>|]/g, '')}.png`;
     const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
     if (touch && navigator.canShare && typeof File !== 'undefined') {
       try {
@@ -2131,7 +2141,12 @@
       lang: h.lang,
       rounds: h.rounds,
       first: h.first,
-      updated_at: h.updated_at
+      updated_at: h.updated_at,
+      status: h.status === 'final' ? 'final' : 'draft',
+      hymn_no: h.hymn_no || '',
+      title_zh: h.title_zh || '',
+      title_en: h.title_en || '',
+      version: Array.isArray(h.versions) && h.versions.length ? Number(h.versions[h.versions.length - 1].version) || h.versions.length : 1
     }));
   }
   async function syncLocalToCloud() {
@@ -2160,7 +2175,11 @@
     if (entry.cloud_id && loggedIn()) {
       try {
         const p = await acc().getCloud(entry.cloud_id);
-        if (p && p.data && p.data.snapshot) snap = p.data.snapshot;
+        if (p && p.data && p.data.snapshot) {
+          snap = p.data.snapshot;
+          // 在「我的詩歌」改過名，以雲端標題為準
+          if (p.title && snap.form && p.title !== cloudTitle(snap)) snap.form.title = p.title;
+        }
       } catch (_) {}
     }
     if (!snap && local) snap = local.snapshot;
@@ -2187,19 +2206,199 @@
     scheduleCloudSync();
     const list = loadHistory().filter(h => h.id !== state.id);
     const round = state.rounds[state.rounds.length - 1];
-    const prevEntry = loadHistory().find(h => h.id === state.id);
+    const prevEntry = loadHistory().find(h => h.id === state.id) || {};
+    const snapshot = JSON.parse(JSON.stringify(state));
+    const now = Date.now();
     list.unshift({
       id: state.id,
-      cloud_id: state.cloud_id || (prevEntry && prevEntry.cloud_id) || '',
+      cloud_id: state.cloud_id || prevEntry.cloud_id || '',
       title: state.form.title || round.result.title || '',
       category: state.form.category,
       lang: state.form.lang,
       rounds: state.rounds.length,
       first: lineText(round, 0),
-      updated_at: Date.now(),
-      snapshot: JSON.parse(JSON.stringify(state))
+      updated_at: now,
+      status: prevEntry.status === 'final' ? 'final' : 'draft',
+      hymn_no: prevEntry.hymn_no || '',
+      title_zh: prevEntry.title_zh || '',
+      title_en: prevEntry.title_en || '',
+      versions: pushLocalVersion(prevEntry.versions, snapshot, tc('roundLabel', { n: state.rounds.length }), now),
+      snapshot
     });
     saveHistory(list);
+  }
+
+  // ---- 本機版本紀錄（未登入時用；登入後由雲端保存版本） ----
+  const LOCAL_VERSION_MAX = 10;
+  function versionSnapshot(snap) {
+    const v = JSON.parse(JSON.stringify(snap));
+    if (Array.isArray(v.rounds) && v.rounds.length > 3) {
+      const keep = v.rounds.slice(-3);
+      const active = v.rounds[v.activeIdx];
+      v.rounds = keep.includes(active) ? keep : keep.slice(1).concat([active]);
+      v.activeIdx = Math.max(0, v.rounds.indexOf(active));
+    }
+    delete v.cloud_id;
+    return v;
+  }
+  function pushLocalVersion(prev, snapshot, note, now) {
+    const versions = Array.isArray(prev) ? prev.slice() : [];
+    const sig = lyricsText(activeRoundOf(snapshot), true, (snapshot.form && snapshot.form.title) || '');
+    const last = versions[versions.length - 1];
+    if (last && last.sig === sig) return versions;
+    const nextNo = last ? (Number(last.version) || versions.length) + 1 : 1;
+    versions.push({ version: nextNo, created_at: now, note: note || '', sig, snapshot: versionSnapshot(snapshot) });
+    return versions.slice(-LOCAL_VERSION_MAX);
+  }
+  function activeRoundOf(snap) {
+    if (!snap || !Array.isArray(snap.rounds) || !snap.rounds.length) return null;
+    const i = Number.isInteger(snap.activeIdx) && snap.activeIdx >= 0 && snap.activeIdx < snap.rounds.length ? snap.activeIdx : snap.rounds.length - 1;
+    return snap.rounds[i] || null;
+  }
+
+  // 歌詞資料：可來自完整 snapshot（data.kind='compose'）或公開區的精簡資料（{ title, lang, lines:[{s,text}] }）
+  function lyricDataOf(src) {
+    if (!src) return null;
+    const d = src.kind === 'compose' && src.snapshot ? src.snapshot : src;
+    if (Array.isArray(d.rounds)) {
+      const r = activeRoundOf(d);
+      if (!r || !r.result || !Array.isArray(r.result.lines)) return null;
+      const form = d.form || {};
+      return {
+        title: form.title || r.result.title || '',
+        lang: r.result.lang || form.lang || 'zh',
+        category: form.category || '',
+        lines: r.result.lines.map((l, i) => ({ s: l.s, text: lineText(r, i) })),
+        notes: r.result.notes || ''
+      };
+    }
+    if (Array.isArray(d.lines)) {
+      return { title: d.title || '', lang: d.lang || 'zh', category: d.category || '', lines: d.lines.map((l) => ({ s: l.s, text: String(l.text || '') })), notes: '' };
+    }
+    return null;
+  }
+  function roundFromLyric(ld) {
+    return { result: { title: ld.title, lines: ld.lines.map((l) => ({ s: l.s, out: l.text })) }, edits: {} };
+  }
+  function lyricsOf(src, withLabels, titleOverride) {
+    const ld = lyricDataOf(src);
+    if (!ld) return '';
+    return lyricsText(roundFromLyric(ld), withLabels, titleOverride !== undefined ? titleOverride : ld.title);
+  }
+  async function screenshotOf(src, titleOverride) {
+    const ld = lyricDataOf(src);
+    if (!ld || !ld.lines.length) throw new Error(tc('openFailed'));
+    await shareImage(roundFromLyric(ld), ld.lang, titleOverride !== undefined ? titleOverride : ld.title);
+  }
+  // 唯讀的歌詞區塊（版本預覽、公開詩歌）
+  function readOnlyEl(src) {
+    const ld = lyricDataOf(src);
+    const box = document.createElement('div');
+    box.className = 'cmp-readonly';
+    if (!ld || !ld.lines.length) {
+      box.innerHTML = `<p class="muted">${esc(tc('openFailed'))}</p>`;
+      return box;
+    }
+    let cur = null;
+    let html = '';
+    ld.lines.forEach((l) => {
+      if (l.s !== cur) {
+        if (cur !== null) html += '</div>';
+        html += `<div class="cmp-readonly-stanza${l.s === 'C' ? ' is-chorus' : ''}"><p class="cmp-readonly-label">${esc(stanzaTitle(l.s))}</p>`;
+        cur = l.s;
+      }
+      html += `<p class="cmp-readonly-line" lang="${ld.lang === 'en' ? 'en' : 'zh-Hant'}">${esc(l.text)}</p>`;
+    });
+    html += '</div>';
+    box.innerHTML = html;
+    return box;
+  }
+
+  // 取得一份創作稿的完整資料（雲端優先）
+  async function snapshotFor(entry) {
+    if (entry && entry.cloud_id && loggedIn()) {
+      const p = await acc().getCloud(entry.cloud_id);
+      if (p && p.data && p.data.snapshot) return p.data.snapshot;
+    }
+    const h = loadHistory().find((x) => (entry.id && x.id === entry.id) || (entry.cloud_id && x.cloud_id === entry.cloud_id));
+    if (h && h.snapshot) return h.snapshot;
+    throw new Error(tc('openFailed'));
+  }
+
+  function findLocal(list, entry) {
+    return list.find((x) => (entry.id && x.id === entry.id) || (entry.cloud_id && x.cloud_id === entry.cloud_id));
+  }
+  // 改本機創作稿的資料（標題、定稿、編號…）；標題同步到正在編輯的稿子
+  function updateLocalMeta(entry, patch) {
+    const list = loadHistory();
+    const h = findLocal(list, entry);
+    if (h) {
+      ['status', 'hymn_no', 'title_zh', 'title_en'].forEach((k) => { if (patch[k] !== undefined) h[k] = patch[k]; });
+      if (patch.title !== undefined) {
+        h.title = patch.title;
+        if (h.snapshot && h.snapshot.form) h.snapshot.form.title = patch.title;
+      }
+      saveHistory(list);
+    }
+    if (patch.title !== undefined && (state.id === entry.id || (entry.cloud_id && state.cloud_id === entry.cloud_id))) {
+      state.form.title = patch.title;
+      saveState(true);
+    }
+  }
+  function localVersions(entry) {
+    const h = findLocal(loadHistory(), entry);
+    if (!h) return [];
+    if (Array.isArray(h.versions) && h.versions.length) return h.versions.slice();
+    // 更新前存的稿子還沒有版本紀錄：把目前內容當作第 1 版
+    return h.snapshot ? [{ version: 1, created_at: h.updated_at, note: '', snapshot: h.snapshot }] : [];
+  }
+  // 還原本機某一版：當成新的一版存回
+  function restoreLocalVersion(entry, vNum) {
+    const list = loadHistory();
+    const h = findLocal(list, entry);
+    const v = h ? localVersions(entry).find((x) => Number(x.version) === Number(vNum)) : null;
+    if (!v) throw new Error(tc('openFailed'));
+    const snap = JSON.parse(JSON.stringify(v.snapshot));
+    snap.id = h.id;
+    if (h.cloud_id) snap.cloud_id = h.cloud_id;
+    const r = activeRoundOf(snap);
+    const now = Date.now();
+    h.snapshot = snap;
+    h.title = (snap.form && snap.form.title) || (r && r.result.title) || '';
+    h.rounds = snap.rounds.length;
+    h.first = r ? lineText(r, 0) : '';
+    h.updated_at = now;
+    h.versions = pushLocalVersion(h.versions, snap, 'restore v' + vNum, now);
+    saveHistory(list);
+    if (state.id === h.id) {
+      state = JSON.parse(JSON.stringify(snap));
+      state.form = Object.assign(defaultForm(), state.form);
+      saveState(true);
+    }
+  }
+  // 雲端還原後：本機副本與正在編輯的稿子跟著更新，免得之後自動存檔蓋回舊稿
+  async function afterCloudRestore(entry) {
+    if (!entry || !entry.cloud_id || !loggedIn()) return;
+    const p = await acc().getCloud(entry.cloud_id);
+    const snap = p && p.data && p.data.snapshot;
+    if (!snap) return;
+    const list = loadHistory();
+    const h = findLocal(list, entry);
+    if (h) {
+      h.snapshot = JSON.parse(JSON.stringify(snap));
+      h.snapshot.id = h.id;
+      h.snapshot.cloud_id = entry.cloud_id;
+      h.updated_at = Date.now();
+      saveHistory(list);
+    }
+    if (state.cloud_id === entry.cloud_id || (entry.id && state.id === entry.id)) {
+      const keepId = state.id;
+      state = JSON.parse(JSON.stringify(snap));
+      state.id = keepId;
+      state.cloud_id = entry.cloud_id;
+      state.form = Object.assign(defaultForm(), state.form);
+      saveState(true);
+    }
   }
 
   function renderHistory() {
@@ -2242,6 +2441,14 @@
     openEntry,
     deleteEntry,
     categoryName,
+    lyricsOf,
+    screenshotOf,
+    readOnlyEl,
+    snapshotFor,
+    updateLocalMeta,
+    localVersions,
+    restoreLocalVersion,
+    afterCloudRestore,
     // test hooks
     _parsePassages: parsePassages,
     _normalizeRefText: normalizeRefText

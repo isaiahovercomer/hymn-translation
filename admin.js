@@ -37,6 +37,15 @@
     { id: 'audit', labelKey: 'admin.tabAudit' }
   ];
 
+  // 翻譯顯示方向；創作顯示「創作・中文／英文」
+  function kindDirLabel(p) {
+    const en = Boolean(I18N.isEnglish && I18N.isEnglish());
+    if (p && p.kind === 'compose') {
+      return en ? `Composition · ${p.lang === 'en' ? 'English' : 'Chinese'}` : `創作・${p.lang === 'en' ? '英文' : '中文'}`;
+    }
+    return (p && p.direction) || '';
+  }
+
   function esc(str) {
     return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
@@ -684,7 +693,7 @@
             <div class="admin-item-main">
               <p class="admin-item-kicker">${esc(item.review_status || '')} · ${esc(item.visibility || '')} · ${esc(item.owner_nickname || item.user_id || '')}</p>
               <h3>${esc(item.title_zh || item.title_en || item.title || t('admin.untitled'))}</h3>
-              <p class="muted small">${esc(item.hymn_no || '')} ${esc(item.direction || '')} · ${esc(fmtTime(item.updated_at))}</p>
+              <p class="muted small">${esc(item.hymn_no || '')} ${esc(kindDirLabel(item))} · ${esc(fmtTime(item.updated_at))}</p>
               ${item.review_note ? `<p>${esc(t('admin.note'))}：${esc(item.review_note)}</p>` : ''}
             </div>
             <div class="admin-item-actions">
@@ -793,7 +802,7 @@
           <p class="admin-item-kicker">${esc(row.visibility || '')} · ${esc(row.status || '')} · ${row.hidden_by_admin ? esc(t('admin.hidden')) : esc(t('admin.visible'))}</p>
           <h2>${esc(row.title_zh || row.title_en || row.title || '')}</h2>
           <p>${esc(t('admin.owner'))}：${esc(row.owner_nickname || row.user_id || '')}</p>
-          <p class="muted">${esc(row.hymn_no || '')} ${esc(row.direction || '')} · ${esc(fmtTime(row.updated_at))}</p>
+          <p class="muted">${esc(row.hymn_no || '')} ${esc(kindDirLabel(row))} · ${esc(fmtTime(row.updated_at))}</p>
           <pre class="admin-json">${esc(JSON.stringify(row.data || {}, null, 2).slice(0, 4000))}</pre>
           <div class="admin-item-actions">
             <button type="button" class="btn btn-secondary" id="proj-hide">${esc(row.hidden_by_admin ? t('admin.unhide') : t('admin.hide'))}</button>
@@ -837,7 +846,7 @@
             <div class="admin-item-main">
               <p class="admin-item-kicker">${esc(item.visibility || '')} · ${esc(item.status || '')} · ${item.hidden_by_admin ? esc(t('admin.hidden')) : esc(t('admin.visible'))} · ${esc(item.owner_nickname || '')}</p>
               <h3>${esc(item.title_zh || item.title_en || item.title || t('admin.untitled'))}</h3>
-              <p class="muted small">${esc(item.hymn_no || '')} ${esc(item.direction || '')} · ${esc(fmtTime(item.updated_at))}</p>
+              <p class="muted small">${esc(item.hymn_no || '')} ${esc(kindDirLabel(item))} · ${esc(fmtTime(item.updated_at))}</p>
             </div>
             <div class="admin-item-actions">
               <button type="button" class="btn btn-secondary" data-view="${esc(item.id)}">${esc(t('admin.view'))}</button>

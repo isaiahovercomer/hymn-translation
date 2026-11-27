@@ -5343,3 +5343,11 @@ html.has-install-banner body { padding-bottom: 5rem; }
 .kind-badge.kind-compose { background: var(--accent-soft); color: var(--accent); }
 .project-title-static { margin: 0; font-size: 1.1rem; font-family: var(--font-hero); font-weight: 600; letter-spacing: 0.04em; }
 .project-first-line { font-family: var(--font-serif, inherit); color: var(--text); }
+
+/* 創作稿唯讀歌詞（版本預覽、公開詩歌） */
+.cmp-readonly { display: grid; gap: 0.9rem; margin: 0.4rem 0 0.2rem; }
+.cmp-readonly-stanza { padding-left: 0.2rem; }
+.cmp-readonly-stanza.is-chorus { padding-left: 1.4rem; }
+.cmp-readonly-label { margin: 0 0 0.25rem; font-size: 0.82rem; font-weight: 600; color: var(--accent, #9b3a26); letter-spacing: 0.04em; }
+.cmp-readonly-line { margin: 0; font-family: var(--font-serif, inherit); font-size: 1.05rem; line-height: 1.85; color: var(--text); }
+.project-meta-editor[hidden] { display: none; }

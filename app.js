@@ -7599,50 +7599,336 @@
     `;
   }
 
-  // 「我的詩歌」裏的創作稿卡片
-  function buildComposeCard(c, loggedIn) {
+  // 「我的詩歌」的作品卡片：翻譯與創作共用同一套功能（改名、版本、資料、定稿、投稿、分享、複製、截圖、公開、刪除）
+  function buildMineCard(entry, loggedIn) {
     const HC = window.HymnCompose;
+    const isCompose = entry.kind === 'compose';
+    const item = entry.item;
+    const cmp = entry.compose || null;
+    const isCloud = loggedIn;
+    const id = isCloud ? item.id : item.client_id;
+    const localData = (isCloud || isCompose) ? null : ACC.latestLocalData(item);
+    const fallbackTitle = isCompose
+      ? (item.title || (cmp && cmp.title) || t('mine.untitled'))
+      : deriveProjectTitle(localData && localData.sourceText, item.title, item);
+    const isFinal = item.status === 'final';
+    const verNum = Number(item.version) || (item.versions ? item.versions.length : 1);
+    const errMsg = (err) => t('common.error', { msg: err && err.message ? err.message : String(err) });
+
     const card = document.createElement('article');
-    card.className = 'project-card project-card-compose';
-    const cat = HC && c.category ? HC.categoryName(c.category) : '';
-    const langLabel = c.lang === 'en' ? t('mine.composeLangEn') : t('mine.composeLangZh');
-    card.innerHTML = `
-      <div class="project-card-head">
-        <div class="project-title-row"><h3 class="project-title-static">${esc(c.title || t('mine.untitled'))}</h3></div>
-        <div class="project-badges">
-          <span class="kind-badge kind-compose">${esc(t('mine.kindCompose'))}</span>
-          <span class="badge">${esc(langLabel)}</span>
-          ${cat ? `<span class="badge">${esc(cat)}</span>` : ''}
-          ${c.rounds ? `<span class="badge">${esc(t('mine.roundsBadge', { n: c.rounds }))}</span>` : ''}
-          <span class="badge">${esc(loggedIn ? t('mine.cloudBadge') : t('mine.localBadge'))}</span>
-        </div>
-      </div>
-      <div class="project-submeta">
-        ${c.first ? `<span class="project-first-line">${esc(c.first)}</span>` : ''}
-        <span>${esc(t('mine.updatedAt', { time: formatLocalTime(c.updated_at) }))}</span>
-      </div>
-      <div class="project-actions">
-        <button type="button" class="btn btn-primary" data-act="open">${esc(t('mine.openBtn'))}</button>
-        <button type="button" class="btn btn-danger" data-act="delete">${esc(t('mine.deleteBtn'))}</button>
-      </div>`;
-    card.querySelector('[data-act="open"]').addEventListener('click', async (ev) => {
-      ev.currentTarget.disabled = true;
-      try { await HC.openEntry(c); } catch (err) {
-        ev.currentTarget.disabled = false;
-        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+    card.className = 'project-card' + (isCompose ? ' project-card-compose' : '');
+
+    const head = document.createElement('div');
+    head.className = 'project-card-head';
+
+    const titleRow = document.createElement('div');
+    titleRow.className = 'project-title-row';
+    const titleInput = document.createElement('input');
+    titleInput.type = 'text';
+    titleInput.className = 'project-title-input';
+    titleInput.value = item.title || fallbackTitle;
+    titleInput.placeholder = t('mine.renamePlaceholder');
+    titleInput.setAttribute('aria-label', t('mine.renamePlaceholder'));
+    let savedTitle = titleInput.value;
+    async function commitRename() {
+      const next = titleInput.value.trim();
+      if (!next || next === savedTitle) {
+        titleInput.value = savedTitle;
+        return;
       }
-    });
-    card.querySelector('[data-act="delete"]').addEventListener('click', async () => {
-      if (!window.confirm(t('mine.deleteComposeConfirm', { title: c.title || t('mine.untitled') }))) return;
       try {
-        await HC.deleteEntry(c);
-        showBriefToast(t('mine.deleted', { title: c.title || t('mine.untitled') }));
+        if (isCloud) await ACC.patchCloudMeta(id, { title: next });
+        else if (!isCompose) ACC.updateLocalMeta(id, { title: next });
+        if (isCompose && HC) HC.updateLocalMeta(cmp, { title: next });
+        savedTitle = next;
+        item.title = next;
+        showBriefToast(t('mine.renameSaved'));
+      } catch (err) {
+        titleInput.value = savedTitle;
+        showBriefToast(errMsg(err));
+      }
+    }
+    titleInput.addEventListener('blur', commitRename);
+    titleInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); titleInput.blur(); }
+    });
+    titleRow.appendChild(titleInput);
+
+    const badges = document.createElement('div');
+    badges.className = 'project-badges';
+    let kindBadges;
+    if (isCompose) {
+      const cat = HC && cmp && cmp.category ? HC.categoryName(cmp.category) : '';
+      const langLabel = cmp && cmp.lang === 'en' ? t('mine.composeLangEn') : t('mine.composeLangZh');
+      kindBadges = `
+      <span class="kind-badge kind-compose">${esc(t('mine.kindCompose'))}</span>
+      <span class="badge">${esc(langLabel)}</span>
+      ${cat ? `<span class="badge">${esc(cat)}</span>` : ''}
+      ${cmp && cmp.rounds ? `<span class="badge">${esc(t('mine.roundsBadge', { n: cmp.rounds }))}</span>` : ''}`;
+    } else {
+      kindBadges = `
+      <span class="kind-badge kind-translate">${esc(t('mine.kindTranslate'))}</span>
+      ${directionBadge(item.direction || '')}`;
+    }
+    badges.innerHTML = `${kindBadges}
+      <span class="badge">${esc(t('mine.versionBadge', { n: verNum }))}</span>
+      <span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span>
+      ${reviewBadgeHtml(item)}
+    `;
+
+    head.appendChild(titleRow);
+    head.appendChild(badges);
+    card.appendChild(head);
+
+    const sub = document.createElement('div');
+    sub.className = 'project-submeta';
+    const subParts = [];
+    if (item.hymn_no) subParts.push(`<span>${esc(t('mine.hymnNoLabel'))}：<strong>${esc(item.hymn_no)}</strong></span>`);
+    if (item.title_zh) subParts.push(`<span>${esc(item.title_zh)}</span>`);
+    if (item.title_en) subParts.push(`<span>${esc(item.title_en)}</span>`);
+    if (isCompose && cmp && cmp.first) subParts.push(`<span class="project-first-line">${esc(cmp.first)}</span>`);
+    subParts.push(`<span>${esc(t('mine.updatedAt', { time: formatLocalTime(item.updated_at) }))}</span>`);
+    sub.innerHTML = subParts.join('');
+    card.appendChild(sub);
+
+    // Public toggle
+    const pubWrap = document.createElement('div');
+    pubWrap.className = 'public-toggle-wrap';
+    const pubLbl = document.createElement('label');
+    pubLbl.className = 'public-toggle-label' + (isCloud ? '' : ' disabled');
+    const pubCb = document.createElement('input');
+    pubCb.type = 'checkbox';
+    pubCb.checked = Boolean(item.is_public);
+    pubCb.disabled = !isCloud;
+    pubLbl.appendChild(pubCb);
+    pubLbl.appendChild(document.createTextNode(' ' + t('trans.publicToggle')));
+    pubWrap.appendChild(pubLbl);
+    if (!isCloud) {
+      const hintSpan = document.createElement('span');
+      hintSpan.className = 'muted small';
+      hintSpan.textContent = `（${t('trans.publicLoginHint')}）`;
+      pubWrap.appendChild(hintSpan);
+    } else {
+      pubCb.addEventListener('change', async () => {
+        const nextPub = Boolean(pubCb.checked);
+        try {
+          const updated = await ACC.patchCloudMeta(id, { is_public: nextPub });
+          item.is_public = nextPub;
+          applyProjectReview(item, updated);
+          showBriefToast(toastForPublicChange(item, nextPub));
+          renderMine();
+        } catch (err) {
+          pubCb.checked = !nextPub;
+          showBriefToast(errMsg(err));
+        }
+      });
+    }
+    const reviewNote = reviewNoteHtml(item);
+    if (reviewNote) {
+      const noteEl = document.createElement('div');
+      noteEl.innerHTML = reviewNote;
+      card.appendChild(noteEl);
+    }
+    card.appendChild(pubWrap);
+
+    // Expandable metadata editor
+    const metaEditor = document.createElement('div');
+    metaEditor.className = 'project-meta-editor';
+    metaEditor.hidden = true;
+    metaEditor.innerHTML = `
+      <label>${esc(t('mine.hymnNoLabel'))}<input type="text" data-meta="hymn_no" value="${esc(item.hymn_no || '')}" placeholder="${esc(t('mine.hymnNoPlaceholder'))}"></label>
+      <label>${esc(t('mine.titleZhLabel'))}<input type="text" data-meta="title_zh" value="${esc(item.title_zh || '')}"></label>
+      <label>${esc(t('mine.titleEnLabel'))}<input type="text" data-meta="title_en" value="${esc(item.title_en || '')}"></label>
+      <div class="project-meta-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-save-meta="1">${esc(t('common.save'))}</button>
+      </div>
+    `;
+    const saveMetaBtn = metaEditor.querySelector('[data-save-meta]');
+    saveMetaBtn.addEventListener('click', async () => {
+      const patch = {
+        hymn_no: metaEditor.querySelector('[data-meta="hymn_no"]').value.trim(),
+        title_zh: metaEditor.querySelector('[data-meta="title_zh"]').value.trim(),
+        title_en: metaEditor.querySelector('[data-meta="title_en"]').value.trim()
+      };
+      saveMetaBtn.disabled = true;
+      try {
+        if (isCloud) await ACC.patchCloudMeta(id, patch);
+        else if (isCompose) HC.updateLocalMeta(cmp, patch);
+        else ACC.updateLocalMeta(id, patch);
+        Object.assign(item, patch);
+        showBriefToast(t('mine.metaSaved'));
         renderMine();
       } catch (err) {
-        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+        showBriefToast(errMsg(err));
+        saveMetaBtn.disabled = false;
       }
     });
+    card.appendChild(metaEditor);
+
+    async function resolveFullData() {
+      if (isCompose) return HC.snapshotFor(cmp);
+      if (!isCloud) return ACC.latestLocalData(item);
+      if (item.data) return item.data;
+      const full = await ACC.getCloud(id);
+      if (full && full.data) item.data = full.data;
+      return full && full.data ? full.data : null;
+    }
+    const currentTitle = () => item.title || fallbackTitle;
+
+    const actions = document.createElement('div');
+    actions.className = 'project-actions';
+
+    const mkBtn = (label, cls, handler) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-sm ' + cls;
+      b.textContent = label;
+      b.addEventListener('click', () => handler(b));
+      return b;
+    };
+    // 包一層：按下時停用按鈕、出錯顯示訊息
+    const guarded = (fn) => async (b) => {
+      b.disabled = true;
+      try { await fn(b); } catch (err) { showBriefToast(errMsg(err)); } finally { if (b.isConnected) b.disabled = false; }
+    };
+
+    actions.appendChild(mkBtn(t('mine.openBtn'), 'btn-primary', async (b) => {
+      b.disabled = true;
+      try {
+        if (isCompose) {
+          await HC.openEntry(cmp);
+          return;
+        }
+        const fullProj = isCloud ? await ACC.getCloud(id) : item;
+        const d = isCloud ? (fullProj && fullProj.data) : ACC.latestLocalData(item);
+        loadProjectIntoHome(fullProj || item, d || {}, isCloud);
+        location.hash = '#/';
+      } catch (err) {
+        showBriefToast(errMsg(err));
+        b.disabled = false;
+      }
+    }));
+
+    actions.appendChild(mkBtn(t('mine.versionsBtn'), 'btn-secondary', async () => {
+      openVersionsModal(item, isCloud, cmp);
+    }));
+
+    actions.appendChild(mkBtn(t('mine.metaBtn'), 'btn-secondary', () => {
+      metaEditor.hidden = !metaEditor.hidden;
+    }));
+
+    actions.appendChild(mkBtn(isFinal ? t('mine.unfinalizeBtn') : t('mine.finalizeBtn'), 'btn-secondary', async (b) => {
+      b.disabled = true;
+      const nextFinal = !isFinal;
+      try {
+        if (isCloud) await ACC.finalizeCloud(id, nextFinal);
+        else if (isCompose) HC.updateLocalMeta(cmp, { status: nextFinal ? 'final' : 'draft' });
+        else ACC.updateLocalMeta(id, { status: nextFinal ? 'final' : 'draft' });
+        showBriefToast(nextFinal ? t('mine.finalized') : t('mine.unfinalized'));
+        renderMine();
+      } catch (err) {
+        showBriefToast(errMsg(err));
+        b.disabled = false;
+      }
+    }));
+
+    if (isFinal) {
+      actions.appendChild(mkBtn(t('submit.btn'), 'btn-submit-tgbr', guarded(async () => {
+        const d = await resolveFullData();
+        if (isCompose) await handleSubmitComposeToTGBR(item, cmp, d);
+        else await handleSubmitToTGBR(item, d || {});
+      })));
+    }
+
+    actions.appendChild(mkBtn(t('mine.shareBtn'), 'btn-secondary', guarded(async () => {
+      const d = await resolveFullData();
+      let txt;
+      if (isCompose) {
+        txt = HC.lyricsOf(d, false, '');
+      } else {
+        const rounds = Array.isArray(d && d.rounds) ? d.rounds : [];
+        const latest = rounds.length ? rounds[rounds.length - 1] : null;
+        txt = latest && latest.result
+          ? buildDraftTextForResult(latest.result, latest.meta || {}, latest.edits || {})
+          : String(d && d.sourceText || '');
+      }
+      await shareOrCopyText(currentTitle(), txt);
+    })));
+
+    actions.appendChild(mkBtn(t('mine.copyBtn'), 'btn-secondary', guarded(async () => {
+      const d = await resolveFullData();
+      let txt;
+      if (isCompose) {
+        txt = HC.lyricsOf(d, true, currentTitle());
+      } else {
+        const rounds = Array.isArray(d && d.rounds) ? d.rounds : [];
+        const latest = rounds.length ? rounds[rounds.length - 1] : null;
+        txt = latest && latest.result
+          ? buildParallelTextForResult(latest.result, latest.meta || {}, latest.edits || {})
+          : String(d && d.sourceText || '');
+      }
+      const ok = await copyToClipboard(txt);
+      showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
+    })));
+
+    actions.appendChild(mkBtn(t('mine.shotBtn'), 'btn-secondary', guarded(async () => {
+      const d = await resolveFullData();
+      if (isCompose) await HC.screenshotOf(d, currentTitle());
+      else await downloadProjectScreenshot(currentTitle(), d || {});
+    })));
+
+    actions.appendChild(mkBtn(t('mine.deleteBtn'), 'btn-danger', async (b) => {
+      const titleName = currentTitle();
+      const confirmMsg = isCompose ? t('mine.deleteComposeConfirm', { title: titleName }) : t('mine.confirmDelete', { title: titleName });
+      if (!window.confirm(confirmMsg)) return;
+      b.disabled = true;
+      try {
+        if (isCompose) await HC.deleteEntry(cmp);
+        else if (isCloud) await ACC.deleteCloud(id);
+        else ACC.deleteLocal(id);
+        showBriefToast(t('mine.deleted', { title: titleName }));
+        renderMine();
+      } catch (err) {
+        showBriefToast(errMsg(err));
+        b.disabled = false;
+      }
+    }));
+
+    card.appendChild(actions);
     return card;
+  }
+
+  // 創作稿投稿：標明是創作，附類別、語言與作者
+  async function handleSubmitComposeToTGBR(project, cmp, snapshot) {
+    const HC = window.HymnCompose;
+    const p = project || {};
+    const title = p.title || (cmp && cmp.title) || t('mine.untitled');
+    const user = ACC ? ACC.getUser() : null;
+    const author = user ? ACC.displayName(user) : '';
+    const metaLines = [`${t('submit.metaKind')}：${t('submit.kindCompose')}`];
+    if (p.hymn_no) metaLines.push(`${t('submit.metaHymnNo')}：${p.hymn_no}`);
+    if (p.title_zh) metaLines.push(`${t('submit.metaTitleZh')}：${p.title_zh}`);
+    if (p.title_en) metaLines.push(`${t('submit.metaTitleEn')}：${p.title_en}`);
+    if (!p.title_zh && !p.title_en) metaLines.push(`${t('submit.metaTitle')}：${title}`);
+    if (cmp && cmp.category && HC) metaLines.push(`${t('submit.metaCategory')}：${HC.categoryName(cmp.category)}`);
+    metaLines.push(`${t('submit.metaLang')}：${cmp && cmp.lang === 'en' ? t('mine.composeLangEn') : t('mine.composeLangZh')}`);
+    if (author) metaLines.push(`${t('submit.metaAuthor')}：${author}`);
+    const lyrics = HC ? HC.lyricsOf(snapshot, true, title) : '';
+    const fullBody = metaLines.join('\n') + '\n\n' + lyrics;
+    const subject = `${t('submit.subjectPrefixCompose')}${title}`;
+    const toAddr = SUBMIT_EMAIL ? encodeURIComponent(SUBMIT_EMAIL) : '';
+    const ccParam = 'cc=' + encodeURIComponent('isaiah.overcomer@gmail.com');
+    const subjParam = 'subject=' + encodeURIComponent(subject);
+    const fullMailto = `mailto:${toAddr}?${ccParam}&${subjParam}&body=${encodeURIComponent(fullBody)}`;
+    if (fullMailto.length > 1800) {
+      await copyToClipboard(fullBody);
+      const shortMailto = `mailto:${toAddr}?${ccParam}&${subjParam}&body=${encodeURIComponent(t('submit.shortBody'))}`;
+      showBriefToast(SUBMIT_EMAIL ? t('submit.copiedToast') : t('submit.copiedAndBlankToast'));
+      window.location.href = shortMailto;
+    } else {
+      if (!SUBMIT_EMAIL) showBriefToast(t('submit.emailBlankHint'));
+      window.location.href = fullMailto;
+    }
   }
 
   async function renderMine() {
@@ -7703,18 +7989,32 @@
         composeEntries = items.filter((x) => String(x.client_id || '').startsWith('cmp-')).map((x) => {
           const lid = String(x.client_id).slice(4);
           const local = localCompose.find((l) => l.id === lid || l.cloud_id === x.id) || {};
-          return { kind: 'compose', id: lid, cloud_id: x.id, title: x.title || local.title, category: local.category, lang: local.lang || (x.direction === 'en->zh' ? 'en' : 'zh'), rounds: local.rounds, first: local.first, updated_at: x.updated_at, version: x.version };
+          const compose = { kind: 'compose', id: lid, cloud_id: x.id, title: x.title || local.title, category: local.category, lang: x.lang || local.lang || (x.direction === 'en->zh' ? 'en' : 'zh'), rounds: local.rounds, first: local.first };
+          return { item: x, compose };
         });
         items = items.filter((x) => !String(x.client_id || '').startsWith('cmp-'));
       } else {
-        composeEntries = localCompose.map((l) => Object.assign({ kind: 'compose' }, l));
+        composeEntries = localCompose.map((l) => ({
+          item: {
+            client_id: 'cmp-' + l.id,
+            title: l.title,
+            status: l.status,
+            version: l.version,
+            hymn_no: l.hymn_no,
+            title_zh: l.title_zh,
+            title_en: l.title_en,
+            updated_at: l.updated_at,
+            is_public: false
+          },
+          compose: Object.assign({ kind: 'compose' }, l)
+        }));
       }
     }
     const timeOf = (v) => (typeof v === 'number' ? v : (Date.parse(v) || Number(v) || 0));
 
     if (items !== null) {
       const entries = items.map((it) => ({ kind: 'translate', item: it, at: timeOf(it.updated_at) }))
-        .concat(composeEntries.map((c) => ({ kind: 'compose', item: c, at: timeOf(c.updated_at) })))
+        .concat(composeEntries.map((c) => ({ kind: 'compose', item: c.item, compose: c.compose, at: timeOf(c.item.updated_at) })))
         .sort((a, b) => b.at - a.at);
       if (!entries.length) {
         listBox.innerHTML = `
@@ -7728,286 +8028,7 @@
         listEl.className = 'project-list';
 
         for (const entry of entries) {
-          if (entry.kind === 'compose') {
-            listEl.appendChild(buildComposeCard(entry.item, loggedIn));
-            continue;
-          }
-          const item = entry.item;
-          const isCloud = loggedIn;
-          const id = isCloud ? item.id : item.client_id;
-          const localData = isCloud ? null : ACC.latestLocalData(item);
-          const fallbackTitle = deriveProjectTitle(localData && localData.sourceText, item.title, item);
-          const isFinal = item.status === 'final';
-          const verNum = Number(item.version) || (item.versions ? item.versions.length : 1);
-
-          const card = document.createElement('article');
-          card.className = 'project-card';
-
-          const head = document.createElement('div');
-          head.className = 'project-card-head';
-
-          const titleRow = document.createElement('div');
-          titleRow.className = 'project-title-row';
-          const titleInput = document.createElement('input');
-          titleInput.type = 'text';
-          titleInput.className = 'project-title-input';
-          titleInput.value = item.title || fallbackTitle;
-          titleInput.placeholder = t('mine.renamePlaceholder');
-          titleInput.setAttribute('aria-label', t('mine.renamePlaceholder'));
-          let savedTitle = titleInput.value;
-          async function commitRename() {
-            const next = titleInput.value.trim();
-            if (!next || next === savedTitle) {
-              titleInput.value = savedTitle;
-              return;
-            }
-            try {
-              if (isCloud) await ACC.patchCloudMeta(id, { title: next });
-              else ACC.updateLocalMeta(id, { title: next });
-              savedTitle = next;
-              item.title = next;
-              showBriefToast(t('mine.renameSaved'));
-            } catch (err) {
-              titleInput.value = savedTitle;
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-            }
-          }
-          titleInput.addEventListener('blur', commitRename);
-          titleInput.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Enter') { ev.preventDefault(); titleInput.blur(); }
-          });
-          titleRow.appendChild(titleInput);
-
-          const badges = document.createElement('div');
-          badges.className = 'project-badges';
-          badges.innerHTML = `
-            <span class="kind-badge kind-translate">${esc(t('mine.kindTranslate'))}</span>
-            ${directionBadge(item.direction || '')}
-            <span class="badge">${esc(t('mine.versionBadge', { n: verNum }))}</span>
-            <span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span>
-            ${reviewBadgeHtml(item)}
-          `;
-
-          head.appendChild(titleRow);
-          head.appendChild(badges);
-          card.appendChild(head);
-
-          const sub = document.createElement('div');
-          sub.className = 'project-submeta';
-          const subParts = [];
-          if (item.hymn_no) subParts.push(`<span>${esc(t('mine.hymnNoLabel'))}：<strong>${esc(item.hymn_no)}</strong></span>`);
-          if (item.title_zh) subParts.push(`<span>${esc(item.title_zh)}</span>`);
-          if (item.title_en) subParts.push(`<span>${esc(item.title_en)}</span>`);
-          subParts.push(`<span>${esc(t('mine.updatedAt', { time: formatLocalTime(item.updated_at) }))}</span>`);
-          sub.innerHTML = subParts.join('');
-          card.appendChild(sub);
-
-          // Public toggle
-          const pubWrap = document.createElement('div');
-          pubWrap.className = 'public-toggle-wrap';
-          const pubLbl = document.createElement('label');
-          pubLbl.className = 'public-toggle-label' + (isCloud ? '' : ' disabled');
-          const pubCb = document.createElement('input');
-          pubCb.type = 'checkbox';
-          pubCb.checked = Boolean(item.is_public);
-          pubCb.disabled = !isCloud;
-          pubLbl.appendChild(pubCb);
-          pubLbl.appendChild(document.createTextNode(' ' + t('trans.publicToggle')));
-          pubWrap.appendChild(pubLbl);
-          if (!isCloud) {
-            const hintSpan = document.createElement('span');
-            hintSpan.className = 'muted small';
-            hintSpan.textContent = `（${t('trans.publicLoginHint')}）`;
-            pubWrap.appendChild(hintSpan);
-          } else {
-            pubCb.addEventListener('change', async () => {
-              const nextPub = Boolean(pubCb.checked);
-              try {
-                const updated = await ACC.patchCloudMeta(id, { is_public: nextPub });
-                item.is_public = nextPub;
-                applyProjectReview(item, updated);
-                showBriefToast(toastForPublicChange(item, nextPub));
-                renderMine();
-              } catch (err) {
-                pubCb.checked = !nextPub;
-                showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-              }
-            });
-          }
-          const reviewNote = reviewNoteHtml(item);
-          if (reviewNote) {
-            const noteEl = document.createElement('div');
-            noteEl.innerHTML = reviewNote;
-            card.appendChild(noteEl);
-          }
-          card.appendChild(pubWrap);
-
-          // Expandable metadata editor
-          const metaEditor = document.createElement('div');
-          metaEditor.className = 'project-meta-editor';
-          metaEditor.hidden = true;
-          metaEditor.innerHTML = `
-            <label>${esc(t('mine.hymnNoLabel'))}<input type="text" data-meta="hymn_no" value="${esc(item.hymn_no || '')}" placeholder="${esc(t('mine.hymnNoPlaceholder'))}"></label>
-            <label>${esc(t('mine.titleZhLabel'))}<input type="text" data-meta="title_zh" value="${esc(item.title_zh || '')}"></label>
-            <label>${esc(t('mine.titleEnLabel'))}<input type="text" data-meta="title_en" value="${esc(item.title_en || '')}"></label>
-            <div class="project-meta-actions">
-              <button type="button" class="btn btn-primary btn-sm" data-save-meta="1">${esc(t('common.save'))}</button>
-            </div>
-          `;
-          const saveMetaBtn = metaEditor.querySelector('[data-save-meta]');
-          saveMetaBtn.addEventListener('click', async () => {
-            const patch = {
-              hymn_no: metaEditor.querySelector('[data-meta="hymn_no"]').value.trim(),
-              title_zh: metaEditor.querySelector('[data-meta="title_zh"]').value.trim(),
-              title_en: metaEditor.querySelector('[data-meta="title_en"]').value.trim()
-            };
-            saveMetaBtn.disabled = true;
-            try {
-              if (isCloud) await ACC.patchCloudMeta(id, patch);
-              else ACC.updateLocalMeta(id, patch);
-              Object.assign(item, patch);
-              showBriefToast(t('mine.metaSaved'));
-              renderMine();
-            } catch (err) {
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-              saveMetaBtn.disabled = false;
-            }
-          });
-          card.appendChild(metaEditor);
-
-          async function resolveFullData() {
-            if (!isCloud) return ACC.latestLocalData(item);
-            if (item.data) return item.data;
-            const full = await ACC.getCloud(id);
-            if (full && full.data) item.data = full.data;
-            return full && full.data ? full.data : null;
-          }
-
-          const actions = document.createElement('div');
-          actions.className = 'project-actions';
-
-          const mkBtn = (label, cls, handler) => {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'btn btn-sm ' + cls;
-            b.textContent = label;
-            b.addEventListener('click', () => handler(b));
-            return b;
-          };
-
-          actions.appendChild(mkBtn(t('mine.openBtn'), 'btn-primary', async (b) => {
-            b.disabled = true;
-            try {
-              const fullProj = isCloud ? await ACC.getCloud(id) : item;
-              const d = isCloud ? (fullProj && fullProj.data) : ACC.latestLocalData(item);
-              loadProjectIntoHome(fullProj || item, d || {}, isCloud);
-              location.hash = '#/';
-            } catch (err) {
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-              b.disabled = false;
-            }
-          }));
-
-          actions.appendChild(mkBtn(t('mine.versionsBtn'), 'btn-secondary', async () => {
-            openVersionsModal(item, isCloud);
-          }));
-
-          actions.appendChild(mkBtn(t('mine.metaBtn'), 'btn-secondary', () => {
-            metaEditor.hidden = !metaEditor.hidden;
-          }));
-
-          actions.appendChild(mkBtn(isFinal ? t('mine.unfinalizeBtn') : t('mine.finalizeBtn'), 'btn-secondary', async (b) => {
-            b.disabled = true;
-            const nextFinal = !isFinal;
-            try {
-              if (isCloud) await ACC.finalizeCloud(id, nextFinal);
-              else ACC.updateLocalMeta(id, { status: nextFinal ? 'final' : 'draft' });
-              showBriefToast(nextFinal ? t('mine.finalized') : t('mine.unfinalized'));
-              renderMine();
-            } catch (err) {
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-              b.disabled = false;
-            }
-          }));
-
-          if (isFinal) {
-            actions.appendChild(mkBtn(t('submit.btn'), 'btn-submit-tgbr', async (b) => {
-              b.disabled = true;
-              try {
-                const d = await resolveFullData();
-                await handleSubmitToTGBR(item, d || {});
-              } catch (err) {
-                showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-              } finally {
-                b.disabled = false;
-              }
-            }));
-          }
-
-          actions.appendChild(mkBtn(t('mine.shareBtn'), 'btn-secondary', async (b) => {
-            b.disabled = true;
-            try {
-              const d = await resolveFullData();
-              const rounds = Array.isArray(d && d.rounds) ? d.rounds : [];
-              const latest = rounds.length ? rounds[rounds.length - 1] : null;
-              const txt = latest && latest.result
-                ? buildDraftTextForResult(latest.result, latest.meta || {}, latest.edits || {})
-                : String(d && d.sourceText || '');
-              await shareOrCopyText(item.title || fallbackTitle, txt);
-            } catch (err) {
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-            } finally {
-              b.disabled = false;
-            }
-          }));
-
-          actions.appendChild(mkBtn(t('mine.copyBtn'), 'btn-secondary', async (b) => {
-            b.disabled = true;
-            try {
-              const d = await resolveFullData();
-              const rounds = Array.isArray(d && d.rounds) ? d.rounds : [];
-              const latest = rounds.length ? rounds[rounds.length - 1] : null;
-              const txt = latest && latest.result
-                ? buildParallelTextForResult(latest.result, latest.meta || {}, latest.edits || {})
-                : String(d && d.sourceText || '');
-              const ok = await copyToClipboard(txt);
-              showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
-            } catch (err) {
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-            } finally {
-              b.disabled = false;
-            }
-          }));
-
-          actions.appendChild(mkBtn(t('mine.shotBtn'), 'btn-secondary', async (b) => {
-            b.disabled = true;
-            try {
-              const d = await resolveFullData();
-              await downloadProjectScreenshot(item.title || fallbackTitle, d || {});
-            } catch (err) {
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-            } finally {
-              b.disabled = false;
-            }
-          }));
-
-          actions.appendChild(mkBtn(t('mine.deleteBtn'), 'btn-danger', async (b) => {
-            const titleName = item.title || fallbackTitle;
-            if (!window.confirm(t('mine.confirmDelete', { title: titleName }))) return;
-            b.disabled = true;
-            try {
-              if (isCloud) await ACC.deleteCloud(id);
-              else ACC.deleteLocal(id);
-              showBriefToast(t('mine.deleted', { title: titleName }));
-              renderMine();
-            } catch (err) {
-              showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
-              b.disabled = false;
-            }
-          }));
-
-          card.appendChild(actions);
-          listEl.appendChild(card);
+          listEl.appendChild(buildMineCard(entry, loggedIn));
         }
 
         listBox.textContent = '';
@@ -8126,7 +8147,9 @@
     }
   }
 
-  async function openVersionsModal(project, isCloud) {
+  async function openVersionsModal(project, isCloud, compose) {
+    const HC = window.HymnCompose;
+    const isCompose = Boolean(compose && HC);
     const id = isCloud ? project.id : project.client_id;
     const title = project.title || t('mine.untitled');
     const bodyEl = document.createElement('div');
@@ -8141,7 +8164,7 @@
     try {
       versions = isCloud
         ? await ACC.versionsCloud(id)
-        : (project.versions || []).slice().reverse();
+        : (isCompose ? HC.localVersions(compose) : (project.versions || [])).slice().reverse();
     } catch (err) {
       bodyEl.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
       return;
@@ -8175,7 +8198,7 @@
         previewBox.innerHTML = `<div class="loading">${esc(t('common.loading'))}</div>`;
         try {
           const fullV = isCloud ? await ACC.versionCloud(id, vNum) : v;
-          const d = fullV && fullV.data ? fullV.data : null;
+          const d = fullV && fullV.data ? fullV.data : (fullV && fullV.snapshot ? fullV.snapshot : null);
           const rounds = d && Array.isArray(d.rounds) ? d.rounds : [];
           const latest = rounds.length ? rounds[rounds.length - 1] : null;
           previewBox.textContent = '';
@@ -8184,7 +8207,9 @@
           h3.style.fontSize = '0.96rem';
           h3.textContent = t('mine.versionPreviewTitle', { v: vNum });
           previewBox.appendChild(h3);
-          if (latest && latest.result) {
+          if (isCompose) {
+            previewBox.appendChild(HC.readOnlyEl(d));
+          } else if (latest && latest.result) {
             previewBox.appendChild(renderReadOnlyLinesEl(latest.result, latest.meta || {}, latest.edits || {}));
           } else {
             const pre = document.createElement('pre');
@@ -8204,8 +8229,14 @@
         if (!window.confirm(t('mine.confirmRestore', { v: vNum }))) return;
         restoreBtn.disabled = true;
         try {
-          if (isCloud) await ACC.restoreCloud(id, vNum);
-          else ACC.restoreLocal(id, vNum, t('mine.restoreVersionBtn') + ' v' + vNum);
+          if (isCloud) {
+            await ACC.restoreCloud(id, vNum);
+            if (isCompose) await HC.afterCloudRestore(compose);
+          } else if (isCompose) {
+            HC.restoreLocalVersion(compose, vNum);
+          } else {
+            ACC.restoreLocal(id, vNum, t('mine.restoreVersionBtn') + ' v' + vNum);
+          }
           modal.close();
           showBriefToast(t('mine.restoredVersion', { v: vNum }));
           renderMine();
@@ -8229,7 +8260,15 @@
 
   /* ---------- Feature 7: Public Hymns (#/public & #/public/:id) ---------- */
 
-  const publicFilterState = { q: '', direction: '', status: '', sort: 'updated', page: 1 };
+  const publicFilterState = { q: '', kind: '', direction: '', status: '', sort: 'updated', page: 1 };
+
+  // 公開區「種類／方向」欄：翻譯顯示方向，創作顯示創作語言
+  function publicKindBadge(it) {
+    if (it && it.kind === 'compose') {
+      return `<span class="kind-badge kind-compose">${esc(t('mine.kindCompose'))}</span> <span class="badge">${esc(it.lang === 'en' ? t('mine.composeLangEn') : t('mine.composeLangZh'))}</span>`;
+    }
+    return directionBadge((it && it.direction) || '');
+  }
 
   async function renderPublicList() {
     setTitle(t('public.pageTitle'));
@@ -8245,6 +8284,14 @@
           <div class="filter-field">
             <label for="pub-q">${esc(t('public.searchLabel'))}</label>
             <input id="pub-q" type="text" value="${esc(publicFilterState.q)}" placeholder="${esc(t('public.searchPlaceholder'))}">
+          </div>
+          <div class="filter-field">
+            <label for="pub-kind">${esc(t('public.kindLabel'))}</label>
+            <select id="pub-kind">
+              <option value="">${esc(t('common.all'))}</option>
+              <option value="translate"${publicFilterState.kind === 'translate' ? ' selected' : ''}>${esc(t('mine.kindTranslate'))}</option>
+              <option value="compose"${publicFilterState.kind === 'compose' ? ' selected' : ''}>${esc(t('mine.kindCompose'))}</option>
+            </select>
           </div>
           <div class="filter-field">
             <label for="pub-dir">${esc(t('public.dirLabel'))}</label>
@@ -8277,6 +8324,7 @@
     `;
 
     const qEl = document.getElementById('pub-q');
+    const kindEl = document.getElementById('pub-kind');
     const dirEl = document.getElementById('pub-dir');
     const stEl = document.getElementById('pub-status');
     const sortEl = document.getElementById('pub-sort');
@@ -8324,7 +8372,7 @@
           html += '<tr>';
           html += `<td data-label="${esc(t('public.colHymnNo'))}">${esc(it.hymn_no || '—')}</td>`;
           html += `<td class="public-cell-title" data-label="${esc(t('public.colTitle'))}"><a class="public-title-link" href="#/public/${esc(encodeURIComponent(it.id))}">${esc(mainTitle)}</a>${subTitle ? `<span class="public-sub-title">${esc(subTitle)}</span>` : ''}</td>`;
-          html += `<td data-label="${esc(t('public.colDir'))}">${directionBadge(it.direction || '')}</td>`;
+          html += `<td data-label="${esc(t('public.colDir'))}">${publicKindBadge(it)}</td>`;
           html += `<td data-label="${esc(t('public.colTranslator'))}"><span class="translator-cell"><span>${esc(trName)}</span>${canMsg ? `<button type="button" class="envelope-btn" data-msg-uid="${esc(trId)}" data-msg-name="${esc(trName)}" data-msg-pid="${esc(it.id)}" data-msg-ptitle="${esc(mainTitle)}" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span></td>`;
           html += `<td data-label="${esc(t('public.colStatus'))}"><span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span></td>`;
           html += `<td data-label="${esc(t('public.colVersion'))}">${esc(t('mine.versionBadge', { n: Number(it.version) || 1 }))}</td>`;
@@ -8374,12 +8422,14 @@
       debounceTimer = setTimeout(fetchAndRender, 260);
     });
     const onFilterChange = () => {
-      publicFilterState.direction = dirEl.value;
+      publicFilterState.kind = kindEl.value;
+      publicFilterState.direction = kindEl.value === 'compose' ? '' : dirEl.value;
       publicFilterState.status = stEl.value;
       publicFilterState.sort = sortEl.value;
       publicFilterState.page = 1;
       fetchAndRender();
     };
+    kindEl.addEventListener('change', onFilterChange);
     dirEl.addEventListener('change', onFilterChange);
     stEl.addEventListener('change', onFilterChange);
     sortEl.addEventListener('change', onFilterChange);
@@ -8417,6 +8467,8 @@
     const canMsg = Boolean(trId && (!me || String(me.id) !== trId));
     const isFinal = proj.status === 'final';
     const d = proj.data || {};
+    const HC = window.HymnCompose;
+    const isCompose = Boolean((proj.kind === 'compose' || d.kind === 'compose') && HC);
     const rounds = Array.isArray(d.rounds) ? d.rounds : [];
     const latest = rounds.length ? rounds[rounds.length - 1] : null;
 
@@ -8430,13 +8482,13 @@
             ${subTitle ? `<p class="muted" style="margin:0.15rem 0 0">${esc(subTitle)}</p>` : ''}
           </div>
           <div class="project-badges">
-            ${directionBadge(proj.direction || d.direction || '')}
+            ${isCompose ? publicKindBadge(Object.assign({ lang: d.lang }, proj)) : directionBadge(proj.direction || d.direction || '')}
             <span class="badge">${esc(t('mine.versionBadge', { n: Number(proj.version) || 1 }))}</span>
             <span class="status-badge ${isFinal ? 'status-final' : 'status-draft'}">${esc(isFinal ? t('mine.statusFinal') : t('mine.statusDraft'))}</span>
           </div>
         </div>
         <div class="project-submeta" style="margin:0.55rem 0 0.9rem">
-          <span class="translator-cell">${esc(t('public.colTranslator'))}：<strong>${esc(trName)}</strong>${canMsg ? ` <button type="button" class="envelope-btn" id="pub-detail-msg" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span>
+          <span class="translator-cell">${esc(isCompose ? t('public.colAuthor') : t('public.translatorLabel'))}：<strong>${esc(trName)}</strong>${canMsg ? ` <button type="button" class="envelope-btn" id="pub-detail-msg" title="${esc(t('public.messageBtn'))}" aria-label="${esc(t('public.messageBtn'))}">${envelopeSvg()}</button>` : ''}</span>
           <span>${esc(t('mine.updatedAt', { time: formatLocalTime(proj.updated_at) }))}</span>
         </div>
         <div id="pub-detail-body"></div>
@@ -8445,14 +8497,16 @@
           <button type="button" class="btn btn-secondary btn-sm" id="pub-shot">${esc(t('mine.shotBtn'))}</button>
           <button type="button" class="btn btn-secondary btn-sm" id="pub-share">${esc(t('mine.shareBtn'))}</button>
           <a class="btn btn-secondary btn-sm" href="#/forum?project_id=${esc(encodeURIComponent(proj.id))}">${esc(t('public.discussBtn'))}${proj.discussion_count ? ` (${fmtNum(proj.discussion_count)})` : ''}</a>
-          ${canMsg ? `<button type="button" class="btn btn-secondary btn-sm" id="pub-msg-btn">${esc(t('public.messageBtn'))}</button>` : ''}
+          ${canMsg ? `<button type="button" class="btn btn-secondary btn-sm" id="pub-msg-btn">${esc(isCompose ? t('public.messageAuthorBtn') : t('public.messageBtn'))}</button>` : ''}
           <button type="button" class="btn btn-secondary btn-sm" id="pub-report">${esc(t('public.reportBtn'))}</button>
         </div>
       </section>
     `;
 
     const bodyBox = document.getElementById('pub-detail-body');
-    if (latest && latest.result) {
+    if (isCompose) {
+      bodyBox.appendChild(HC.readOnlyEl(d));
+    } else if (latest && latest.result) {
       bodyBox.appendChild(renderReadOnlyLinesEl(latest.result, latest.meta || { direction: proj.direction }, latest.edits || {}));
     } else if (d.sourceText) {
       const pre = document.createElement('pre');
@@ -8467,19 +8521,25 @@
     if (msgBtn) msgBtn.addEventListener('click', triggerMsg);
 
     document.getElementById('pub-copy').addEventListener('click', async () => {
-      const txt = latest && latest.result
+      const txt = isCompose ? HC.lyricsOf(d, true, mainTitle) : latest && latest.result
         ? buildParallelTextForResult(latest.result, latest.meta || { direction: proj.direction }, latest.edits || {})
         : String(d.sourceText || '');
       const ok = await copyToClipboard(txt);
       showBriefToast(ok ? t('common.copied') : t('common.copyFailed'));
     });
 
-    document.getElementById('pub-shot').addEventListener('click', () => {
-      downloadProjectScreenshot(mainTitle, d);
+    document.getElementById('pub-shot').addEventListener('click', async () => {
+      if (!isCompose) {
+        downloadProjectScreenshot(mainTitle, d);
+        return;
+      }
+      try { await HC.screenshotOf(d, mainTitle); } catch (err) {
+        showBriefToast(t('common.error', { msg: err && err.message ? err.message : String(err) }));
+      }
     });
 
     document.getElementById('pub-share').addEventListener('click', () => {
-      const txt = latest && latest.result
+      const txt = isCompose ? HC.lyricsOf(d, false, '') : latest && latest.result
         ? buildDraftTextForResult(latest.result, latest.meta || { direction: proj.direction }, latest.edits || {})
         : String(d.sourceText || '');
       shareOrCopyText(mainTitle, txt);
