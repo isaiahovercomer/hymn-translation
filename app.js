@@ -4161,6 +4161,7 @@
           </div>
         </div>
 
+        <div class="model-picker" id="model-picker-translate" data-task="translate"></div>
         <p class="tool-hint" id="trans-hint">${esc(t('home.hintEmpty'))}</p>
         <div class="source-preview" id="source-preview" hidden></div>
 
@@ -4210,6 +4211,7 @@
       </section>
     `;
     bindLocalBanner(appEl);
+    if (window.HymnModelPicker) window.HymnModelPicker.mount(document.getElementById('model-picker-translate'), 'translate');
     hydrateCorpusStats(document.getElementById('corpus-stats'));
     if (window.HymnAdmin && typeof window.HymnAdmin.mountHomeAnnouncements === 'function') {
       window.HymnAdmin.mountHomeAnnouncements(document.getElementById('home-announcements'));
@@ -4609,6 +4611,10 @@
           candidates
         };
         if (counts.values) payload.counts = counts.values;
+        if (window.HymnModelPicker) {
+          const mc = window.HymnModelPicker.choice('translate');
+          if (mc) payload.model_choice = mc;
+        }
 
         if (isRetranslate && transSession.rounds.length) {
           const curRound = transSession.rounds[transSession.activeIdx] || transSession.rounds[transSession.rounds.length - 1];
@@ -4781,6 +4787,7 @@
 
         const elapsed = ((Date.now() - started) / 1000).toFixed(1);
         status.textContent = t('home.statusDone', { round: transSession.activeIdx + 1, lines: data.lines.length, sec: elapsed });
+        if (window.HymnModelPicker) window.HymnModelPicker.refresh('translate');
         await renderActiveRound();
         const resultEl = document.getElementById('trans-result');
         if (resultEl) resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });

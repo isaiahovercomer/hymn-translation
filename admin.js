@@ -282,6 +282,12 @@
 
   async function renderAi(panel) {
     const data = await api()('/llm');
+    const optionRowHtml = (o) => `<div class="admin-ai-row admin-ai-option">
+        <label>${esc(t('admin.aiProvider'))}<select data-opt="provider">${(data.providers || []).map((p) => `<option value="${esc(p.id)}"${p.id === (o && o.provider) ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
+        <label class="grow">${esc(t('admin.aiModel'))}<input type="text" data-opt="model" value="${esc((o && o.model) || '')}" list="ai-models-translate" autocomplete="off"></label>
+        <label class="grow">${esc(t('admin.aiOptionLabel'))}<input type="text" data-opt="label" maxlength="40" value="${esc((o && o.label) || '')}" placeholder="${esc(t('admin.aiOptionLabelPh'))}"></label>
+        <button type="button" class="btn btn-secondary btn-sm" data-opt-remove>×</button>
+      </div>`;
     const st = data.settings || {};
     const keys = data.keys || {};
     const providers = Array.isArray(data.providers) ? data.providers : [];
@@ -326,6 +332,13 @@
       <label class="admin-ai-toggle"><input type="checkbox" id="ai-enabled"${st.enabled ? ' checked' : ''}> ${esc(t('admin.aiEnabled'))}</label>
       ${routeHtml('translate', t('admin.aiTranslate'))}
       ${routeHtml('compose', t('admin.aiCompose'))}
+      <h3 class="admin-subhead">${esc(t('admin.aiOptions'))}</h3>
+      <p class="muted small">${esc(t('admin.aiOptionsHint'))}</p>
+      <div id="ai-options">${(st.options || []).map(optionRowHtml).join('')}</div>
+      <button type="button" class="btn btn-secondary btn-sm" id="ai-add-option">${esc(t('admin.aiAddOption'))}</button>
+      <div class="admin-ai-row">
+        <label>${esc(t('admin.aiUserCap'))}<input type="number" id="ai-user-cap" min="0" max="10000" step="1" value="${esc(String(st.user_daily_cap != null ? st.user_daily_cap : 10))}"></label>
+      </div>
       <div class="admin-ai-row">
         <label>${esc(t('admin.aiCap'))}<input type="number" id="ai-cap" min="0" max="100000" step="1" value="${esc(String(st.paid_daily_cap != null ? st.paid_daily_cap : 100))}"></label>
         <span class="muted small">${esc(t('admin.aiUsedToday', { n: data.paid_today || 0 }))}</span>
@@ -404,6 +417,17 @@
       });
     });
 
+    const optBox = document.getElementById('ai-options');
+    const bindOptRemove = () => optBox.querySelectorAll('[data-opt-remove]').forEach((b) => {
+      b.onclick = () => b.closest('.admin-ai-option').remove();
+    });
+    bindOptRemove();
+    document.getElementById('ai-add-option').addEventListener('click', () => {
+      if (optBox.querySelectorAll('.admin-ai-option').length >= 10) return;
+      optBox.insertAdjacentHTML('beforeend', optionRowHtml(null));
+      bindOptRemove();
+    });
+
     document.getElementById('ai-save').addEventListener('click', async (ev) => {
       const btn = ev.currentTarget;
       const outEl = document.getElementById('ai-save-out');
@@ -419,7 +443,13 @@
             enabled: document.getElementById('ai-enabled').checked,
             translate: route('translate'),
             compose: route('compose'),
-            paid_daily_cap: Number(document.getElementById('ai-cap').value || 0)
+            paid_daily_cap: Number(document.getElementById('ai-cap').value || 0),
+            user_daily_cap: Number(document.getElementById('ai-user-cap').value || 0),
+            options: Array.from(optBox.querySelectorAll('.admin-ai-option')).map((row) => ({
+              provider: row.querySelector('[data-opt="provider"]').value,
+              model: row.querySelector('[data-opt="model"]').value.trim(),
+              label: row.querySelector('[data-opt="label"]').value.trim()
+            })).filter((o) => o.model)
           }
         });
         outEl.textContent = t('admin.aiSaved');

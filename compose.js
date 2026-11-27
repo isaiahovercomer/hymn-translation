@@ -837,6 +837,7 @@
             <input id="cmp-title" type="text" data-field="title" value="${esc(f.title)}" maxlength="60">
           </div>
         </div>
+        <div class="model-picker" id="model-picker-compose" data-task="compose"></div>
         <div class="notice-box offline-notice" id="cmp-offline" role="status" hidden>${esc(tc('offline'))}</div>
         <div class="tool-actions">
           <button type="button" class="btn btn-primary" id="cmp-generate">${esc(tc('generate'))}</button>
@@ -852,6 +853,7 @@
     `;
 
     bindForm();
+    if (window.HymnModelPicker) window.HymnModelPicker.mount(document.getElementById('model-picker-compose'), 'compose');
     renderResult();
     renderHistory();
     syncOffline();
@@ -1220,6 +1222,10 @@
       ref_text: refText.trim().slice(0, 4000),
       structure
     };
+    if (window.HymnModelPicker) {
+      const mc = window.HymnModelPicker.choice('compose');
+      if (mc) payload.model_choice = mc;
+    }
     if (!payload.passages.length && !payload.theme && !payload.truth_text && !payload.truth_hymns.length && !payload.names.length) {
       throw new Error(tc('errNoBasis'));
     }
@@ -1305,6 +1311,7 @@
       autoSaveHistory();
       const sec = ((Date.now() - started) / 1000).toFixed(1);
       setStatus(esc(tc('done', { n, lines: data.lines.length, sec })));
+      if (window.HymnModelPicker) window.HymnModelPicker.refresh('compose');
       renderResult();
       renderHistory();
       const el = $('cmp-result');
