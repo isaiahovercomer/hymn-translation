@@ -5318,3 +5318,8 @@ html.has-install-banner body { padding-bottom: 5rem; }
 .install-steps { margin: 0.3rem 0 0.8rem; padding-left: 1.3rem; line-height: 1.9; }
 .ins-ico { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; font-size: 0.85em; }
 .install-banner .btn { white-space: nowrap; flex: 0 0 auto; }
+
+#cmp-result { scroll-margin-top: 150px; }
+.cmp-result-title { margin-top: 0.2rem; }
+.cmp-legend { text-align: center; margin: 0 0 0.4rem; }
+.cmp-actions { margin-top: 0.9rem; }

@@ -110,6 +110,17 @@
       resolving: '正在整理經節與參照詩歌…',
       versesCount: '{n} 節',
       tuneCounts: '曲調每行：{counts}',
+      resultTitle: '初稿結果',
+      legend: '每行右邊：字數／曲調要求（紅色＝不合）、經文出處、🔓 鎖定。標底色的字是名字或圈選處。',
+      editDone: '完成編輯',
+      saveEdits: '儲存編輯',
+      editsSaved: '已儲存編輯，並存到我的創作稿',
+      editHint: '直接點任一行修改，按 Enter 換到完成；字數會即時重算，綠色底線是你改過的行。',
+      markHint: '選取要改的字詞，再按出現的「圈選」；點行號可以圈整行，點已圈選的字可以取消。',
+      markThis: '圈選',
+      reviseHint: '圈選要改的地方、鎖定滿意的行、或直接編輯後，按「產生第 {n} 輪」。',
+      roundsAria: '輪次',
+      shot: '存成圖片',
       roundLabel: '第 {n} 輪',
       stanzaLabel: '第 {n} 節',
       chorus: '副歌',
@@ -121,9 +132,9 @@
       scriptureFixed: '這次沒有取得合適的斷行安排，已依字數用原文自動斷行（請自行調整斷行與反覆，或再產生一次）',
       repeatTag: '反覆',
       markMode: '圈選',
-      markModeOn: '圈選中（選取文字即圈選）',
+      markModeOn: '圈選中（按這裏結束）',
       editMode: '編輯',
-      editModeOn: '編輯中',
+      editModeOn: '完成編輯',
       lockHint: '鎖定這一行（下一輪不改）',
       unlockHint: '解除鎖定',
       marksTitle: '圈選要改的地方',
@@ -247,6 +258,17 @@
       resolving: 'Looking up verses and reference hymns…',
       versesCount: '{n} vv.',
       tuneCounts: 'Tune line counts: {counts}',
+      resultTitle: 'Draft',
+      legend: 'Right of each line: count / tune target (red = off), Scripture basis, 🔓 lock. Highlighted characters are names or marked text.',
+      editDone: 'Done editing',
+      saveEdits: 'Save edits',
+      editsSaved: 'Edits saved to My compositions',
+      editHint: 'Tap any line to change it; press Enter to finish. Counts update live; a green underline marks lines you changed.',
+      markHint: 'Select the words to change, then tap the "Mark" button that appears; tap a line number to mark the whole line, or tap marked text to unmark it.',
+      markThis: 'Mark',
+      reviseHint: 'Mark what to change, lock lines you like, or edit directly, then tap "Compose round {n}".',
+      roundsAria: 'Rounds',
+      shot: 'Save image',
       roundLabel: 'Round {n}',
       stanzaLabel: 'Stanza {n}',
       chorus: 'Chorus',
@@ -258,7 +280,7 @@
       scriptureFixed: 'No usable arrangement came back, so the verses were split by length (adjust breaks and repeats yourself, or compose again).',
       repeatTag: 'repeat',
       markMode: 'Mark',
-      markModeOn: 'Marking (select text to mark)',
+      markModeOn: 'Marking (tap to stop)',
       editMode: 'Edit',
       editModeOn: 'Editing',
       lockHint: 'Lock this line (keep it next round)',
@@ -1396,7 +1418,6 @@
     const lang = res.lang || state.form.lang;
     const unit = lang === 'zh' ? tc('countUnitZh') : tc('countUnitEn');
     const isLatest = state.activeIdx === state.rounds.length - 1;
-    const tabs = state.rounds.map((r, idx) => `<button type="button" class="seg-btn${idx === state.activeIdx ? ' active' : ''}" data-round-idx="${idx}">${esc(tc('roundLabel', { n: r.n || idx + 1 }))}</button>`).join('');
 
     const nameAt = {};
     for (const c of (res.name_check || [])) {
@@ -1453,41 +1474,190 @@
       .concat((src.ref_hymns || []).map(h => `〈${h.title}〉`))
       .concat((src.truth_hymns || []).map(h => `〈${h.title}〉`));
 
+    const pills = state.rounds.map((r, idx) => `<button type="button" class="round-pill${idx === state.activeIdx ? ' active' : ''}" data-round-idx="${idx}" aria-pressed="${idx === state.activeIdx}">${esc(tc('roundLabel', { n: r.n || idx + 1 }))}</button>`).join('');
     box.innerHTML = `
-      <div class="cmp-result-head">
-        <div class="seg-buttons cmp-round-tabs">${tabs}</div>
-        <div class="cmp-modes">
-          <button type="button" class="btn btn-sm ${ui.markMode ? 'btn-primary' : 'btn-secondary'}" id="cmp-mark-mode" aria-pressed="${ui.markMode}">${esc(ui.markMode ? tc('markModeOn') : tc('markMode'))}</button>
-          <button type="button" class="btn btn-sm ${ui.editMode ? 'btn-primary' : 'btn-secondary'}" id="cmp-edit-mode" aria-pressed="${ui.editMode}">${esc(ui.editMode ? tc('editModeOn') : tc('editMode'))}</button>
-        </div>
-      </div>
+      <div class="section-ornament cmp-result-title"><span>${esc(tc('resultTitle'))}</span></div>
       ${isLatest ? '' : `<p class="notice-box">${esc(tc('viewingOld', { n: round.n || state.activeIdx + 1 }))}</p>`}
       <h2 class="cmp-song-title">${esc(state.form.title || res.title || tc('untitled'))}</h2>
       <p class="cmp-meta muted small">${res.model ? `${esc(tc('modelShown', { model: res.model }))}${res.meter || srcBits.length ? (isEn() ? ' · ' : '｜') : ''}` : ''}${res.meter ? esc(tc('meterShown', { meter: res.meter })) : ''}${srcBits.length ? `${res.meter ? (isEn() ? ' · ' : '｜') : ''}${esc(tc('sources'))}${isEn() ? ': ' : '：'}${esc(srcBits.join(isEn() ? '; ' : '、'))}` : ''}</p>
       ${scriptureHtml}
       ${nameHtml}
+      <p class="cmp-legend muted small">${esc(tc('legend'))}</p>
       <div class="cmp-lyrics${ui.markMode ? ' is-marking' : ''}${ui.editMode ? ' is-editing' : ''}" id="cmp-lyrics">${linesHtml}</div>
       ${res.notes ? `<details class="cmp-notes" open><summary>${esc(tc('notes'))}</summary><p>${esc(res.notes)}</p></details>` : ''}
 
-      <div class="cmp-revise">
-        <h3>${esc(tc('marksTitle'))}</h3>
-        ${marksHtml}
-        <div class="tool-field">
-          <label for="cmp-instruction">${esc(tc('instructionLabel'))}</label>
-          <textarea id="cmp-instruction" class="cmp-textarea" rows="2" maxlength="600" placeholder="${esc(tc('instructionPlaceholder'))}">${esc(state.instruction || '')}</textarea>
-        </div>
-        <label class="cmp-check"><input type="checkbox" id="cmp-keep-structure"${state.keepStructure !== false ? ' checked' : ''}> ${esc(tc('keepStructure'))}</label>
-        <div class="tool-actions">
+      <div class="retrans-panel cmp-retrans">
+        <div class="retrans-controls">
+          <button type="button" class="btn btn-secondary${ui.editMode ? ' active' : ''}" id="cmp-edit-mode" aria-pressed="${ui.editMode}">${esc(ui.editMode ? tc('editDone') : tc('editMode'))}</button>
+          <button type="button" class="btn btn-secondary" id="cmp-save-edits">${esc(tc('saveEdits'))}</button>
+          <button type="button" class="btn btn-secondary${ui.markMode ? ' active' : ''}" id="cmp-mark-mode" aria-pressed="${ui.markMode}">${esc(ui.markMode ? tc('markModeOn') : tc('markMode'))}</button>
           <button type="button" class="btn btn-primary" id="cmp-next-round">${esc(tc('nextRound', { n: state.rounds.length + 1 }))}</button>
-          <button type="button" class="btn btn-secondary" id="cmp-copy">${esc(tc('copy'))}</button>
-          <button type="button" class="btn btn-secondary" id="cmp-download">${esc(tc('download'))}</button>
-          <button type="button" class="btn btn-secondary" id="cmp-send">${esc(tc('sendToTranslate'))}</button>
-          <button type="button" class="btn btn-secondary" id="cmp-save">${esc(tc('save'))}</button>
+          <div class="rounds-bar" role="group" aria-label="${esc(tc('roundsAria'))}">${pills}</div>
         </div>
+        ${ui.editMode ? `<p class="retrans-hint">${esc(tc('editHint'))}</p>` : ''}
+        ${ui.markMode ? `<p class="retrans-hint">${esc(tc('markHint'))}</p>` : ''}
+        <p class="retrans-hint">${esc(tc('reviseHint', { n: state.rounds.length + 1 }))}</p>
+        <div class="cmp-revise">
+          <h3>${esc(tc('marksTitle'))}</h3>
+          ${marksHtml}
+          <div class="tool-field">
+            <label for="cmp-instruction">${esc(tc('instructionLabel'))}</label>
+            <textarea id="cmp-instruction" class="cmp-textarea" rows="2" maxlength="600" placeholder="${esc(tc('instructionPlaceholder'))}">${esc(state.instruction || '')}</textarea>
+          </div>
+          <label class="cmp-check"><input type="checkbox" id="cmp-keep-structure"${state.keepStructure !== false ? ' checked' : ''}> ${esc(tc('keepStructure'))}</label>
+        </div>
+      </div>
+
+      <div class="result-actions cmp-actions">
+        <button type="button" class="btn btn-primary" id="cmp-copy">${esc(tc('copy'))}</button>
+        <button type="button" class="btn btn-secondary" id="cmp-shot">${esc(tc('shot'))}</button>
+        <button type="button" class="btn btn-secondary" id="cmp-download">${esc(tc('download'))}</button>
+        <button type="button" class="btn btn-secondary" id="cmp-send">${esc(tc('sendToTranslate'))}</button>
+        <button type="button" class="btn btn-secondary" id="cmp-save">${esc(tc('save'))}</button>
       </div>
     `;
     bindResult(round, lang);
     syncOffline();
+  }
+
+  // ---- 圈選：選取文字後出現「圈選」浮動按鈕（和初譯頁一樣，手機也好用） ----
+  let markRound = null;
+  let markFloat = null;
+  let pendingMark = null;
+  function hideMarkFloat() {
+    if (markFloat) markFloat.hidden = true;
+    pendingMark = null;
+  }
+  function evaluateSelection() {
+    if (!ui.markMode || !markRound) { hideMarkFloat(); return; }
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) { hideMarkFloat(); return; }
+    const range = sel.getRangeAt(0);
+    const node = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+    const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const span = (node && node.closest && node.closest('.cmp-text')) || (startEl && startEl.closest && startEl.closest('.cmp-text'));
+    const lyrics = $('cmp-lyrics');
+    if (!span || !lyrics || !lyrics.contains(span)) { hideMarkFloat(); return; }
+    const i = Number(span.dataset.i);
+    const full = lineText(markRound, i);
+    const picked = sel.toString().replace(/\s+/g, ' ').trim();
+    if (!picked || !full.includes(picked)) { hideMarkFloat(); return; }
+    pendingMark = { i, text: picked };
+    if (!markFloat) {
+      markFloat = document.createElement('button');
+      markFloat.type = 'button';
+      markFloat.className = 'mark-float-btn';
+      markFloat.addEventListener('mousedown', (e) => e.preventDefault());
+      markFloat.addEventListener('click', () => {
+        if (!pendingMark || !markRound) return;
+        markRound.marks = markRound.marks || [];
+        if (!markRound.marks.some(m => m.i === pendingMark.i && m.text === pendingMark.text)) {
+          markRound.marks.push({ i: pendingMark.i, text: pendingMark.text, note: '' });
+        }
+        const sel2 = window.getSelection && window.getSelection();
+        if (sel2) sel2.removeAllRanges();
+        hideMarkFloat();
+        saveState();
+        renderResult();
+      });
+      document.body.appendChild(markFloat);
+    }
+    markFloat.textContent = tc('markThis');
+    const rect = range.getBoundingClientRect();
+    markFloat.hidden = false;
+    const w = markFloat.offsetWidth || 80;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, rect.left + rect.width / 2 - w / 2));
+    // 手機的系統選單常在選取文字上方，所以按鈕放在下方
+    const top = Math.min(window.innerHeight - 52, rect.bottom + 10);
+    markFloat.style.left = left + 'px';
+    markFloat.style.top = top + 'px';
+  }
+  document.addEventListener('selectionchange', () => {
+    if (!ui.markMode) return;
+    clearTimeout(evaluateSelection._t);
+    evaluateSelection._t = setTimeout(evaluateSelection, 120);
+  });
+  window.addEventListener('scroll', () => { if (markFloat && !markFloat.hidden) evaluateSelection(); }, { passive: true });
+  window.addEventListener('hashchange', hideMarkFloat);
+
+  // ---- 存成圖片 ----
+  async function renderImageBlob(round, lang) {
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) {} }
+    const W = 1080;
+    const pad = 84;
+    const title = state.form.title || round.result.title || tc('untitled');
+    const lines = round.result.lines;
+    const body = [];
+    let cur = null;
+    lines.forEach((l, i) => {
+      if (l.s !== cur) { body.push({ kind: 'label', text: stanzaTitle(l.s) }); cur = l.s; }
+      body.push({ kind: 'line', text: lineText(round, i), chorus: l.s === 'C' });
+    });
+    const lineH = lang === 'zh' ? 62 : 56;
+    const height = pad + 120 + body.reduce((a, b) => a + (b.kind === 'label' ? 64 : lineH), 0) + 140;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f5efe3';
+    ctx.fillRect(0, 0, W, height);
+    ctx.strokeStyle = '#b08d57';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(28, 28, W - 56, height - 56);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(38, 38, W - 76, height - 76);
+    const serif = '"GenWanMin 2 TW SB", "Songti TC", "Noto Serif TC", "PMingLiU", serif';
+    ctx.fillStyle = '#2a211a';
+    ctx.textAlign = 'center';
+    ctx.font = `600 54px ${serif}`;
+    ctx.fillText(title, W / 2, pad + 60, W - pad * 2);
+    ctx.fillStyle = '#b08d57';
+    ctx.fillRect(W / 2 - 90, pad + 92, 180, 2);
+    let y = pad + 150;
+    ctx.textAlign = 'left';
+    for (const b of body) {
+      if (b.kind === 'label') {
+        y += 18;
+        ctx.fillStyle = '#9b3a26';
+        ctx.font = `600 28px ${serif}`;
+        ctx.fillText(b.text, pad, y);
+        y += 46;
+      } else {
+        ctx.fillStyle = '#2a211a';
+        ctx.font = `${lang === 'zh' ? 40 : 36}px ${lang === 'zh' ? serif : 'Georgia, serif'}`;
+        ctx.fillText(b.text, pad + (b.chorus ? 40 : 20), y, W - pad * 2 - 40);
+        y += lineH;
+      }
+    }
+    ctx.fillStyle = '#6b5b48';
+    ctx.font = `26px ${serif}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(isEn() ? 'Hymn Translation & Composition Studio' : '主恢復詩歌翻譯與創作平台', W / 2, height - 78);
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  async function shareImage(round, lang) {
+    const blob = await renderImageBlob(round, lang);
+    if (!blob) return;
+    const name = `${(state.form.title || round.result.title || 'hymn').replace(/[\\/:*?"<>|]/g, '')}.png`;
+    const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    if (touch && navigator.canShare && typeof File !== 'undefined') {
+      try {
+        const file = new File([blob], name, { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: name });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
   }
 
   function bindResult(round, lang) {
@@ -1495,11 +1665,36 @@
     box.querySelectorAll('[data-round-idx]').forEach(b => b.addEventListener('click', () => {
       state.activeIdx = Number(b.dataset.roundIdx);
       ui.editMode = false;
+      ui.markMode = false;
+      hideMarkFloat();
       saveState();
       renderResult();
     }));
-    $('cmp-mark-mode').addEventListener('click', () => { ui.markMode = !ui.markMode; if (ui.markMode) ui.editMode = false; renderResult(); });
-    $('cmp-edit-mode').addEventListener('click', () => { ui.editMode = !ui.editMode; if (ui.editMode) ui.markMode = false; renderResult(); });
+    $('cmp-mark-mode').addEventListener('click', () => { ui.markMode = !ui.markMode; if (ui.markMode) ui.editMode = false; hideMarkFloat(); renderResult(); });
+    $('cmp-edit-mode').addEventListener('click', () => {
+      ui.editMode = !ui.editMode;
+      if (ui.editMode) ui.markMode = false;
+      hideMarkFloat();
+      renderResult();
+      if (ui.editMode) {
+        const first = document.querySelector('#cmp-lyrics .cmp-text');
+        if (first) first.focus();
+      }
+    });
+    $('cmp-save-edits').addEventListener('click', () => {
+      ui.editMode = false;
+      saveState(true);
+      autoSaveHistory();
+      renderResult();
+      renderHistory();
+      const k = kit();
+      if (k.showBriefToast) k.showBriefToast(tc('editsSaved'));
+    });
+    $('cmp-shot').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try { await shareImage(round, lang); } catch (_) {} finally { btn.disabled = false; }
+    });
 
     box.querySelectorAll('[data-lock]').forEach(b => b.addEventListener('click', () => {
       const i = Number(b.dataset.lock);
@@ -1523,26 +1718,7 @@
 
     const lyrics = $('cmp-lyrics');
     if (ui.markMode) {
-      const onSelect = () => {
-        const sel = window.getSelection();
-        if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-        const range = sel.getRangeAt(0);
-        const startEl = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement);
-        const span = startEl && startEl.closest('.cmp-text');
-        if (!span || !lyrics.contains(span)) return;
-        const i = Number(span.dataset.i);
-        const full = lineText(round, i);
-        let picked = sel.toString().replace(/\s+/g, ' ').trim();
-        if (!picked) return;
-        if (!full.includes(picked)) return;
-        round.marks = round.marks || [];
-        if (!round.marks.some(m => m.i === i && m.text === picked)) round.marks.push({ i, text: picked, note: '' });
-        sel.removeAllRanges();
-        saveState();
-        renderResult();
-      };
-      lyrics.addEventListener('mouseup', () => setTimeout(onSelect, 0));
-      lyrics.addEventListener('touchend', () => setTimeout(onSelect, 250));
+      markRound = round;
       lyrics.querySelectorAll('mark.cmp-mark').forEach(mk => mk.addEventListener('click', (ev) => {
         ev.stopPropagation();
         const span = mk.closest('.cmp-text');
@@ -1552,6 +1728,8 @@
         saveState();
         renderResult();
       }));
+    } else {
+      markRound = null;
     }
 
     if (ui.editMode) {
