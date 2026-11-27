@@ -5191,3 +5191,46 @@ html[data-lang="en"] .cmp-text { font-family: var(--font-en); }
   .header-controls { order: 3; }
   .site-nav { order: 4; flex: 1 1 100%; justify-content: center; flex-wrap: wrap; }
 }
+
+/* 名字作詩歌 */
+.cmp-names { display: flex; flex-direction: column; gap: 0.35rem; }
+.cmp-name-row { display: flex; gap: 0.35rem; align-items: center; }
+.cmp-name-row .cmp-input { max-width: 16rem; }
+.cmp-name-remove {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  border-radius: 999px;
+  width: 1.8rem;
+  height: 1.8rem;
+  cursor: pointer;
+  line-height: 1;
+}
+.cmp-name-remove:hover { color: var(--err-text); border-color: var(--err-border); }
+.cmp-names-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.6rem; margin-top: 0.45rem; }
+.cmp-names-actions select {
+  padding: 0.28rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  max-width: 100%;
+}
+.cmp-inline-label { font-size: 0.9rem; color: var(--text-muted); }
+.cmp-name-preview { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.5rem; margin-top: 0.5rem; }
+.cmp-name-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+.cmp-name-card ul { margin: 0.2rem 0; padding-left: 1rem; }
+.cmp-name-card p { margin: 0.2rem 0 0; }
+.cmp-name-head strong { font-family: var(--font-hero); font-size: 1.05rem; letter-spacing: 0.1em; margin-right: 0.3rem; }
+.cmp-name-ch { color: var(--accent); font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent-border); text-underline-offset: 3px; }
+.cmp-name-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; margin: 0 0 0.5rem; }

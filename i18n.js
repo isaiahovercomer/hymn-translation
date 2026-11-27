@@ -2084,6 +2084,7 @@
           <ol>
             <li><strong>Open Compose</strong>: Use the <strong>Compose</strong> tab next to Translate (or <a href="#/compose">this link</a>).</li>
             <li><strong>Scope of truth</strong>: Type Scripture references such as <code>Eph. 3:16-19; John 1:1-4, 14</code>, or pick book, chapter and verses from the menus and click <strong>Add</strong>. You may also write what you want to express, list hymns to draw truth from (e.g. <code>Hymns 501</code>, <code>大本 298</code>, <code>補充本 216</code>) or paste text.</li>
+            <li><strong>Names in the hymn</strong>: Type one or more names (+ to add more). The surname is dropped and the two characters of each given name are embedded — as an acrostic (first character of consecutive lines) or inside the lines. Each character is linked to Scripture, Recovery Version footnotes and hymns with the same rules as the Baby Naming Master site. Composing in English weaves in the meanings instead.</li>
             <li><strong>Kind of hymn</strong>: <strong>Scripture song</strong> (not one word changed; only line breaks, stanzas and repeats), <strong>Truth hymn</strong> (parallel stanzas, like most of Witness Lee's hymns), <strong>Experiential hymn</strong> (a prayer to the Lord) or <strong>Mixed</strong>.</li>
             <li><strong>Structure &amp; tune</strong>: Enter hymns whose structure to follow, fetch lyrics from a URL, or paste a hymn. <strong>Use the tune of</strong> takes the line counts of a hymn's first stanza (and chorus); or type a meter such as <code>8.7.8.7</code>. Choose stanzas, chorus, rhyme and language (Chinese or English).</li>
             <li><strong>Revise round by round</strong>: In the draft, turn on <strong>Mark</strong> and select words (or tap a line number) to mark what should change, add a note if you like; tap 🔓 to lock lines you are happy with; use <strong>Edit</strong> to rewrite lines yourself. Then click <strong>Compose round 2</strong>, 3… Earlier rounds stay in the round tabs.</li>
@@ -2258,6 +2259,7 @@
         <ol>
           <li><strong>進入頁面</strong>：點上方「翻譯」旁邊的<strong>創作</strong>，或頁面上方的「詩歌初創」頁籤（<a href="#/compose">直接前往</a>）。</li>
           <li><strong>真理範圍</strong>：輸入經節出處，例如 <code>弗三16-19；約一1-4, 14</code>，或用書卷、章、節選單選好後按<strong>加入</strong>。也可寫下想表達的重點、填入真理上參照的詩歌（如 <code>大本 298</code>、<code>補充本 216</code>、<code>Hymns 501</code>），或貼上文字。</li>
+          <li><strong>名字作詩歌</strong>：輸入一個或幾個名字（按「＋ 新增名字」再加），會去掉姓，把名字的兩個字藏頭（連續幾行的第一個字）或嵌在句中；每個字照「主恢復寶寶命名大師」的規則連到經文、恢復本註解與詩歌。兩個名字通常就在四句藏頭。</li>
           <li><strong>創作類別</strong>：<strong>經文詩歌</strong>（一字不改，只安排斷行、分節與反覆）、<strong>真理性詩歌</strong>（多節並行，李常受弟兄的詩歌多為此類）、<strong>經歷性詩歌</strong>（向主的禱告）、<strong>綜合類</strong>。</li>
           <li><strong>架構與曲調</strong>：填入要參照架構的詩歌、用網址擷取歌詞或直接貼上；<strong>套用曲調</strong>會採用該首第一節（和副歌）每行的字數／音節，也可直接填韻律如 <code>8.7.8.7</code>。另可選節數、副歌、韻式與創作語言（中文或英文）。</li>
           <li><strong>一輪一輪修改</strong>：在初稿上按<strong>圈選</strong>後選取文字（或點行號圈整行），可補一句想怎麼改；滿意的行按 🔓 鎖定；按<strong>編輯</strong>可自己改字。然後按<strong>產生第 2 輪</strong>、第 3 輪……之前的輪次都留在上方頁籤。</li>

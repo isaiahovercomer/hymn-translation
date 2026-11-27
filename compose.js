@@ -36,6 +36,24 @@
       addPassage: '加入',
       themeLabel: '想表達的重點（選填）',
       themePlaceholder: '例：基督作生命分賜到我們裏面，使我們被變化、被建造……也可貼上信息綱要。',
+      namesLabel: '名字作詩歌（選填）',
+      namesHint: '輸入全名或名字都可以，會去掉姓，把名字的兩個字嵌入詩歌，並照聖經與恢復本註解連結名字的意義（規則同「主恢復寶寶命名大師」）。',
+      namePlaceholder: '例：簡晨光',
+      addName: '＋ 新增名字',
+      removeName: '移除這個名字',
+      nameModeLabel: '嵌入方式',
+      nameModeAuto: '自動（先藏頭，太勉強就嵌在句中）',
+      nameModeAcrostic: '藏頭（每行第一個字）',
+      nameModeInline: '嵌在句中（每行一字，位置不拘）',
+      nameEnHint: '英文創作時，名字以字義融入歌詞，不嵌入中文字。',
+      nameLooking: '查名字的意義…',
+      nameTogether: '兩字一起出現',
+      nameChecked: '{name}：{how}（第 {lines} 行）',
+      nameHowAcrostic: '藏頭',
+      nameHowInline: '嵌在句中',
+      nameHowScattered: '有嵌入但沒有連續',
+      nameHowMissing: '沒有嵌好',
+      errScriptureNames: '經文詩歌一字不改，不能嵌入名字；請改選其他類別，或清空名字。',
       truthHymnsLabel: '真理上參照的詩歌（選填）',
       truthHymnsPlaceholder: '例：大本 539、補充本 216、Hymns 501',
       truthTextLabel: '真理上參照的內容（選填，貼上詩歌或文字）',
@@ -82,7 +100,7 @@
       errPrefix: '產生失敗：{msg}',
       errTimeout: '等候逾時，請稍後再試。',
       errNotLive: '創作服務正在上線中，請稍後再試。',
-      errNoBasis: '請至少輸入經節出處、想表達的重點或真理參照。',
+      errNoBasis: '請至少輸入經節出處、想表達的重點、名字或真理參照。',
       errScriptureNeedsVerses: '經文詩歌必須輸入經節出處。',
       errRefs: '看不懂這段經節：{seg}',
       errHymn: '找不到這首詩歌：{seg}',
@@ -99,7 +117,7 @@
       notes: '說明',
       sources: '依據',
       scriptureOk: '經文逐字核對通過',
-      scriptureFixed: '模型改動了經文，已改用逐字斷行（請自行調整斷行與反覆）',
+      scriptureFixed: '這次沒有取得合適的斷行安排，已依字數用原文自動斷行（請自行調整斷行與反覆，或再產生一次）',
       repeatTag: '反覆',
       markMode: '圈選',
       markModeOn: '圈選中（選取文字即圈選）',
@@ -154,6 +172,24 @@
       addPassage: 'Add',
       themeLabel: 'What you want to express (optional)',
       themePlaceholder: 'e.g. Christ as life dispensed into us to transform and build us… You may paste a message outline.',
+      namesLabel: 'Names in the hymn (optional)',
+      namesHint: 'Type a full name or the given name. The surname is dropped and the two characters of the given name are woven into the hymn, linked to their meaning from the Bible and Recovery Version footnotes (same rules as the Baby Naming Master site).',
+      namePlaceholder: 'e.g. 簡晨光',
+      addName: '+ Add a name',
+      removeName: 'Remove this name',
+      nameModeLabel: 'How to embed',
+      nameModeAuto: 'Auto (acrostic first; inside the lines if forced)',
+      nameModeAcrostic: 'Acrostic (first character of each line)',
+      nameModeInline: 'Inside the lines (one per line, any position)',
+      nameEnHint: 'When composing in English, names are woven in by their meaning, not as Chinese characters.',
+      nameLooking: 'Looking up the names…',
+      nameTogether: 'Together in',
+      nameChecked: '{name}: {how} (line {lines})',
+      nameHowAcrostic: 'acrostic',
+      nameHowInline: 'inside the lines',
+      nameHowScattered: 'present but not consecutive',
+      nameHowMissing: 'not embedded',
+      errScriptureNames: 'A Scripture song cannot change a word, so names cannot be embedded. Choose another kind or clear the names.',
       truthHymnsLabel: 'Hymns to draw truth from (optional)',
       truthHymnsPlaceholder: 'e.g. Hymns 501, 539, or Chinese 大本 298',
       truthTextLabel: 'Text to draw truth from (optional, paste lyrics or notes)',
@@ -200,7 +236,7 @@
       errPrefix: 'Failed: {msg}',
       errTimeout: 'Timed out. Please try again later.',
       errNotLive: 'The composing service is being switched on. Please try again shortly.',
-      errNoBasis: 'Enter at least a Scripture reference, what you want to express, or a truth reference.',
+      errNoBasis: 'Enter at least a Scripture reference, what you want to express, a name, or a truth reference.',
       errScriptureNeedsVerses: 'A Scripture song needs Scripture references.',
       errRefs: 'Could not read this reference: {seg}',
       errHymn: 'Hymn not found: {seg}',
@@ -217,7 +253,7 @@
       notes: 'Notes',
       sources: 'Basis',
       scriptureOk: 'Scripture checked word for word',
-      scriptureFixed: 'The model altered the Scripture, so a verbatim line split is shown instead (adjust breaks and repeats yourself).',
+      scriptureFixed: 'No usable arrangement came back, so the verses were split by length (adjust breaks and repeats yourself, or compose again).',
       repeatTag: 'repeat',
       markMode: 'Mark',
       markModeOn: 'Marking (select text to mark)',
@@ -283,6 +319,8 @@
       theme: '',
       truthHymnsText: '',
       truthText: '',
+      names: [''],
+      nameMode: 'auto',
       category: 'truth',
       mixedPlan: '',
       refHymnsText: '',
@@ -311,6 +349,7 @@
       const s = JSON.parse(raw);
       if (!s || typeof s !== 'object' || !s.form) return null;
       s.form = Object.assign(defaultForm(), s.form);
+      if (!Array.isArray(s.form.names) || !s.form.names.length) s.form.names = [''];
       s.rounds = Array.isArray(s.rounds) ? s.rounds : [];
       s.activeIdx = Math.max(0, Math.min(s.rounds.length - 1, Number(s.activeIdx) || 0));
       if (typeof s.keepStructure !== 'boolean') s.keepStructure = true;
@@ -708,6 +747,22 @@
           <label for="cmp-theme">${esc(tc('themeLabel'))}</label>
           <textarea id="cmp-theme" class="cmp-textarea" data-field="theme" rows="3" placeholder="${esc(tc('themePlaceholder'))}">${esc(f.theme)}</textarea>
         </div>
+        <div class="tool-field cmp-names-field">
+          <label>${esc(tc('namesLabel'))}</label>
+          <p class="tool-hint">${esc(tc('namesHint'))}</p>
+          <div class="cmp-names" id="cmp-names"></div>
+          <div class="cmp-names-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="cmp-add-name">${esc(tc('addName'))}</button>
+            <label class="cmp-inline-label" for="cmp-name-mode">${esc(tc('nameModeLabel'))}</label>
+            <select id="cmp-name-mode">
+              <option value="auto"${f.nameMode === 'auto' ? ' selected' : ''}>${esc(tc('nameModeAuto'))}</option>
+              <option value="acrostic"${f.nameMode === 'acrostic' ? ' selected' : ''}>${esc(tc('nameModeAcrostic'))}</option>
+              <option value="inline"${f.nameMode === 'inline' ? ' selected' : ''}>${esc(tc('nameModeInline'))}</option>
+            </select>
+          </div>
+          <p class="tool-hint cmp-name-en-hint"${f.lang === 'en' ? '' : ' hidden'}>${esc(tc('nameEnHint'))}</p>
+          <div class="cmp-name-preview" id="cmp-name-preview" aria-live="polite"></div>
+        </div>
         <div class="tool-field">
           <label for="cmp-truth-hymns">${esc(tc('truthHymnsLabel'))}</label>
           <input id="cmp-truth-hymns" type="text" class="cmp-input" data-field="truthHymnsText" placeholder="${esc(tc('truthHymnsPlaceholder'))}" value="${esc(f.truthHymnsText)}" autocomplete="off">
@@ -899,18 +954,100 @@
     });
     $('cmp-stanzas').addEventListener('change', (ev) => { state.form.stanzas = Number(ev.target.value) || 0; saveState(); });
     $('cmp-rhyme').addEventListener('change', (ev) => { state.form.rhyme = ev.target.value; saveState(); });
-    $('cmp-lang').addEventListener('change', (ev) => { state.form.lang = ev.target.value === 'en' ? 'en' : 'zh'; saveState(); schedulePreviews(); });
+    $('cmp-lang').addEventListener('change', (ev) => {
+      state.form.lang = ev.target.value === 'en' ? 'en' : 'zh';
+      const h = rootEl.querySelector('.cmp-name-en-hint');
+      if (h) h.hidden = state.form.lang !== 'en';
+      saveState();
+      schedulePreviews();
+    });
     $('cmp-chorus').addEventListener('change', (ev) => { state.form.chorus = ev.target.checked; saveState(); });
+    renderNameRows();
+    $('cmp-add-name').addEventListener('click', () => {
+      if (state.form.names.length >= 4) return;
+      state.form.names.push('');
+      saveState();
+      renderNameRows(true);
+    });
+    $('cmp-name-mode').addEventListener('change', (ev) => { state.form.nameMode = ev.target.value; saveState(); });
     $('cmp-ref-url-btn').addEventListener('click', handleRefUrl);
     $('cmp-ref-url').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); handleRefUrl(); } });
     $('cmp-generate').addEventListener('click', () => generate(false));
     $('cmp-start-over').addEventListener('click', () => {
-      if ((state.rounds.length || state.form.refsText || state.form.theme) && !window.confirm(tc('startOverConfirm'))) return;
+      if ((state.rounds.length || state.form.refsText || state.form.theme || activeNames().length) && !window.confirm(tc('startOverConfirm'))) return;
       state = freshState();
       saveState(true);
       render(rootEl);
     });
     initPicker();
+  }
+
+  function renderNameRows(focusLast) {
+    const box = $('cmp-names');
+    if (!box) return;
+    const names = state.form.names;
+    box.innerHTML = names.map((n, i) => `<div class="cmp-name-row">
+        <input type="text" class="cmp-input cmp-name-input" data-name-idx="${i}" value="${esc(n)}" placeholder="${esc(tc('namePlaceholder'))}" maxlength="8" autocomplete="off" aria-label="${esc(tc('namesLabel'))} ${i + 1}">
+        ${names.length > 1 ? `<button type="button" class="cmp-name-remove" data-name-remove="${i}" aria-label="${esc(tc('removeName'))}" title="${esc(tc('removeName'))}">×</button>` : ''}
+      </div>`).join('');
+    box.querySelectorAll('[data-name-idx]').forEach(inp => inp.addEventListener('input', () => {
+      state.form.names[Number(inp.dataset.nameIdx)] = inp.value;
+      saveState();
+      scheduleNamePreview();
+    }));
+    box.querySelectorAll('[data-name-remove]').forEach(b => b.addEventListener('click', () => {
+      state.form.names.splice(Number(b.dataset.nameRemove), 1);
+      if (!state.form.names.length) state.form.names = [''];
+      saveState();
+      renderNameRows();
+      scheduleNamePreview();
+    }));
+    const add = $('cmp-add-name');
+    if (add) add.disabled = names.length >= 4;
+    if (focusLast) {
+      const all = box.querySelectorAll('.cmp-name-input');
+      if (all.length) all[all.length - 1].focus();
+    }
+    scheduleNamePreview();
+  }
+
+  const nameCache = new Map();
+  async function explainName(full) {
+    const key = String(full || '').trim();
+    if (!key || !window.HymnNames) return null;
+    if (!nameCache.has(key)) {
+      const p = window.HymnNames.explain(key).catch(() => null);
+      nameCache.set(key, p);
+    }
+    return nameCache.get(key);
+  }
+
+  function activeNames() {
+    return state.form.names.map(n => String(n || '').trim()).filter(n => window.HymnNames ? window.HymnNames.isCJK(n) : n);
+  }
+
+  let nameTimer = null;
+  let nameSeq = 0;
+  function scheduleNamePreview() {
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(renderNamePreview, 500);
+  }
+  async function renderNamePreview() {
+    const seq = ++nameSeq;
+    const el = $('cmp-name-preview');
+    if (!el) return;
+    const list = activeNames();
+    if (!list.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<p class="muted small"><span class="spinner"></span>${esc(tc('nameLooking'))}</p>`;
+    const results = [];
+    for (const n of list) results.push(await explainName(n));
+    if (seq !== nameSeq) return;
+    el.innerHTML = results.filter(Boolean).map(r => `<div class="cmp-name-card">
+        <div class="cmp-name-head"><strong>${esc(r.given)}</strong>${r.surname ? `<span class="muted small">（${esc(r.full)}）</span>` : ''}</div>
+        <ul>${r.chars.map(c => `<li><b>${esc(c.c)}</b>：${esc(c.m)}${c.ref ? `｜${esc(c.ref)}${c.verse ? `「${esc(c.verse)}」` : ''}` : ''}${c.note ? `<br><span class="muted small">${esc(c.note_ref)}：${esc(c.note)}</span>` : ''}</li>`).join('')}</ul>
+        ${r.together ? `<p class="small">${esc(tc('nameTogether'))} ${esc(r.together.ref)}：「${esc(r.together.text)}」</p>` : ''}
+        ${r.summary ? `<p class="small">${esc(r.summary)}</p>` : ''}
+      </div>`).join('');
   }
 
   async function handleRefUrl() {
@@ -1065,9 +1202,19 @@
       if (tune.key) structure.tune_key = tune.key;
     }
 
+    const nameList = activeNames();
+    if (nameList.length && f.category === 'scripture') throw new Error(tc('errScriptureNames'));
+    const names = [];
+    for (const n of nameList) {
+      const r = await explainName(n);
+      if (r) names.push({ full: r.full, given: r.given, chars: r.chars, together: r.together ? { ref: r.together.ref, text: r.together.text } : null, econ: r.econ, summary: r.summary });
+    }
+
     const payload = {
       lang,
       category: f.category,
+      names,
+      name_mode: f.nameMode || 'auto',
       passages: passagesRes.passages,
       theme: f.theme.trim(),
       truth_hymns: truth.items.map(x => x.key),
@@ -1076,7 +1223,7 @@
       ref_text: refText.trim().slice(0, 4000),
       structure
     };
-    if (!payload.passages.length && !payload.theme && !payload.truth_text && !payload.truth_hymns.length) {
+    if (!payload.passages.length && !payload.theme && !payload.truth_text && !payload.truth_hymns.length && !payload.names.length) {
       throw new Error(tc('errNoBasis'));
     }
     if (payload.category === 'scripture' && !payload.passages.length) throw new Error(tc('errScriptureNeedsVerses'));
@@ -1180,20 +1327,26 @@
     return (round.marks || []).filter(m => m.i === i);
   }
 
-  function highlightMarks(text, marks) {
-    if (!marks.length) return esc(text);
+  function highlightMarks(text, marks, nameChar) {
     const ranges = [];
+    if (nameChar) {
+      const at = text.indexOf(nameChar);
+      if (at >= 0) ranges.push([at, at + nameChar.length, 'name']);
+    }
+    if (!marks.length && !ranges.length) return esc(text);
     for (const m of marks) {
       if (m.whole) { ranges.push([0, text.length]); continue; }
       const at = text.indexOf(m.text);
       if (at >= 0) ranges.push([at, at + m.text.length]);
     }
-    ranges.sort((a, b) => a[0] - b[0]);
+    ranges.sort((a, b) => a[0] - b[0] || (a[2] === 'name' ? 1 : -1));
     let out = '';
     let pos = 0;
-    for (const [a, b] of ranges) {
+    for (const [a, b, kind] of ranges) {
       if (a < pos) continue;
-      out += esc(text.slice(pos, a)) + `<mark class="cmp-mark">${esc(text.slice(a, b))}</mark>`;
+      out += esc(text.slice(pos, a)) + (kind === 'name'
+        ? `<b class="cmp-name-ch">${esc(text.slice(a, b))}</b>`
+        : `<mark class="cmp-mark">${esc(text.slice(a, b))}</mark>`);
       pos = b;
     }
     return out + esc(text.slice(pos));
@@ -1238,6 +1391,11 @@
     const isLatest = state.activeIdx === state.rounds.length - 1;
     const tabs = state.rounds.map((r, idx) => `<button type="button" class="seg-btn${idx === state.activeIdx ? ' active' : ''}" data-round-idx="${idx}">${esc(tc('roundLabel', { n: r.n || idx + 1 }))}</button>`).join('');
 
+    const nameAt = {};
+    for (const c of (res.name_check || [])) {
+      if (c.mode === 'missing') continue;
+      [...c.given].forEach((ch, k) => { if (c.lines[k] != null) nameAt[c.lines[k]] = ch; });
+    }
     let linesHtml = '';
     let cur = null;
     res.lines.forEach((l, i) => {
@@ -1254,7 +1412,7 @@
       const edited = round.edits && Object.prototype.hasOwnProperty.call(round.edits, i) && round.edits[i] !== l.out;
       linesHtml += `<div class="cmp-line${locked ? ' is-locked' : ''}${edited ? ' is-edited' : ''}" data-i="${i}">
         <button type="button" class="cmp-no" data-mark-line="${i}" title="${esc(tc('lineMarked'))}">${i + 1}</button>
-        <span class="cmp-text" data-i="${i}"${ui.editMode ? ' contenteditable="plaintext-only" spellcheck="false"' : ''}>${ui.editMode ? esc(text) : highlightMarks(text, marksFor(round, i))}</span>
+        <span class="cmp-text" data-i="${i}"${ui.editMode ? ' contenteditable="plaintext-only" spellcheck="false"' : ''}>${ui.editMode ? esc(text) : highlightMarks(text, marksFor(round, i), nameAt[i])}</span>
         ${l.repeat ? `<span class="cmp-tag">${esc(tc('repeatTag'))}</span>` : ''}
         <span class="cmp-count${countCls}" data-count="${i}" title="${esc(unit)}">${n}${target != null ? '/' + target : ''}</span>
         ${refLink(l.ref)}
@@ -1274,10 +1432,14 @@
 
     let scriptureHtml = '';
     if (res.scripture) {
-      scriptureHtml = res.scripture.repaired
+      scriptureHtml = (res.scripture.repaired || res.scripture.grouped === 'fallback')
         ? `<div class="notice-box">${esc(tc('scriptureFixed'))}</div>`
         : (res.scripture.ok ? `<div class="cmp-ok-badge">✓ ${esc(tc('scriptureOk'))}</div>` : '');
     }
+    const howKey = { acrostic: 'nameHowAcrostic', inline: 'nameHowInline', scattered: 'nameHowScattered', missing: 'nameHowMissing' };
+    const nameHtml = (res.name_check || []).length
+      ? `<div class="cmp-name-badges">${res.name_check.map(c => `<span class="cmp-chip ${c.mode === 'acrostic' || c.mode === 'inline' ? 'is-ok' : 'is-error'}">${esc(tc('nameChecked', { name: c.given, how: tc(howKey[c.mode] || 'nameHowMissing'), lines: (c.lines || []).map(x => x + 1).join(isEn() ? ', ' : '、') || '—' }))}</span>`).join('')}</div>`
+      : '';
     const src = res.sources || {};
     const srcBits = []
       .concat((src.verses || []).map(v => `${v.ref}`))
@@ -1296,6 +1458,7 @@
       <h2 class="cmp-song-title">${esc(state.form.title || res.title || tc('untitled'))}</h2>
       <p class="cmp-meta muted small">${res.meter ? esc(tc('meterShown', { meter: res.meter })) : ''}${srcBits.length ? `${res.meter ? (isEn() ? ' · ' : '｜') : ''}${esc(tc('sources'))}${isEn() ? ': ' : '：'}${esc(srcBits.join(isEn() ? '; ' : '、'))}` : ''}</p>
       ${scriptureHtml}
+      ${nameHtml}
       <div class="cmp-lyrics${ui.markMode ? ' is-marking' : ''}${ui.editMode ? ' is-editing' : ''}" id="cmp-lyrics">${linesHtml}</div>
       ${res.notes ? `<details class="cmp-notes" open><summary>${esc(tc('notes'))}</summary><p>${esc(res.notes)}</p></details>` : ''}
 
