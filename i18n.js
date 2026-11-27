@@ -46,7 +46,7 @@
       'nav.menu': '選單',
       'nav.translate': '翻譯',
       'nav.compose': '創作',
-      'nav.mine': '我的詩歌翻譯',
+      'nav.mine': '我的詩歌',
       'nav.community': '交流',
       'nav.public': '正在翻譯的詩歌',
       'nav.forum': '討論區',
@@ -317,7 +317,7 @@
       'dup.visibilityPublic': '公開',
       'dup.visibilityPrivate': '未公開',
       'dup.viewPublic': '查看對方版本',
-      'dup.viewMine': '開啟我的詩歌翻譯',
+      'dup.viewMine': '開啟我的詩歌',
       'dup.continue': '仍要自己翻譯',
       'dup.cancel': '取消',
       'dup.localSource': '本機',
@@ -622,14 +622,14 @@
       'common.networkError': '網路連線失敗，請稍後再試。',
       'common.anonymous': '匿名',
 
-      'home.quickMineTitle': '我的詩歌翻譯',
+      'home.quickMineTitle': '我的詩歌',
       'home.quickMineDesc': '管理本機或雲端的翻譯草稿、版本紀錄、定稿與投稿。',
       'home.quickPublicTitle': '正在翻譯的詩歌',
       'home.quickPublicDesc': '瀏覽大家公開分享的翻譯草稿與定稿，並參與討論。',
       'home.startOverBtn': '重新開始',
       'home.startOverTitle': '重新開始',
-      'home.startOverDesc': '要先把目前的翻譯存到「我的詩歌翻譯」再清空，還是直接捨棄？',
-      'home.startOverSave': '儲存到我的詩歌翻譯',
+      'home.startOverDesc': '要先把目前的翻譯存到「我的詩歌」再清空，還是直接捨棄？',
+      'home.startOverSave': '儲存到我的詩歌',
       'home.startOverDiscard': '捨棄',
       'home.startOverCleared': '已清空工作區',
       'home.jobQueued': '翻譯工作已送出，伺服器處理中…（{sec} 秒）',
@@ -682,7 +682,7 @@
       'auth.loginErrorProvider': '登入服務暫時無法使用，請稍候再試。',
       'auth.loginErrorConfig': '網站登入設定不完整，請稍後再試，或與站務聯絡。',
       'auth.loginErrorGeneric': '登入沒有完成，請再試一次。',
-      'auth.loginErrorBack': '回到我的詩歌翻譯',
+      'auth.loginErrorBack': '回到我的詩歌',
 
 
       'banner.localOnly': '你的翻譯目前只存在這個瀏覽器裏；清除瀏覽器資料就會遺失。登入後可匯入雲端，在其他裝置繼續。',
@@ -707,13 +707,13 @@
       'import.outcomeUpdated': '已附加更新版本歷史',
       'import.versionsCount': '{n} 個版本',
 
-      'mine.pageTitle': '我的詩歌翻譯',
-      'mine.kicker': '我的詩歌翻譯',
+      'mine.pageTitle': '我的詩歌',
+      'mine.kicker': '我的詩歌',
       'mine.heroTitle': '管理你的詩歌草稿與定稿',
-      'mine.heroIntroCloud': '已登入雲端帳號，所有翻譯與版本紀錄會同步保存於伺服器。',
-      'mine.heroIntroLocal': '目前未登入，翻譯保存在本機瀏覽器裏。登入後可同步至雲端並跨裝置繼續。',
-      'mine.empty': '還沒有任何詩歌翻譯。',
-      'mine.startTranslating': '開始翻譯第一首詩歌',
+      'mine.heroIntroCloud': '已登入雲端帳號，所有詩歌（翻譯與創作）與版本紀錄會同步保存於伺服器。',
+      'mine.heroIntroLocal': '目前未登入，詩歌保存在本機瀏覽器裏。登入後可同步至雲端並跨裝置繼續。',
+      'mine.empty': '還沒有任何詩歌。',
+      'mine.startTranslating': '開始我的第一首詩歌',
       'mine.untitled': '未命名詩歌',
       'mine.versionBadge': '第 {n} 版',
       'mine.statusDraft': '草稿',
@@ -915,7 +915,7 @@
       'nav.menu': 'Menu',
       'nav.translate': 'Translate',
       'nav.compose': 'Compose',
-      'nav.mine': 'My translations',
+      'nav.mine': 'My hymns',
       'nav.community': 'Community',
       'nav.public': 'Hymns in progress',
       'nav.forum': 'Forum',
@@ -1186,7 +1186,7 @@
       'dup.visibilityPublic': 'Public',
       'dup.visibilityPrivate': 'Private',
       'dup.viewPublic': 'View their version',
-      'dup.viewMine': 'Open My translations',
+      'dup.viewMine': 'Open My hymns',
       'dup.continue': 'Translate it myself anyway',
       'dup.cancel': 'Cancel',
       'dup.localSource': 'On this device',
@@ -1491,14 +1491,14 @@
       'common.networkError': 'Network error. Please try again later.',
       'common.anonymous': 'Anonymous',
 
-      'home.quickMineTitle': 'My translations',
+      'home.quickMineTitle': 'My hymns',
       'home.quickMineDesc': 'Manage local or cloud drafts, version history, finalized hymns, and submissions.',
       'home.quickPublicTitle': 'Hymns in progress',
       'home.quickPublicDesc': 'Browse shared drafts and finalized hymns from fellow translators.',
       'home.startOverBtn': 'Start over',
       'home.startOverTitle': 'Start over',
-      'home.startOverDesc': 'Save your current work to My translations before clearing, or discard it?',
-      'home.startOverSave': 'Save to My translations',
+      'home.startOverDesc': 'Save your current work to My hymns before clearing, or discard it?',
+      'home.startOverSave': 'Save to My hymns',
       'home.startOverDiscard': 'Discard',
       'home.startOverCleared': 'Workspace cleared',
       'home.jobQueued': 'Job submitted — running on server… ({sec} s)',
@@ -1551,7 +1551,7 @@
       'auth.loginErrorProvider': 'The sign-in service is temporarily unavailable. Please try again shortly.',
       'auth.loginErrorConfig': 'Sign-in is not fully configured on this site. Please try again later, or contact the maintainer.',
       'auth.loginErrorGeneric': 'Sign-in did not finish. Please try again.',
-      'auth.loginErrorBack': 'Back to My translations',
+      'auth.loginErrorBack': 'Back to My hymns',
 
       'banner.localOnly': 'Your translations are currently stored only in this browser and will be lost if you clear browser data. Sign in to import them to the cloud and continue on other devices.',
       'banner.dismiss': 'Dismiss for 7 days',
@@ -1575,13 +1575,13 @@
       'import.outcomeUpdated': 'Updated with appended history',
       'import.versionsCount': '{n} version(s)',
 
-      'mine.pageTitle': 'My translations',
-      'mine.kicker': 'My Translations',
-      'mine.heroTitle': 'Your hymn drafts & finalized translations',
-      'mine.heroIntroCloud': 'Signed in — your translations and version history are synced to the cloud.',
-      'mine.heroIntroLocal': 'Signed out — translations are saved locally in this browser. Sign in to sync across devices.',
-      'mine.empty': 'You have no saved hymn translations yet.',
-      'mine.startTranslating': 'Start translating a hymn',
+      'mine.pageTitle': 'My hymns',
+      'mine.kicker': 'My Hymns',
+      'mine.heroTitle': 'Your hymn drafts & finalized hymns',
+      'mine.heroIntroCloud': 'Signed in — your hymns (translations and compositions) and version history are synced to the cloud.',
+      'mine.heroIntroLocal': 'Signed out — your hymns are saved locally in this browser. Sign in to sync across devices.',
+      'mine.empty': 'You have no saved hymns yet.',
+      'mine.startTranslating': 'Start my first hymn',
       'mine.untitled': 'Untitled hymn',
       'mine.versionBadge': 'Version {n}',
       'mine.statusDraft': 'Draft',
@@ -2002,7 +2002,7 @@
           route: '#/',
           selector: () => '#home-community-heading',
           title: () => 'Community',
-          body: () => 'My translations and Hymns in progress have their own section. A hymn you set to public first shows "Under review; public after approval," and appears publicly only after a maintainer approves it.'
+          body: () => 'My hymns and Hymns in progress have their own section. A hymn you set to public first shows "Under review; public after approval," and appears publicly only after a maintainer approves it.'
         },
         {
           route: '#/',
@@ -2012,9 +2012,9 @@
         },
         {
           selector: () => (isMobileFn() ? '#nav-toggle' : 'a[data-nav="mine"]'),
-          title: () => (isMobileFn() ? 'Menu: My translations' : 'My translations'),
+          title: () => (isMobileFn() ? 'Menu: My hymns' : 'My hymns'),
           body: () => (isMobileFn()
-            ? 'Open Menu → My translations to reopen drafts, restore versions, finalize, submit to the Taiwan Gospel Book Room, or link Google and LINE. The menu scrolls if it is long.'
+            ? 'Open Menu → My hymns to reopen drafts, restore versions, finalize, submit to the Taiwan Gospel Book Room, or link Google and LINE. The menu scrolls if it is long.'
             : 'Reopen saved drafts, inspect or restore version history, mark finalized hymns, share, screenshot, or prepare a submission to the Taiwan Gospel Book Room. The profile card on this page also lets you link Google and LINE accounts.')
         },
         {
@@ -2093,7 +2093,7 @@
         route: '#/',
         selector: () => '#home-community-heading',
         title: () => '社群交流',
-        body: () => '「我的詩歌翻譯」與「正在翻譯的詩歌」放在這個專區。設為公開的詩歌會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在公開區。'
+        body: () => '「我的詩歌」與「正在翻譯的詩歌」放在這個專區。設為公開的詩歌會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在公開區。'
       },
       {
         route: '#/',
@@ -2103,9 +2103,9 @@
       },
       {
         selector: () => (isMobileFn() ? '#nav-toggle' : 'a[data-nav="mine"]'),
-        title: () => (isMobileFn() ? '選單：我的詩歌翻譯' : '我的詩歌翻譯'),
+        title: () => (isMobileFn() ? '選單：我的詩歌' : '我的詩歌'),
         body: () => (isMobileFn()
-          ? '「選單」裏的「我的詩歌翻譯」可開啟草稿繼續、還原版本、定稿、投稿台灣福音書房，也可綁定 Google 與 LINE。選單太長時可以在選單裏往下滑。'
+          ? '「選單」裏的「我的詩歌」可開啟草稿繼續、還原版本、定稿、投稿台灣福音書房，也可綁定 Google 與 LINE。選單太長時可以在選單裏往下滑。'
           : '集中管理你的翻譯草稿與定稿，可開啟繼續、還原版本紀錄、編輯詩歌編號與標題，定稿後可一鍵準備「投稿台灣福音書房」信件。本頁個人資料卡也可綁定 Google 與 LINE 登入方式。')
       },
       {
@@ -2137,7 +2137,7 @@
         { group: 'Getting started', items: [{ id: 'guide-home', label: 'Home page & sections' }, { id: 'guide-mobile', label: 'On a phone & swiping' }, { id: 'guide-theme', label: 'Language & theme' }, { id: 'guide-pwa', label: 'Install as an app' }] },
         { group: 'Translate', items: [{ id: 'guide-translate', label: 'Hymn drafting & Start over' }, { id: 'guide-editing', label: 'Marking, editing & retranslating' }] },
         { group: 'Compose', items: [{ id: 'guide-compose', label: 'Composing & names in the hymn' }] },
-        { group: 'My work & account', items: [{ id: 'guide-mine', label: 'My translations & Submission' }, { id: 'guide-account', label: 'Account & Server-side jobs' }, { id: 'guide-storage', label: 'Local storage & Cloud import' }] },
+        { group: 'My work & account', items: [{ id: 'guide-mine', label: 'My hymns & Submission' }, { id: 'guide-account', label: 'Account & Server-side jobs' }, { id: 'guide-storage', label: 'Local storage & Cloud import' }] },
         { group: 'Community', items: [{ id: 'guide-community', label: 'Shared hymns, Forum & Messages' }] },
         { group: 'Explore', items: [{ id: 'guide-search', label: 'Search' }, { id: 'guide-hymns', label: 'Hymn library' }, { id: 'guide-bible', label: 'Recovery Version' }] },
         { group: 'Tools', items: [{ id: 'guide-rhyme', label: 'Rhymes' }, { id: 'guide-counter', label: 'Syllable counter' }] },
@@ -2148,7 +2148,7 @@
       { group: '開始使用', items: [{ id: 'guide-home', label: '首頁與頁面分區' }, { id: 'guide-mobile', label: '手機操作與左右滑動' }, { id: 'guide-theme', label: '語言與主題' }, { id: 'guide-pwa', label: '加到手機主畫面' }] },
       { group: '詩歌初譯', items: [{ id: 'guide-translate', label: '產生初譯與重新開始' }, { id: 'guide-editing', label: '圈選、人工編修與重新翻譯' }] },
       { group: '詩歌初創', items: [{ id: 'guide-compose', label: '詩歌初創與名字作詩歌' }] },
-      { group: '我的詩歌與帳號', items: [{ id: 'guide-mine', label: '我的詩歌翻譯與投稿' }, { id: 'guide-account', label: '帳號登入與伺服器端工作' }, { id: 'guide-storage', label: '本機儲存與匯入雲端' }] },
+      { group: '我的詩歌與帳號', items: [{ id: 'guide-mine', label: '我的詩歌與投稿' }, { id: 'guide-account', label: '帳號登入與伺服器端工作' }, { id: 'guide-storage', label: '本機儲存與匯入雲端' }] },
       { group: '交流', items: [{ id: 'guide-community', label: '正在翻譯的詩歌、討論區與站內信' }] },
       { group: '查詢', items: [{ id: 'guide-search', label: '搜尋' }, { id: 'guide-hymns', label: '詩歌目錄與詩歌頁' }, { id: 'guide-bible', label: '恢復本經文' }] },
       { group: '工具', items: [{ id: 'guide-rhyme', label: '韻腳' }, { id: 'guide-counter', label: '字數／音節計算器' }] },
@@ -2168,7 +2168,7 @@
           <h2>Home page sections</h2>
           <ul>
             <li><strong>Translate and Compose</strong>: The two main tools sit side by side under the tabs at the top (on a phone you can also swipe). Translate is the home page; Compose writes new hymns from Scripture, truth and names.</li>
-            <li><strong>Community</strong>: Below the drafting tool, <a href="#/mine">My translations</a> and <a href="#/public">Hymns in progress</a> are grouped in their own <strong>Community</strong> section, separate from the reference tools.</li>
+            <li><strong>Community</strong>: Below the drafting tool, <a href="#/mine">My hymns</a> and <a href="#/public">Hymns in progress</a> are grouped in their own <strong>Community</strong> section, separate from the reference tools.</li>
             <li><strong>Tools and reference</strong>: <a href="#/search">Search</a>, the <a href="#/hymns">Hymn library</a>, <a href="#/rhyme">Rhymes</a>, the <a href="#/bible">Recovery Version</a>, and the <a href="#/counter">Syllable counter</a> live under <strong>Tools and reference</strong>.</li>
             <li>The same destinations are also available from the header menu.</li>
           </ul>
@@ -2207,9 +2207,9 @@
             <li><strong>Fetch from a URL</strong>: Paste a hymn page URL (such as hymnal.net or a blog post) into the URL field—or directly into the lyrics box—and click <strong>Fetch lyrics</strong>. Review the imported stanzas before drafting.</li>
             <li><strong>Translation direction</strong>: <strong>Auto-detect</strong> determines ZH → EN or EN → ZH from your pasted lyrics. If a hymn mixes both languages, choose the direction manually.</li>
             <li><strong>Custom note counts (optional)</strong>: When a tune's meter differs from the source text, enter comma-separated counts (for example <code>8,6,8,6</code>) matching the number of <strong>non-blank lines</strong>. Leave blank to follow the source counts.</li>
-            <li><strong>Generate a draft</strong>: Click <strong>Draft translation</strong>. The request runs as a server-side job (usually <strong>10–60 seconds</strong>) and automatically saves a new version to My translations when finished.</li>
-            <li><strong>Duplicate translation reminder</strong>: When you paste a URL or a hymn title—or click <strong>Fetch lyrics</strong> or <strong>Draft translation</strong>—the site checks both translations already on this site (Hymns in progress and My translations, on this device and in the cloud) and official published translations. If the same hymn already exists, a reminder appears with status and time so you do not start the same hymn twice. You can <strong>View their version</strong> when it is public, <strong>Translate it myself anyway</strong>, or <strong>Cancel</strong>.</li>
-            <li><strong>Start over</strong>: Because the Translate page restores your last session, click <strong>Start over</strong> to begin a new hymn. You can choose <strong>Save to My translations</strong> before clearing, <strong>Discard</strong>, or <strong>Cancel</strong>.</li>
+            <li><strong>Generate a draft</strong>: Click <strong>Draft translation</strong>. The request runs as a server-side job (usually <strong>10–60 seconds</strong>) and automatically saves a new version to My hymns when finished.</li>
+            <li><strong>Duplicate translation reminder</strong>: When you paste a URL or a hymn title—or click <strong>Fetch lyrics</strong> or <strong>Draft translation</strong>—the site checks both translations already on this site (Hymns in progress and My hymns, on this device and in the cloud) and official published translations. If the same hymn already exists, a reminder appears with status and time so you do not start the same hymn twice. You can <strong>View their version</strong> when it is public, <strong>Translate it myself anyway</strong>, or <strong>Cancel</strong>.</li>
+            <li><strong>Start over</strong>: Because the Translate page restores your last session, click <strong>Start over</strong> to begin a new hymn. You can choose <strong>Save to My hymns</strong> before clearing, <strong>Discard</strong>, or <strong>Cancel</strong>.</li>
             <li><strong>Copy &amp; export</strong>: Use <strong>Copy draft</strong>, <strong>Copy parallel</strong>, or <strong>Save image</strong> to export a classical PNG card. All exports include your latest manual edits.</li>
             <li><strong>Draft quality &amp; corpus</strong>: Drafts draw on the distilled guidance from all <strong>785 fully annotated hymns</strong>. After generation, the site automatically checks Recovery Version official wording and lightly adjusts English or Chinese meter when a line is off by one syllable or character. Search and similar-line lookup now run on demand, so the page no longer downloads a large corpus file first.</li>
             <li><strong>Limits &amp; reminder</strong>: Rate limits apply per minute and per day. Every output is a <strong>working draft</strong>—always review for truth, wording, stress, and singability.</li>
@@ -2244,9 +2244,9 @@
 
         <h2 class="guide-group-title">My work & account</h2>
         <section class="card guide-section" id="guide-mine">
-          <h2>My translations &amp; Submission</h2>
+          <h2>My hymns &amp; Submission</h2>
           <ul>
-            <li><strong>Manage drafts &amp; finalized hymns</strong>: Open <a href="#/mine">My translations</a> to see all your hymns (cloud when signed in, local when signed out), sorted by most recently updated.</li>
+            <li><strong>Manage drafts &amp; finalized hymns</strong>: Open <a href="#/mine">My hymns</a> to see all your hymns (cloud when signed in, local when signed out), sorted by most recently updated.</li>
             <li><strong>Rename &amp; metadata</strong>: Edit titles inline and open <strong>Metadata</strong> to record the hymn number (e.g. <code>E1234</code>), Chinese title, and English title.</li>
             <li><strong>Open, Versions &amp; Restore</strong>: Click <strong>Open</strong> to resume editing on the Translate page. Click <strong>Versions</strong> to inspect past versions read-only or <strong>Restore</strong> any earlier version as a new latest version.</li>
             <li><strong>Finalize, Share, Copy, Screenshot &amp; Delete</strong>: Toggle <strong>Finalize</strong> / <strong>Unfinalize</strong> to mark finished hymns, share via your device share sheet or copy text, export a PNG screenshot, or delete with confirmation.</li>
@@ -2262,8 +2262,8 @@
             <li><strong>Sign in with Google or LINE</strong>: Click <strong>Sign in</strong> in the header to sign in with Google or LINE (buttons are disabled with a notice if the administrator has not yet enabled them).</li>
             <li><strong>Cross-device sync</strong>: Once signed in, your translations, versions, and visibility settings are stored in the cloud so you can continue on any device.</li>
             <li><strong>Server-side translation jobs</strong>: Translations run on the server and are polled automatically. Even if you close the tab or switch apps, reopening the site resumes pending jobs and saves the finished result to the matching hymn.</li>
-            <li><strong>Nickname, export &amp; account deletion</strong>: On <a href="#/mine">My translations</a>, set your public <strong>Nickname</strong> (1–30 characters; your email is never displayed), download a JSON archive via <strong>Export my data</strong>, or permanently remove your account with <strong>Delete account</strong>.</li>
-            <li><strong>Link Google and LINE</strong>: On the profile card in <a href="#/mine">My translations</a>, you can link the other sign-in method. If that account already has drafts, versions, discussions, or messages, you will first see a summary to confirm; after you confirm, the two accounts are merged as a union, with nothing lost. Either Google or LINE then signs you into the same account.</li>
+            <li><strong>Nickname, export &amp; account deletion</strong>: On <a href="#/mine">My hymns</a>, set your public <strong>Nickname</strong> (1–30 characters; your email is never displayed), download a JSON archive via <strong>Export my data</strong>, or permanently remove your account with <strong>Delete account</strong>.</li>
+            <li><strong>Link Google and LINE</strong>: On the profile card in <a href="#/mine">My hymns</a>, you can link the other sign-in method. If that account already has drafts, versions, discussions, or messages, you will first see a summary to confirm; after you confirm, the two accounts are merged as a union, with nothing lost. Either Google or LINE then signs you into the same account.</li>
             <li><strong>Privacy</strong>: For how sign-in data is stored, how accounts are linked, and how you can export or delete your data, see the <a href="privacy.html">privacy notice</a>.</li>
           </ul>
         </section>
@@ -2272,7 +2272,7 @@
           <h2>Local storage &amp; Cloud import</h2>
           <ul>
             <li><strong>Signed-out storage risk</strong>: When you are not signed in, drafts are stored only in this browser's local storage (up to 50 hymns × 30 versions). Clearing browser data or switching devices will lose local-only drafts.</li>
-            <li><strong>Import to cloud</strong>: After signing in, if local drafts exist, an <strong>Import to cloud</strong> dialog appears (also available anytime on <a href="#/mine">My translations</a>). Identical hymns are skipped automatically; if the same hymn has different content in the cloud, you can choose to skip or append both version histories (with confirmation).</li>
+            <li><strong>Import to cloud</strong>: After signing in, if local drafts exist, an <strong>Import to cloud</strong> dialog appears (also available anytime on <a href="#/mine">My hymns</a>). Identical hymns are skipped automatically; if the same hymn has different content in the cloud, you can choose to skip or append both version histories (with confirmation).</li>
             <li><strong>Keep or clear local copies</strong>: Choose whether to keep local copies after importing (default) or clear them once imported.</li>
             <li><strong>Privacy</strong>: Details about local storage, cloud sync, account linking, and deletion are in the <a href="privacy.html">privacy notice</a>.</li>
           </ul>
@@ -2282,7 +2282,7 @@
         <section class="card guide-section" id="guide-community">
           <h2>Shared hymns, Forum &amp; Messages</h2>
           <ul>
-            <li><strong>Hymns in progress</strong>: When signed in, toggle <strong>Show in “Hymns in progress”</strong> (default private) on a hymn in <a href="#/mine">My translations</a>. The hymn first shows <strong>Under review; public after approval</strong>, and appears on <a href="#/public">Hymns in progress</a> only after a maintainer approves it. If it is not approved, a review note is shown. Anyone can then search, filter by direction or status, sort, read the latest parallel draft, copy, screenshot, or jump to related discussions.</li>
+            <li><strong>Hymns in progress</strong>: When signed in, toggle <strong>Show in “Hymns in progress”</strong> (default private) on a hymn in <a href="#/mine">My hymns</a>. The hymn first shows <strong>Under review; public after approval</strong>, and appears on <a href="#/public">Hymns in progress</a> only after a maintainer approves it. If it is not approved, a review note is shown. Anyone can then search, filter by direction or status, sort, read the latest parallel draft, copy, screenshot, or jump to related discussions.</li>
             <li><strong>Public Forum</strong>: Browse <a href="#/forum">Forum</a> discussions and questions publicly; sign in to post, reply in threads (up to 4 levels deep), link a public hymn, edit or delete your own posts, or report issues. Forum posts support safe basic Markdown (<code>**bold**</code>, <code>*italic*</code>, <code>\`code\`</code>, <code>&gt; quote</code>, <code>- list</code>, and <code>https://</code> links).</li>
             <li><strong>Direct Messages</strong>: After you sign in, an unread-message count stays beside your name in the header (muted when it is 0, with a red background when you have mail). Click it to open <a href="#/inbox">Messages</a>. You can also start a conversation from the envelope icon next to a translator on Hymns in progress or the Forum, and block, unblock, or report messages anytime.</li>
           </ul>
@@ -2362,7 +2362,7 @@
         <h2>首頁與頁面分區</h2>
         <ul>
           <li><strong>詩歌初譯與詩歌初創</strong>：兩個主要工具並列在上方頁籤（手機也可以左右滑動切換）。首頁就是詩歌初譯；詩歌初創則依經文、真理和名字寫新的詩歌。</li>
-          <li><strong>社群交流</strong>：初譯工具下方，<a href="#/mine">我的詩歌翻譯</a>與<a href="#/public">正在翻譯的詩歌</a>獨立放在「社群交流」專區，與一般工具分開，方便與其他譯者互動。</li>
+          <li><strong>社群交流</strong>：初譯工具下方，<a href="#/mine">我的詩歌</a>與<a href="#/public">正在翻譯的詩歌</a>獨立放在「社群交流」專區，與一般工具分開，方便與其他譯者互動。</li>
           <li><strong>工具與查詢</strong>：<a href="#/search">搜尋</a>、<a href="#/hymns">詩歌目錄</a>、<a href="#/rhyme">韻腳</a>、<a href="#/bible">恢復本經文</a>與<a href="#/counter">字數音節計算</a>則歸在「工具與查詢」。</li>
           <li>以上入口也可從頁首選單進入。</li>
         </ul>
@@ -2401,9 +2401,9 @@
           <li><strong>從網址擷取歌詞</strong>：也可在原文輸入框上方貼上詩歌網址（例如 hymnal.net 或部落格文章，或直接將網址貼到原文框），按「擷取歌詞」自動帶入並整理詩節；確認或修改內容後再按「產生初譯」。</li>
           <li><strong>自動判斷方向</strong>：預設為「自動判斷」，會依原文語言決定「英譯中」或「中譯英」；若原文混有中英文，也可手動切換方向。</li>
           <li><strong>每行音符數（選填）</strong>：若旋律的音符數與原文不同，可在「每行音符數」欄位以逗號分隔輸入（例如 <code>8,6,8,6</code>），數量必須與原文的<strong>非空行數相同</strong>；留空則沿用原文音節或字數。</li>
-          <li><strong>產生初譯</strong>：按下「產生初譯」後，會送出伺服器端翻譯工作（約需 <strong>10–60 秒</strong>），完成後自動存入「我的詩歌翻譯」成為新版本。</li>
-          <li><strong>重複翻譯提醒</strong>：貼入網址或歌名，或按下「擷取歌詞」「產生初譯」時，系統會比對站內已有翻譯（「正在翻譯的詩歌」與「我的詩歌翻譯」，含本機與雲端）以及官方已有的譯本。若同一首已存在，會跳出提醒並顯示狀態與時間，以免重複翻同一首。公開的版本可「查看對方版本」；你也可以「仍要自己翻譯」或「取消」。</li>
-          <li><strong>重新開始</strong>：首頁會自動還原上次的工作狀態；要開始翻譯新的一首時，按「重新開始」，可選擇<strong>儲存到我的詩歌翻譯</strong>後再清空、直接<strong>捨棄</strong>或<strong>取消</strong>。</li>
+          <li><strong>產生初譯</strong>：按下「產生初譯」後，會送出伺服器端翻譯工作（約需 <strong>10–60 秒</strong>），完成後自動存入「我的詩歌」成為新版本。</li>
+          <li><strong>重複翻譯提醒</strong>：貼入網址或歌名，或按下「擷取歌詞」「產生初譯」時，系統會比對站內已有翻譯（「正在翻譯的詩歌」與「我的詩歌」，含本機與雲端）以及官方已有的譯本。若同一首已存在，會跳出提醒並顯示狀態與時間，以免重複翻同一首。公開的版本可「查看對方版本」；你也可以「仍要自己翻譯」或「取消」。</li>
+          <li><strong>重新開始</strong>：首頁會自動還原上次的工作狀態；要開始翻譯新的一首時，按「重新開始」，可選擇<strong>儲存到我的詩歌</strong>後再清空、直接<strong>捨棄</strong>或<strong>取消</strong>。</li>
           <li><strong>複製與截圖</strong>：下方提供「複製」、「複製中英對照」與「截圖」（產生古典風格 PNG 圖檔），都會採用你最新的人工編修內容。</li>
           <li><strong>翻譯品質與語料</strong>：初譯會參考已完整標註的 <strong>785 首詩歌語料精華</strong>；譯後會自動核對恢復本官方用字，並對中英格律（字數或音節相差 1 者）做自動微調。搜尋與相似句改為即時查詢，不必再整包下載大型對照檔。</li>
           <li><strong>使用限制與提醒</strong>：為維持服務穩定，初譯功能設有每人每分鐘與每日次數上限。此處產出僅為<strong>初譯草稿</strong>，仍須人工校譯、核對真理用詞並實際試唱。</li>
@@ -2438,14 +2438,14 @@
 
       <h2 class="guide-group-title">我的詩歌與帳號</h2>
       <section class="card guide-section" id="guide-mine">
-        <h2>我的詩歌翻譯與投稿</h2>
+        <h2>我的詩歌與投稿</h2>
         <ul>
-          <li><strong>集中管理</strong>：前往<a href="#/mine">我的詩歌翻譯</a>查看所有草稿與定稿（登入時顯示雲端，未登入時顯示本機），依最後更新時間由新到舊排列。</li>
+          <li><strong>集中管理</strong>：前往<a href="#/mine">我的詩歌</a>查看所有草稿與定稿（登入時顯示雲端，未登入時顯示本機），依最後更新時間由新到舊排列。</li>
           <li><strong>改名與詩歌資訊</strong>：可直接修改標題，並展開「詩歌資訊」編輯詩歌編號（如 <code>E1234</code>、<code>補充本 567</code>）、中文標題與英文標題。</li>
           <li><strong>開啟、版本紀錄與還原</strong>：按「開啟繼續」可回到翻譯頁接續編修；按「版本紀錄」可唯讀檢視歷次版本，並可「還原此版」建立新的最新版本。</li>
           <li><strong>定稿、分享、複製、截圖與刪除</strong>：可切換「定稿／取消定稿」，一鍵分享、複製中英對照、產生截圖或確認後刪除。</li>
           <li><strong>投稿台灣福音書房</strong>：標記為「定稿」的詩歌會顯示「投稿台灣福音書房」按鈕，開啟你自己的郵件程式並帶入中英對照、原詩資訊、譯者暱稱與副本；內容過長時會自動將全文複製到剪貼簿以便貼上。本站不會自行寄信。</li>
-          <li><strong>投稿先審後公開</strong>：在「我的詩歌翻譯」將專案設為公開後，會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在公開區；若未通過，也會顯示「未通過」與備註。</li>
+          <li><strong>投稿先審後公開</strong>：在「我的詩歌」將專案設為公開後，會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在公開區；若未通過，也會顯示「未通過」與備註。</li>
           <li><strong>綁定登入方式</strong>：本頁個人資料卡可綁定 Google 與 LINE，細節見<a href="#guide-account">帳號登入</a>。</li>
         </ul>
       </section>
@@ -2456,8 +2456,8 @@
           <li><strong>Google／LINE 登入</strong>：點頁首「登入」可藉著 Google 或 LINE 登入（若管理者尚未完成設定，按鈕會停用並顯示說明）。</li>
           <li><strong>跨裝置同步</strong>：登入後所有翻譯與版本紀錄會保存到雲端，可在手機與電腦之間接續翻譯。</li>
           <li><strong>伺服器端翻譯工作</strong>：翻譯改為伺服器端工作與自動輪詢；即使關閉分頁或切換 App，重新開啟網站仍會接續完成並把結果存回對應詩歌。</li>
-          <li><strong>暱稱、匯出與刪除帳號</strong>：在<a href="#/mine">我的詩歌翻譯</a>可設定公開顯示的「暱稱」（1–30 字，不會公開電子郵件）、下載 JSON 備份（匯出我的資料），或經二次確認後刪除帳號。</li>
-          <li><strong>綁定 Google 與 LINE</strong>：在「我的詩歌翻譯」個人資料卡可綁定另一種登入方式。若另一帳號已有資料，會先預覽摘要，確認後以聯集合併、資料零遺失；綁定後用 Google 或 LINE 都能登入同一個帳號。</li>
+          <li><strong>暱稱、匯出與刪除帳號</strong>：在<a href="#/mine">我的詩歌</a>可設定公開顯示的「暱稱」（1–30 字，不會公開電子郵件）、下載 JSON 備份（匯出我的資料），或經二次確認後刪除帳號。</li>
+          <li><strong>綁定 Google 與 LINE</strong>：在「我的詩歌」個人資料卡可綁定另一種登入方式。若另一帳號已有資料，會先預覽摘要，確認後以聯集合併、資料零遺失；綁定後用 Google 或 LINE 都能登入同一個帳號。</li>
           <li><strong>隱私說明</strong>：關於登入資料的儲存、帳號綁定、匯出與刪除，請見<a href="privacy.html">隱私說明</a>。</li>
         </ul>
       </section>
@@ -2465,8 +2465,8 @@
       <section class="card guide-section" id="guide-storage">
         <h2>本機儲存與匯入雲端</h2>
         <ul>
-          <li><strong>未登入的風險</strong>：未登入時，翻譯只存在目前瀏覽器的本機儲存空間裏（上限 50 首 × 每首 30 版）；清除瀏覽器資料或換裝置將會遺失。首頁與我的詩歌翻譯會顯示提醒橫幅。</li>
-          <li><strong>匯入到雲端</strong>：登入後若偵測到本機草稿，會跳出「匯入到雲端」視窗（日後也可在<a href="#/mine">我的詩歌翻譯</a>按「匯入本機紀錄到雲端」開啟）。系統會保留完整版本歷史，內容完全相同者自動略過；同一首但內容不同時，可選擇略過或附加保留兩份歷史（覆蓋前會再確認）。</li>
+          <li><strong>未登入的風險</strong>：未登入時，翻譯只存在目前瀏覽器的本機儲存空間裏（上限 50 首 × 每首 30 版）；清除瀏覽器資料或換裝置將會遺失。首頁與我的詩歌會顯示提醒橫幅。</li>
+          <li><strong>匯入到雲端</strong>：登入後若偵測到本機草稿，會跳出「匯入到雲端」視窗（日後也可在<a href="#/mine">我的詩歌</a>按「匯入本機紀錄到雲端」開啟）。系統會保留完整版本歷史，內容完全相同者自動略過；同一首但內容不同時，可選擇略過或附加保留兩份歷史（覆蓋前會再確認）。</li>
           <li><strong>保留或清除本機副本</strong>：匯入前可選擇「匯入後保留本機副本」（預設）或「匯入後清除本機副本」。</li>
           <li><strong>隱私說明</strong>：本機儲存、雲端同步、帳號綁定與刪除資料的說明，請見<a href="privacy.html">隱私說明</a>。</li>
         </ul>
@@ -2476,7 +2476,7 @@
       <section class="card guide-section" id="guide-community">
         <h2>正在翻譯的詩歌、討論區與站內信</h2>
         <ul>
-          <li><strong>正在翻譯的詩歌</strong>：登入後可在<a href="#/mine">我的詩歌翻譯</a>勾選「公開到『正在翻譯的詩歌』」（預設為私人）。設為公開後會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在<a href="#/public">正在翻譯的詩歌</a>；若未通過，也會顯示備註。通過後，大家可依編號、標題、方向、狀態搜尋與排序，查看唯讀中英對照、複製、截圖、分享、前往討論或寫信給譯者。</li>
+          <li><strong>正在翻譯的詩歌</strong>：登入後可在<a href="#/mine">我的詩歌</a>勾選「公開到『正在翻譯的詩歌』」（預設為私人）。設為公開後會先顯示「審核中，通過後公開」，經管理員審核通過才會出現在<a href="#/public">正在翻譯的詩歌</a>；若未通過，也會顯示備註。通過後，大家可依編號、標題、方向、狀態搜尋與排序，查看唯讀中英對照、複製、截圖、分享、前往討論或寫信給譯者。</li>
           <li><strong>公開討論區</strong>：免登入即可瀏覽<a href="#/forum">討論區</a>；登入後可發表討論或提問、連結公開詩歌、分層回覆（最多縮排 4 層）、編輯／刪除自己的內容或檢舉。內文支援安全的基本 Markdown（<code>**粗體**</code>、<code>*斜體*</code>、<code>\`程式碼\`</code>、<code>&gt; 引言</code>、<code>- 清單</code>與 <code>https://</code> 連結）。</li>
           <li><strong>站內信</strong>：登入後，頁首名字旁邊會常駐顯示站內信未讀數（0 為淡色，有未讀為紅底），點擊即可開啟<a href="#/inbox">站內信</a>。也可在「正在翻譯的詩歌」或「討論區」點譯者旁的信封圖示寫信；對話內可封鎖／解除封鎖或檢舉。</li>
         </ul>

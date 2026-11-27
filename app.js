@@ -6640,7 +6640,7 @@
 
   /* ============================================================
    * v2.0.0 — Account chip, Auth, Import, Pending Jobs,
-   *          My Translations (#/mine), Public (#/public),
+   *          My Hymns (#/mine), Public (#/public),
    *          Messages (#/inbox), Forum (#/forum)
    * ============================================================ */
 
@@ -7365,7 +7365,7 @@
     }
   }
 
-  /* ---------- Feature 3, 10, 11: My Translations (#/mine) ---------- */
+  /* ---------- Feature 3, 10, 11: My Hymns (#/mine) ---------- */
 
 
   function providerLabel(provider) {
@@ -7607,6 +7607,7 @@
       ${renderLocalBannerHtml()}
       <div class="mine-toolbar">
         <a class="btn btn-primary" href="#/">${esc(t('nav.translate'))}</a>
+        <a class="btn btn-primary" href="#/compose">${esc(t('nav.compose'))}</a>
         ${loggedIn && localCount > 0 ? `<button type="button" class="btn btn-secondary" id="mine-import-btn">${esc(t('import.btn'))} (${localCount})</button>` : ''}
       </div>
       <div id="mine-list"><div class="loading">${esc(t('common.loading'))}</div></div>
