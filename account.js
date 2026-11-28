@@ -308,7 +308,9 @@
 
   function loginUrl(provider, ret) {
     const p = provider === 'line' ? 'line' : 'google';
-    return `${API}/auth/${p}/start?return=${encodeURIComponent(safeReturn(ret))}`;
+    // 不在預設網站（GitHub Pages）時（例如 Cloudflare Pages 備援網站），帶上 site，登入完成後後端會回到這個網站。
+    const site = /(^|\.)github\.io$/.test(location.hostname) ? '' : `&site=${encodeURIComponent(location.origin)}`;
+    return `${API}/auth/${p}/start?return=${encodeURIComponent(safeReturn(ret))}${site}`;
   }
 
   async function exchangeCode(code) {
