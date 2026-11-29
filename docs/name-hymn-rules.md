@@ -1,6 +1,6 @@
 # 名字作詩歌的規則
 
-「詩歌初創」可以把名字嵌入詩歌。名字的意義怎樣和聖經真理、詩歌本發生關係，沿用 **主恢復寶寶命名大師**（<https://github.com/isaiahovercomer/baby-naming-master>，網站 <https://isaiahovercomer.github.io/baby-naming-master/>）已經寫好的邏輯與規則，抄錄在這裏作為本專案的規則。
+「詩歌初創」可以把名字嵌入詩歌。名字的意義怎樣和聖經真理、詩歌本發生關係，沿用 **主恢復寶寶命名大師**（<https://github.com/isaiahovercomer/baby-naming-master>，網站 <https://baby-naming-master.pages.dev/>）已經寫好的邏輯與規則，抄錄在這裏作為本專案的規則。
 
 程式位置：
 

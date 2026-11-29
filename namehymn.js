@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  const BASE = 'https://isaiahovercomer.github.io/baby-naming-master/';
+  const BASE = 'https://baby-naming-master.pages.dev/';
   const CJK = /[㐀-鿿豈-﫿]/;
 
   // 「其、主、恩……」這類常用來組名字的字（同命名大師 cn.js 的 CONN）：[字義, 組合說法]
