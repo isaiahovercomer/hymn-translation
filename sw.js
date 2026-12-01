@@ -1,5 +1,5 @@
 const VERSION = '2.19.1';
-const SHELL_CACHE = `hymn-v${VERSION}`;
+const SHELL_CACHE = `hymn-v${VERSION}-navigation-fix`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
 const PRECACHE_URLS = [

@@ -1114,11 +1114,11 @@
   }
 
   function normalizeZh(str) {
-    return String(str || '').replace(ZH_STRIP_RE, '');
+    return String(str || '').replace(/什麼/g, '甚麼').replace(/借[著着]|藉着/g, '藉著').replace(ZH_STRIP_RE, '');
   }
 
   function buildZhNormMap(str) {
-    const s = String(str || '');
+    const s = String(str || '').replace(/什麼/g, '甚麼').replace(/借[著着]|藉着/g, '藉著');
     const chars = [];
     const idx = [];
     for (let i = 0; i < s.length; i++) {
@@ -7605,7 +7605,7 @@
     const isCompose = entry.kind === 'compose';
     const item = entry.item;
     const cmp = entry.compose || null;
-    const isCloud = loggedIn;
+    const isCloud = loggedIn && Boolean(item.id);
     const id = isCloud ? item.id : item.client_id;
     const localData = (isCloud || isCompose) ? null : ACC.latestLocalData(item);
     const fallbackTitle = isCompose
@@ -7968,7 +7968,8 @@
       items.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
     } catch (err) {
       listBox.innerHTML = `<div class="error-box">${esc(t('common.error', { msg: err && err.message ? err.message : String(err) }))}</div>`;
-      items = null;
+      items = [];
+      window.alert(isEnglish() ? 'Cloud list unavailable. Showing local drafts.' : '無法取得雲端清單，顯示本機草稿。');
     }
 
     // 創作稿：雲端專案 client_id 以 cmp- 開頭；未登入時用本機的創作稿
@@ -7993,6 +7994,10 @@
           return { item: x, compose };
         });
         items = items.filter((x) => !String(x.client_id || '').startsWith('cmp-'));
+        for (const local of localCompose) {
+          if (composeEntries.some(x => x.compose.id === local.id || (local.cloud_id && x.compose.cloud_id === local.cloud_id))) continue;
+          composeEntries.push({ item: { client_id: 'cmp-' + local.id, title: local.title, status: local.status, version: local.version, updated_at: local.updated_at }, compose: Object.assign({ kind: 'compose' }, local) });
+        }
       } else {
         composeEntries = localCompose.map((l) => ({
           item: {
