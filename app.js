@@ -5757,7 +5757,7 @@
   }
 
   async function findGeneralReadingForWord(word) {
-    const w = String(word || '').trim();
+    const w = String(word || '').trim().replace(/什麼/g, '甚麼').replace(/借[著着]|藉着/g, '藉著');
     if (!w) return null;
     if (generalReadingCache.has(w)) return generalReadingCache.get(w);
     const index = await loadGeneralRhymeIndex();

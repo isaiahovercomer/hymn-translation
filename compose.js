@@ -395,9 +395,11 @@
   function saveState(now) {
     clearTimeout(saveTimer);
     const write = () => {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {}
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
+      catch (_) { window.alert(isEn() ? 'Local storage failed. Copy or download your work before leaving this page.' : '本機儲存失敗。請在離開頁面前複製或下載作品備份。'); return false; }
     };
-    if (now) write(); else saveTimer = setTimeout(write, 300);
+    if (now) return write();
+    saveTimer = setTimeout(write, 300);
   }
 
   function loadHistory() {
@@ -418,8 +420,10 @@
         const n = idx === 0 ? Math.max(keep, 1) : keep;
         return Object.assign({}, h, { versions: n ? h.versions.slice(-n) : [] });
       });
-      try { localStorage.setItem(HIST_KEY, JSON.stringify(trimmed)); return; } catch (_) {}
+      try { localStorage.setItem(HIST_KEY, JSON.stringify(trimmed)); return true; } catch (_) {}
     }
+    window.alert(isEn() ? 'Draft history could not be saved. Copy or download your work before leaving this page.' : '草稿紀錄儲存失敗。請在離開頁面前複製或下載作品備份。');
+    return false;
   }
 
   function activeRound() {
@@ -2054,9 +2058,9 @@
       k.sendToTranslate(body.join('\n').trim(), title, lang === 'zh' ? 'zh->en' : 'en->zh', tc('sendConfirm'));
     });
     $('cmp-save').addEventListener('click', () => {
-      autoSaveHistory(true);
+      const saved = autoSaveHistory(true);
       const k = kit();
-      if (k.showBriefToast) k.showBriefToast(tc('saved'));
+      if (saved && k.showBriefToast) k.showBriefToast(tc('saved'));
       renderHistory();
     });
   }
@@ -2113,22 +2117,34 @@
       return hit.id;
     }
   }
-  let syncTimer = null;
+  const syncTimers = new Map();
+  const syncQueues = new Map();
   function scheduleCloudSync() {
     if (!loggedIn()) return;
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(async () => {
-      try {
-        const id = await pushCloud(state);
-        if (id && state.cloud_id !== id) {
-          state.cloud_id = id;
-          saveState(true);
+    const snapshot = JSON.parse(JSON.stringify(state));
+    const draftId = snapshot.id;
+    clearTimeout(syncTimers.get(draftId));
+    syncTimers.set(draftId, setTimeout(() => {
+      syncTimers.delete(draftId);
+      const previous = syncQueues.get(draftId) || Promise.resolve();
+      const next = previous.catch(() => {}).then(async () => {
+        const current = loadHistory().find((h) => h.id === draftId);
+        if (!current) return;
+        snapshot.cloud_id = current.cloud_id || snapshot.cloud_id;
+        try {
+          const id = await pushCloud(snapshot);
+          if (!id) return;
           const list = loadHistory();
-          const h = list.find((x) => x.id === state.id);
+          const h = list.find((x) => x.id === draftId);
           if (h) { h.cloud_id = id; saveHistory(list); }
+          if (state.id === draftId) { state.cloud_id = id; saveState(true); }
+        } catch (_) {
+          window.alert(isEn() ? 'Cloud sync failed. Your local draft has been retained.' : '雲端同步失敗，本機草稿仍會保留。');
         }
-      } catch (_) {}
-    }, 800);
+      });
+      syncQueues.set(draftId, next);
+      next.finally(() => { if (syncQueues.get(draftId) === next) syncQueues.delete(draftId); });
+    }, 800));
   }
 
   // 「我的詩歌」用：本機的創作稿（登入時先把還沒上傳的同步上去）
@@ -2225,7 +2241,7 @@
       versions: pushLocalVersion(prevEntry.versions, snapshot, tc('roundLabel', { n: state.rounds.length }), now),
       snapshot
     });
-    saveHistory(list);
+    return saveHistory(list);
   }
 
   // ---- 本機版本紀錄（未登入時用；登入後由雲端保存版本） ----

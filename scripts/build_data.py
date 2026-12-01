@@ -111,7 +111,9 @@ def normalize_editorial_text(text: str | None) -> str | None:
     """Apply editorial normalization (annotation notes & handbooks only) + strip forbidden chars."""
     if text is None:
         return None
-    return text.replace("裡", "裏").replace("借著", "藉著").translate(STRIP_TABLE)
+    return (text.replace("裡", "裏").replace("什麼", "甚麼")
+            .replace("借著", "藉著").replace("借着", "藉著").replace("藉着", "藉著")
+            .translate(STRIP_TABLE))
 
 
 def count_cjk(text: str | None) -> int:

@@ -77,11 +77,14 @@ async function networkFirstNavigation(request) {
   try {
     const res = await fetch(request);
     if (res && res.ok) {
-      cache.put('index.html', res.clone()).catch(() => {});
+      cache.put(request, res.clone()).catch(() => {});
     }
     return res;
   } catch (_) {
-    const cached = await cache.match('index.html') || await cache.match('./');
+    const url = new URL(request.url);
+    const scopePath = new URL(self.registration.scope).pathname;
+    const isHome = url.pathname === scopePath || url.pathname === scopePath + 'index.html';
+    const cached = await cache.match(request) || (isHome && (await cache.match('index.html') || await cache.match('./')));
     if (cached) return cached;
     return new Response('離線狀態，無法載入頁面。', {
       status: 503,
