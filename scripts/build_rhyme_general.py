@@ -35,7 +35,8 @@ LICENSE = "MIT"
 
 def strip_forbidden(value: Any) -> Any:
     if isinstance(value, str):
-        return value.translate(STRIP_TABLE)
+        return (value.replace("什麼", "甚麼").replace("借著", "藉著")
+                .replace("借着", "藉著").replace("藉着", "藉著").translate(STRIP_TABLE))
     if isinstance(value, list):
         return [strip_forbidden(v) for v in value]
     if isinstance(value, dict):

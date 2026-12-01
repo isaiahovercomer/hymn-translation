@@ -395,9 +395,11 @@
   function saveState(now) {
     clearTimeout(saveTimer);
     const write = () => {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) {}
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return !state.rounds.length || autoSaveHistory(); }
+      catch (_) { window.alert(isEn() ? 'Local storage failed. Copy or download your work before leaving this page.' : '本機儲存失敗。請在離開頁面前複製或下載作品備份。'); return false; }
     };
-    if (now) write(); else saveTimer = setTimeout(write, 300);
+    if (now) return write();
+    saveTimer = setTimeout(write, 300);
   }
 
   function loadHistory() {
@@ -418,8 +420,10 @@
         const n = idx === 0 ? Math.max(keep, 1) : keep;
         return Object.assign({}, h, { versions: n ? h.versions.slice(-n) : [] });
       });
-      try { localStorage.setItem(HIST_KEY, JSON.stringify(trimmed)); return; } catch (_) {}
+      try { localStorage.setItem(HIST_KEY, JSON.stringify(trimmed)); return true; } catch (_) {}
     }
+    window.alert(isEn() ? 'Draft history could not be saved. Copy or download your work before leaving this page.' : '草稿紀錄儲存失敗。請在離開頁面前複製或下載作品備份。');
+    return false;
   }
 
   function activeRound() {
@@ -1019,6 +1023,7 @@
     $('cmp-generate').addEventListener('click', () => generate(false));
     $('cmp-start-over').addEventListener('click', () => {
       if ((state.rounds.length || state.form.refsText || state.form.theme || activeNames().length) && !window.confirm(tc('startOverConfirm'))) return;
+      if (state.rounds.length && !autoSaveHistory()) return;
       state = freshState();
       saveState(true);
       render(rootEl);
@@ -1187,7 +1192,7 @@
     const nr = $('cmp-next-round');
     if (nr) nr.disabled = ui.busy || offline;
   }
-  window.addEventListener('online', () => { if (rootEl && $('cmp-generate')) syncOffline(); });
+  window.addEventListener('online', () => { if (rootEl && $('cmp-generate')) syncOffline(); syncLocalToCloud(); });
   window.addEventListener('offline', () => { if (rootEl && $('cmp-generate')) syncOffline(); });
 
   // ---------------------------------------------------------------------------
@@ -1929,12 +1934,11 @@
     });
     $('cmp-save-edits').addEventListener('click', () => {
       ui.editMode = false;
-      saveState(true);
-      autoSaveHistory();
+      const saved = saveState(true);
       renderResult();
       renderHistory();
       const k = kit();
-      if (k.showBriefToast) k.showBriefToast(tc('editsSaved'));
+      if (saved && k.showBriefToast) k.showBriefToast(tc('editsSaved'));
     });
     $('cmp-shot').addEventListener('click', async (ev) => {
       const btn = ev.currentTarget;
@@ -2054,9 +2058,9 @@
       k.sendToTranslate(body.join('\n').trim(), title, lang === 'zh' ? 'zh->en' : 'en->zh', tc('sendConfirm'));
     });
     $('cmp-save').addEventListener('click', () => {
-      autoSaveHistory(true);
+      const saved = autoSaveHistory(true);
       const k = kit();
-      if (k.showBriefToast) k.showBriefToast(tc('saved'));
+      if (saved && k.showBriefToast) k.showBriefToast(tc('saved'));
       renderHistory();
     });
   }
@@ -2070,11 +2074,8 @@
   function loggedIn() { const a = acc(); return Boolean(a && a.isLoggedIn && a.isLoggedIn()); }
   function compactSnapshot(st) {
     const snap = JSON.parse(JSON.stringify(st));
-    if (snap.rounds.length > 12) {
-      snap.rounds = snap.rounds.slice(-12);
-      snap.activeIdx = Math.min(snap.activeIdx, snap.rounds.length - 1);
-    }
     delete snap.cloud_id;
+    delete snap.cloud_version;
     return snap;
   }
   function cloudTitle(st) {
@@ -2083,52 +2084,66 @@
     const first = r ? lineText(r, 0) : '';
     return String(t0 || first || tc('untitled')).slice(0, 200);
   }
-  async function pushCloud(st) {
-    const a = acc();
-    if (!a || !loggedIn() || !st.rounds.length) return null;
-    const body = {
-      title: cloudTitle(st),
-      direction: (st.form && st.form.lang) === 'en' ? 'en->zh' : 'zh->en',
-      data: { kind: 'compose', v: 1, snapshot: compactSnapshot(st) },
-      note: tc('roundLabel', { n: st.rounds.length })
-    };
-    if (st.cloud_id) {
-      try {
-        await a.updateCloud(st.cloud_id, body);
-        return st.cloud_id;
-      } catch (err) {
-        if (!err || err.status !== 404) throw err;
-        st.cloud_id = '';
-      }
-    }
-    try {
-      const created = await a.createCloud(Object.assign({ client_id: 'cmp-' + st.id }, body));
-      return created && created.id;
-    } catch (err) {
-      if (!err || err.status !== 409) throw err;
-      const list = await a.listCloud();
-      const hit = list.find((x) => x.client_id === 'cmp-' + st.id);
-      if (!hit) throw err;
-      await a.updateCloud(hit.id, body);
-      return hit.id;
-    }
-  }
-  let syncTimer = null;
-  function scheduleCloudSync() {
+  // The server must atomically compare base_version and return 409 on a mismatch.
+  const syncTimers = new Map();
+  const syncQueues = new Map();
+  function snapshotSignature(st) { return JSON.stringify(compactSnapshot(st)); }
+  function scheduleCloudSync(id) {
     if (!loggedIn()) return;
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(async () => {
+    clearTimeout(syncTimers.get(id));
+    syncTimers.set(id, setTimeout(() => { syncTimers.delete(id); syncDraft(id); }, 800));
+  }
+  function syncDraft(id) {
+    const previous = syncQueues.get(id) || Promise.resolve();
+    const next = previous.catch(() => {}).then(async () => {
+      const current = loadHistory().find(h => h.id === id);
+      if (!current || !current.snapshot || !current.pending_sync || current.sync_conflict || !loggedIn()) return false;
+      const snapshot = JSON.parse(JSON.stringify(current.snapshot));
+      const signature = snapshotSignature(snapshot);
+      const a = acc();
+      const body = { title: cloudTitle(snapshot), direction: snapshot.form.lang === 'en' ? 'en->zh' : 'zh->en',
+        data: { kind: 'compose', v: 1, snapshot: compactSnapshot(snapshot) }, note: tc('roundLabel', { n: snapshot.rounds.length }) };
+      let cloudId = current.cloud_id;
       try {
-        const id = await pushCloud(state);
-        if (id && state.cloud_id !== id) {
-          state.cloud_id = id;
-          saveState(true);
-          const list = loadHistory();
-          const h = list.find((x) => x.id === state.id);
-          if (h) { h.cloud_id = id; saveHistory(list); }
+        let result;
+        if (cloudId) {
+          if (!Number.isInteger(current.cloud_version)) {
+            const err = new Error('unknown cloud version'); err.status = 409; throw err;
+          }
+          result = await a.updateCloud(cloudId, Object.assign({}, body, { base_version: current.cloud_version }));
+        } else {
+          try { result = await a.createCloud(Object.assign({ client_id: 'cmp-' + id }, body)); }
+          catch (err) {
+            if (err.status !== 409) throw err;
+            const hit = (await a.listCloud()).find(x => x.client_id === 'cmp-' + id);
+            if (!hit) throw err;
+            cloudId = hit.id;
+            throw err;
+          }
+          cloudId = result && (result.id || result.project_id);
         }
-      } catch (_) {}
-    }, 800);
+        if (!cloudId || !Number.isInteger(result && result.version)) throw new Error('missing cloud version');
+        const list = loadHistory(), h = list.find(x => x.id === id);
+        if (!h) return false;
+        h.cloud_id = cloudId; h.cloud_version = result.version;
+        h.pending_sync = snapshotSignature(h.snapshot) !== signature;
+        h.sync_conflict = false;
+        if (!saveHistory(list)) return false;
+        if (state.id === id) { state.cloud_id = cloudId; state.cloud_version = result.version; saveState(true); }
+        if (h.pending_sync) scheduleCloudSync(id);
+        return true;
+      } catch (err) {
+        const list = loadHistory(), h = list.find(x => x.id === id);
+        if (h) { if (cloudId) h.cloud_id = cloudId; h.pending_sync = true; h.sync_conflict = err && err.status === 409; saveHistory(list); }
+        window.alert(err && err.status === 409
+          ? (isEn() ? 'Cloud version conflict. Open the draft to choose which version to keep. Your local draft is retained.' : '雲端版本有衝突。請開啟草稿選擇保留的版本；本機草稿仍會保留。')
+          : (isEn() ? 'Cloud sync failed. Your local draft is retained and will retry when online.' : '雲端同步失敗，本機草稿已保留，連線後會重試。'));
+        return false;
+      }
+    });
+    syncQueues.set(id, next);
+    next.finally(() => { if (syncQueues.get(id) === next) syncQueues.delete(id); });
+    return next;
   }
 
   // 「我的詩歌」用：本機的創作稿（登入時先把還沒上傳的同步上去）
@@ -2151,18 +2166,13 @@
   }
   async function syncLocalToCloud() {
     if (!loggedIn()) return 0;
-    const list = loadHistory();
     let n = 0;
-    for (const h of list.slice(0, 30)) {
-      if (h.cloud_id || !h.snapshot) continue;
-      try {
-        const snap = h.snapshot;
-        snap.id = snap.id || h.id;
-        const id = await pushCloud(snap);
-        if (id) { h.cloud_id = id; n++; }
-      } catch (_) {}
+    for (const h of loadHistory().slice(0, 30)) {
+      if (h.snapshot && !h.sync_conflict && (h.pending_sync || !h.cloud_id || !Number.isInteger(h.cloud_version))) {
+        if (!h.pending_sync) { const list = loadHistory(); const item = list.find(x => x.id === h.id); if (item) { item.pending_sync = true; saveHistory(list); } }
+        if (await syncDraft(h.id)) n++;
+      }
     }
-    if (n) saveHistory(list);
     return n;
   }
   function categoryName(cat) {
@@ -2170,25 +2180,62 @@
   }
   // 從「我的詩歌」開啟一份創作稿
   async function openEntry(entry) {
-    let snap = null;
-    const local = loadHistory().find((h) => (entry.id && h.id === entry.id) || (entry.cloud_id && h.cloud_id === entry.cloud_id));
-    if (entry.cloud_id && loggedIn()) {
-      try {
-        const p = await acc().getCloud(entry.cloud_id);
-        if (p && p.data && p.data.snapshot) {
-          snap = p.data.snapshot;
-          // 在「我的詩歌」改過名，以雲端標題為準
-          if (p.title && snap.form && p.title !== cloudTitle(snap)) snap.form.title = p.title;
-        }
-      } catch (_) {}
+    if (state.rounds.length && !autoSaveHistory()) return;
+    const openingId = state.id, openingSignature = snapshotSignature(state);
+    let local = loadHistory().find(h => (entry.id && h.id === entry.id) || (entry.cloud_id && h.cloud_id === entry.cloud_id));
+    let snap = local && local.snapshot, remote = null;
+    const cloudId = entry.cloud_id || (local && local.cloud_id);
+    if (cloudId && loggedIn()) {
+      try { remote = await acc().getCloud(cloudId); }
+      catch (_) { window.alert(isEn() ? 'Cloud unavailable; opening the local draft.' : '無法連線雲端，將開啟本機草稿。'); }
     }
-    if (!snap && local) snap = local.snapshot;
+    if (state.id !== openingId || snapshotSignature(state) !== openingSignature) {
+      if (state.rounds.length) autoSaveHistory();
+      window.alert(isEn() ? 'The draft changed while opening. Please open it again.' : '開啟期間草稿已有變更，請重新開啟。');
+      return;
+    }
+    if (remote && remote.data && remote.data.snapshot && Number.isInteger(remote.version)) {
+      const differs = local && (local.sync_conflict || (local.pending_sync && local.cloud_version !== remote.version) || (!Number.isInteger(local.cloud_version) && snapshotSignature(local.snapshot) !== snapshotSignature(remote.data.snapshot)));
+      if (differs) {
+        const useCloud = window.confirm(isEn() ? 'Cloud and local drafts differ. OK: open cloud (local remains in history). Cancel: keep local.' : '雲端與本機草稿不同。按確定開啟雲端版本（本機版本保留於歷史紀錄）；按取消保留本機版本。');
+        if (useCloud) {
+          const list = loadHistory(), h = list.find(x => x.id === local.id);
+          const backup = JSON.parse(JSON.stringify(h));
+          backup.id = uuid(); backup.cloud_id = ''; backup.cloud_version = null;
+          backup.pending_sync = true; backup.sync_conflict = false;
+          backup.snapshot.id = backup.id; delete backup.snapshot.cloud_id; delete backup.snapshot.cloud_version;
+          list.unshift(backup);
+          h.snapshot = JSON.parse(JSON.stringify(remote.data.snapshot)); h.snapshot.id = h.id;
+          h.cloud_id = cloudId; h.cloud_version = remote.version; h.pending_sync = false; h.sync_conflict = false;
+          if (!saveHistory(list)) return;
+          local = h; snap = h.snapshot;
+        } else {
+          const overwrite = window.confirm(isEn() ? 'Keep local and replace the current cloud version? Cancel leaves both unchanged.' : '要保留本機稿並覆寫目前雲端版本嗎？取消則保留兩者不變。');
+          if (overwrite) {
+            const list = loadHistory(), h = list.find(x => x.id === local.id);
+            h.cloud_id = cloudId; h.cloud_version = remote.version; h.pending_sync = true; h.sync_conflict = false;
+            if (saveHistory(list)) scheduleCloudSync(h.id);
+          }
+        }
+      } else if (!local || !local.pending_sync) {
+        snap = remote.data.snapshot;
+        if (remote.title && snap.form && remote.title !== cloudTitle(snap)) snap.form.title = remote.title;
+        const list = loadHistory(), h = list.find(x => local && x.id === local.id);
+        if (h) { h.snapshot = JSON.parse(JSON.stringify(snap)); h.snapshot.id = h.id; h.cloud_id = cloudId; h.cloud_version = remote.version; h.pending_sync = false; h.sync_conflict = false; saveHistory(list); }
+      }
+    }
     if (!snap) throw new Error(tc('openFailed'));
-    if (state.rounds.length && state.id !== snap.id) autoSaveHistory();
+    if (state.rounds.length && state.id !== snap.id && !autoSaveHistory()) return;
     state = JSON.parse(JSON.stringify(snap));
+    if (local) state.id = local.id;
+    if (!local && remote && Number.isInteger(remote.version)) {
+      const list = loadHistory();
+      list.unshift({ id: state.id, cloud_id: cloudId, cloud_version: remote.version, pending_sync: false, snapshot: JSON.parse(JSON.stringify(state)), versions: [] });
+      if (!saveHistory(list)) return;
+    }
     state.form = Object.assign(defaultForm(), state.form);
     if (!Array.isArray(state.form.names) || !state.form.names.length) state.form.names = [''];
-    if (entry.cloud_id) state.cloud_id = entry.cloud_id;
+    if (cloudId) state.cloud_id = cloudId;
     saveState(true);
     location.hash = '#/compose';
   }
@@ -2203,14 +2250,17 @@
 
   function autoSaveHistory() {
     if (!state.rounds.length) return;
-    scheduleCloudSync();
     const list = loadHistory().filter(h => h.id !== state.id);
     const round = state.rounds[state.rounds.length - 1];
     const prevEntry = loadHistory().find(h => h.id === state.id) || {};
     const snapshot = JSON.parse(JSON.stringify(state));
     const now = Date.now();
+    const changed = !prevEntry.snapshot || snapshotSignature(prevEntry.snapshot) !== snapshotSignature(snapshot);
     list.unshift({
       id: state.id,
+      cloud_version: prevEntry.cloud_version,
+      pending_sync: changed || !!prevEntry.pending_sync || !prevEntry.cloud_id,
+      sync_conflict: !!prevEntry.sync_conflict,
       cloud_id: state.cloud_id || prevEntry.cloud_id || '',
       title: state.form.title || round.result.title || '',
       category: state.form.category,
@@ -2225,7 +2275,9 @@
       versions: pushLocalVersion(prevEntry.versions, snapshot, tc('roundLabel', { n: state.rounds.length }), now),
       snapshot
     });
-    saveHistory(list);
+    const saved = saveHistory(list);
+    if (saved && list[0].pending_sync && !list[0].sync_conflict) scheduleCloudSync(state.id);
+    return saved;
   }
 
   // ---- 本機版本紀錄（未登入時用；登入後由雲端保存版本） ----
@@ -2364,12 +2416,13 @@
     const r = activeRoundOf(snap);
     const now = Date.now();
     h.snapshot = snap;
+    h.pending_sync = true;
     h.title = (snap.form && snap.form.title) || (r && r.result.title) || '';
     h.rounds = snap.rounds.length;
     h.first = r ? lineText(r, 0) : '';
     h.updated_at = now;
     h.versions = pushLocalVersion(h.versions, snap, 'restore v' + vNum, now);
-    saveHistory(list);
+    if (saveHistory(list)) scheduleCloudSync(h.id);
     if (state.id === h.id) {
       state = JSON.parse(JSON.stringify(snap));
       state.form = Object.assign(defaultForm(), state.form);
@@ -2389,6 +2442,8 @@
       h.snapshot.id = h.id;
       h.snapshot.cloud_id = entry.cloud_id;
       h.updated_at = Date.now();
+      h.cloud_version = Number.isInteger(p.version) ? p.version : null;
+      h.pending_sync = false; h.sync_conflict = false;
       saveHistory(list);
     }
     if (state.cloud_id === entry.cloud_id || (entry.id && state.id === entry.id)) {
@@ -2420,6 +2475,7 @@
       const h = loadHistory().find(x => x.id === b.dataset.histLoad);
       if (!h || !h.snapshot) return;
       if (h.id !== state.id && state.rounds.length && !window.confirm(tc('historyLoadConfirm'))) return;
+      if (h.id !== state.id && state.rounds.length && !autoSaveHistory()) return;
       state = JSON.parse(JSON.stringify(h.snapshot));
       state.form = Object.assign(defaultForm(), state.form);
       saveState(true);
