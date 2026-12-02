@@ -1,4 +1,4 @@
-const VERSION = '2.19.4';
+const VERSION = '2.19.5';
 const SHELL_CACHE = `hymn-v${VERSION}-navigation-fix`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
@@ -18,26 +18,13 @@ const PRECACHE_URLS = [
   'config.js',
   'md.js',
   'version.json',
-  'CHANGELOG.md',
-  'CREDITS.md',
-  'privacy.html',
   'manifest.webmanifest',
   'manifest-en.webmanifest',
   'favicon.svg',
   'assets/art/seal-shi.svg',
   'assets/art/watermark.svg',
   'assets/fonts/cormorant-garamond-latin.woff2',
-  'assets/fonts/genwanmin2-tw-sb-subset.woff2',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/maskable-512.png',
-  'icons/apple-touch-icon.png',
-  'icons/favicon-32.png',
-  'data/meta.json',
-  'data/stats.json',
-  'data/hymns.json',
-  'data/rhymes.json',
-  'data/bible/books.json'
+  'icons/icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {
