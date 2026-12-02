@@ -8,9 +8,26 @@
   function normalizeLang(raw) {
     const s = String(raw == null ? '' : raw).trim().toLowerCase();
     if (!s) return '';
-    if (s === 'en' || s.startsWith('en-')) return LANG_EN;
-    if (s === 'zh' || s.startsWith('zh-')) return LANG_ZH;
+    if (s === 'en' || s.startsWith('en-') || s.startsWith('en_')) return LANG_EN;
+    if (s === 'zh' || s.startsWith('zh-') || s.startsWith('zh_')) return LANG_ZH;
     return '';
+  }
+
+  function detectSystemLang(nav) {
+    try {
+      const source = nav || (typeof navigator !== 'undefined' ? navigator : null);
+      const list = (source && Array.isArray(source.languages) && source.languages.length)
+        ? source.languages
+        : (source && source.language ? [source.language] : []);
+      for (let i = 0; i < list.length; i++) {
+        const candidate = String(list[i] == null ? '' : list[i]).trim().toLowerCase();
+        if (!candidate) continue;
+        return (candidate === 'zh' || candidate.startsWith('zh-') || candidate.startsWith('zh_'))
+          ? LANG_ZH
+          : LANG_EN;
+      }
+    } catch (_) {}
+    return LANG_EN;
   }
 
   function detectInitialLang() {
@@ -25,9 +42,7 @@
       if (saved) return saved;
     } catch (_) {}
 
-    // Default to Traditional Chinese for all visitors.
-    // Only an explicit choice (?lang= or a saved hymn-lang value) may switch to English.
-    return LANG_ZH;
+    return detectSystemLang();
   }
 
   let currentLang = detectInitialLang();

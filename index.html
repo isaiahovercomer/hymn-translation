@@ -54,7 +54,17 @@
           if (saved === 'en' || saved.indexOf('en-') === 0) lang = 'en';
           else if (saved === 'zh' || saved.indexOf('zh-') === 0) lang = 'zh-Hant';
         }
-        if (!lang) lang = 'zh-Hant';
+        if (!lang) {
+          var langs = (navigator.languages && navigator.languages.length)
+            ? navigator.languages
+            : (navigator.language ? [navigator.language] : []);
+          var first = '';
+          for (var j = 0; j < langs.length; j++) {
+            var cand = String(langs[j] || '').trim().toLowerCase();
+            if (cand) { first = cand; break; }
+          }
+          lang = (first === 'zh' || first.indexOf('zh-') === 0 || first.indexOf('zh_') === 0) ? 'zh-Hant' : 'en';
+        }
         document.documentElement.lang = lang;
         document.documentElement.dataset.lang = lang;
         if (lang === 'en') {
