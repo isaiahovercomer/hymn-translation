@@ -1,4 +1,4 @@
-const VERSION = '2.19.1';
+const VERSION = '2.19.2';
 const SHELL_CACHE = `hymn-v${VERSION}-navigation-fix`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 

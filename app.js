@@ -4211,8 +4211,8 @@
         <div class="notice-box offline-notice" id="offline-notice" role="status" hidden>${esc(t('home.offlineNotice'))}</div>
 
         <div class="tool-actions">
+          <button type="button" class="btn btn-danger" id="start-over-btn">${esc(t('home.startOverBtn'))}</button>
           <button type="button" class="btn btn-primary" id="generate-btn">${esc(t('home.generateBtn'))}</button>
-          <button type="button" class="btn btn-secondary" id="start-over-btn">${esc(t('home.startOverBtn'))}</button>
         </div>
         <div class="gen-status" id="gen-status" role="status"></div>
         <div id="trans-result"></div>

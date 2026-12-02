@@ -5351,3 +5351,19 @@ html.has-install-banner body { padding-bottom: 5rem; }
 .cmp-readonly-label { margin: 0 0 0.25rem; font-size: 0.82rem; font-weight: 600; color: var(--accent, #9b3a26); letter-spacing: 0.04em; }
 .cmp-readonly-line { margin: 0; font-family: var(--font-serif, inherit); font-size: 1.05rem; line-height: 1.85; color: var(--text); }
 .project-meta-editor[hidden] { display: none; }
+
+/* Shared interaction scale for the translation workspace. */
+:root {
+  --space-control: 0.75rem;
+  --radius-control: 6px;
+  --type-control: 0.92rem;
+  --control-height: 44px;
+  --danger: var(--err-text);
+}
+.btn { min-height: var(--control-height); border-radius: var(--radius-control); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.tool-actions { justify-content: flex-end; gap: var(--space-control); }
+@media (max-width: 560px) {
+  .tool-actions { flex-direction: column; }
+  .tool-actions .btn { width: 100%; }
+}
