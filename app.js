@@ -794,8 +794,9 @@
 
   function versionLabel(info) {
     if (!info || !info.version) return t('footer.versionLoading');
-    if (isEnglish()) return `v${info.version}${info.date ? ` (${info.date})` : ''}`;
-    return `v${info.version}${info.date ? `（${info.date}）` : ''}`;
+    const date = info.date ? info.date.replace(/-/g, '/') : '';
+    if (isEnglish()) return `Hymn Translation v${info.version}${date ? ` (${date})` : ''}`;
+    return `主恢復詩歌翻譯 v${info.version}${date ? `（${date}）` : ''}`;
   }
 
   async function initFooterVersion() {
