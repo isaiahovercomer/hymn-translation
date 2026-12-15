@@ -22,6 +22,7 @@
   const ADMIN_URL = CONFIG.ADMIN_URL || (API_BASE + '/admin/');
   const SUBMIT_EMAIL = String(CONFIG.SUBMIT_EMAIL || '').trim();
   const ACC = window.HymnAccount;
+  const MARKS = window.HymnMarks;
   const appEl = document.getElementById('app');
   const navEl = document.getElementById('site-nav');
 
@@ -2124,18 +2125,11 @@
   }
 
   function collectRejectedTexts(rounds) {
-    const out = [];
-    const seen = new Set();
-    for (const r of (rounds || [])) {
-      for (const m of (r.marks || [])) {
-        const t = String(m && m.text || '').trim();
-        if (!t || seen.has(t)) continue;
-        seen.add(t);
-        out.push(t);
-        if (out.length >= 120) return out;
-      }
-    }
-    return out;
+    return MARKS.collectRejectedTexts(rounds);
+  }
+
+  function collectRejectedMarks(rounds) {
+    return MARKS.collectRejectedMarks(rounds);
   }
 
   /* Inline manual editing & LCS diff helpers (v2.0.0 Feature 1) */
@@ -2771,19 +2765,33 @@
     container.textContent = '';
 
     const hasMarks = Array.isArray(marksForLine) && marksForLine.length > 0;
+    const leftoverHits = Array.isArray(opts.leftoverHits)
+      ? opts.leftoverHits.map(x => MARKS.normalizeMarkText(x)).filter(Boolean)
+      : [];
+
     if (opts.markMode || hasMarks) {
-      const markMatches = findNonOverlappingMatches(s, marksForLine || [], m => m.text);
+      const markMatches = MARKS.findAllMatches(s, marksForLine || [], m => m.text);
+      const leftoverMatches = leftoverHits.length
+        ? MARKS.findAllMatches(s, leftoverHits, h => h)
+            .filter(lm => !markMatches.some(mm => lm.start < mm.end && lm.end > mm.start))
+            .map(lm => ({ start: lm.start, end: lm.end, item: { text: lm.item, _leftover: true } }))
+        : [];
+      const combinedMarks = markMatches.concat(leftoverMatches).sort((a, b) => a.start - b.start);
+      const shownRemoveFor = new Set();
       let cursor = 0;
-      for (const m of markMatches) {
+      for (const m of combinedMarks) {
         if (m.start > cursor) {
           container.appendChild(document.createTextNode(s.slice(cursor, m.start)));
         }
+        const isLeftover = Boolean(m.item && m.item._leftover);
         const markEl = document.createElement('mark');
-        markEl.className = 'reject-mark';
+        markEl.className = isLeftover ? 'reject-mark reject-leftover' : 'reject-mark';
         const txtSpan = document.createElement('span');
         txtSpan.textContent = s.slice(m.start, m.end);
         markEl.appendChild(txtSpan);
-        if (!opts.readOnlyMarks && typeof opts.onRemoveMark === 'function') {
+        const removeKey = m.item && m.item.text;
+        if (!isLeftover && !opts.readOnlyMarks && typeof opts.onRemoveMark === 'function' && !shownRemoveFor.has(removeKey)) {
+          shownRemoveFor.add(removeKey);
           const rmBtn = document.createElement('button');
           rmBtn.type = 'button';
           rmBtn.className = 'mark-remove-btn';
@@ -2809,18 +2817,26 @@
       ? opts.userEditSpans.filter(sp => sp && sp.end > sp.start && sp.start >= 0 && sp.end <= s.length)
       : [];
 
+    const leftoverMatches = leftoverHits.length
+      ? MARKS.findAllMatches(s, leftoverHits, h => h)
+          .filter(lm => !editSpans.some(ep => lm.start < ep.end && lm.end > ep.start))
+      : [];
+
     const basisMatches = opts.noBasis
       ? []
       : findNonOverlappingMatches(s, spansForLine || [], sp => sp.span.tgt_span);
 
-    // Combine edit spans (priority) with non-overlapping basis spans
+    // Combine edit spans (priority), leftover exact hits, and non-overlapping basis spans
     const combined = [];
     for (const ep of editSpans) {
       combined.push({ kind: 'edit', start: ep.start, end: ep.end });
     }
+    for (const lm of leftoverMatches) {
+      combined.push({ kind: 'leftover', start: lm.start, end: lm.end });
+    }
     for (const bm of basisMatches) {
-      const overlapsEdit = editSpans.some(ep => bm.start < ep.end && bm.end > ep.start);
-      if (!overlapsEdit) {
+      const overlapsHigher = combined.some(c => bm.start < c.end && bm.end > c.start);
+      if (!overlapsHigher) {
         combined.push({ kind: 'basis', start: bm.start, end: bm.end, item: bm.item });
       }
     }
@@ -2841,6 +2857,11 @@
         el.className = 'user-edit';
         el.textContent = s.slice(m.start, m.end);
         container.appendChild(el);
+      } else if (m.kind === 'leftover') {
+        const markEl = document.createElement('mark');
+        markEl.className = 'reject-mark reject-leftover';
+        markEl.textContent = s.slice(m.start, m.end);
+        container.appendChild(markEl);
       } else {
         const spObj = m.item.span;
         const basisList = Array.isArray(spObj.basis) ? spObj.basis : [];
@@ -2890,15 +2911,62 @@
   let pendingMarkSelection = null;
   let markSelectionListenersBound = false;
 
+  function syncMarkSelectionBtn() {
+    const btn = document.getElementById('mark-selection-btn');
+    const hint = document.getElementById('mark-selection-hint');
+    const hasSel = Array.isArray(pendingMarkSelection) && pendingMarkSelection.length > 0;
+    if (btn) btn.disabled = !hasSel;
+    if (hint) hint.hidden = hasSel;
+  }
+
   function hideMarkFloatBtn() {
     pendingMarkSelection = null;
     if (markFloatBtnEl) markFloatBtnEl.hidden = true;
+    syncMarkSelectionBtn();
   }
 
   function extractCleanRangeText(range) {
     const frag = range.cloneContents();
     frag.querySelectorAll('.mark-remove-btn').forEach(btn => btn.remove());
-    return (frag.textContent || '').trim();
+    return MARKS.normalizeMarkText(frag.textContent || '');
+  }
+
+  function addMarksFromSelection() {
+    if (!Array.isArray(pendingMarkSelection) || !pendingMarkSelection.length) return;
+    const items = pendingMarkSelection.slice();
+    const activeRound = transSession.rounds[transSession.activeIdx];
+    if (!activeRound || transSession.activeIdx !== transSession.rounds.length - 1) {
+      hideMarkFloatBtn();
+      return;
+    }
+    if (!Array.isArray(activeRound.marks)) activeRound.marks = [];
+    let added = 0;
+    let hitLimit = false;
+    let hitTooLong = false;
+    for (const seg of items) {
+      const res = MARKS.addMarkLimited(activeRound.marks, seg, { maxCount: 40, maxLen: 80 });
+      if (res.ok) {
+        added++;
+      } else if (res.reason === 'limit_reached') {
+        hitLimit = true;
+      } else if (res.reason === 'too_long') {
+        hitTooLong = true;
+      }
+    }
+    try {
+      const s2 = window.getSelection();
+      if (s2) s2.removeAllRanges();
+    } catch (_) {}
+    hideMarkFloatBtn();
+    if (added > 0) {
+      saveRoundsSession();
+      renderActiveRound();
+    }
+    if (hitLimit) {
+      showBriefToast(t('trans.markLimitReached', { max: 40 }));
+    } else if (hitTooLong) {
+      showBriefToast(t('trans.markTooLong', { max: 80 }));
+    }
   }
 
   function evaluateMarkSelection() {
@@ -2923,49 +2991,49 @@
       return;
     }
 
-    const startNode = rawRange.startContainer;
-    const startEl = startNode.nodeType === 1 ? startNode : startNode.parentElement;
-    let firstOut = startEl ? startEl.closest('.out-display') : null;
-    if (!firstOut) {
-      const displays = table.querySelectorAll('.out-display');
-      for (const d of displays) {
-        if (rawRange.intersectsNode(d)) {
-          firstOut = d;
-          break;
+    const displays = table.querySelectorAll('.out-display');
+    const rawSegments = [];
+    let anchorRect = null;
+    for (const d of displays) {
+      if (!rawRange.intersectsNode(d)) continue;
+      let clipped;
+      try {
+        clipped = rawRange.cloneRange();
+        if (!d.contains(clipped.startContainer)) {
+          clipped.setStart(d, 0);
         }
+        if (!d.contains(clipped.endContainer)) {
+          clipped.setEnd(d, d.childNodes.length);
+        }
+      } catch (_) {
+        continue;
+      }
+      if (clipped.collapsed) continue;
+      const text = extractCleanRangeText(clipped);
+      if (!text) continue;
+      const lineIdx = Number(d.dataset.lineIdx);
+      if (!Number.isFinite(lineIdx)) continue;
+      rawSegments.push({ lineIdx, text });
+      if (!anchorRect) {
+        const r = clipped.getBoundingClientRect();
+        if (r && (r.width > 0 || r.height > 0)) anchorRect = r;
       }
     }
-    if (!firstOut || !table.contains(firstOut)) {
+
+    const marksToAdd = MARKS.splitSelectionSegments(rawSegments);
+    if (!marksToAdd.length) {
       hideMarkFloatBtn();
       return;
     }
 
-    const clipped = rawRange.cloneRange();
-    if (!firstOut.contains(clipped.startContainer)) {
-      clipped.setStart(firstOut, 0);
-    }
-    if (!firstOut.contains(clipped.endContainer)) {
-      clipped.setEnd(firstOut, firstOut.childNodes.length);
-    }
+    pendingMarkSelection = marksToAdd;
+    syncMarkSelectionBtn();
 
-    const text = extractCleanRangeText(clipped);
-    if (!text) {
-      hideMarkFloatBtn();
-      return;
-    }
-    const lineIdx = Number(firstOut.dataset.lineIdx);
-    if (!Number.isFinite(lineIdx)) {
-      hideMarkFloatBtn();
+    if (!anchorRect) {
+      if (markFloatBtnEl) markFloatBtnEl.hidden = true;
       return;
     }
 
-    const rect = clipped.getBoundingClientRect();
-    if (!rect || (rect.width === 0 && rect.height === 0)) {
-      hideMarkFloatBtn();
-      return;
-    }
-
-    pendingMarkSelection = { i: lineIdx, text };
     if (!markFloatBtnEl) {
       markFloatBtnEl = document.createElement('button');
       markFloatBtnEl.type = 'button';
@@ -2984,25 +3052,7 @@
       markFloatBtnEl.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        if (!pendingMarkSelection) return;
-        const { i, text: markedText } = pendingMarkSelection;
-        const activeRound = transSession.rounds[transSession.activeIdx];
-        if (activeRound && transSession.activeIdx === transSession.rounds.length - 1) {
-          if (!Array.isArray(activeRound.marks)) activeRound.marks = [];
-          const exists = activeRound.marks.some(m => Number(m.i) === i && m.text === markedText);
-          if (!exists) {
-            activeRound.marks.push({ i, text: markedText });
-            saveRoundsSession();
-          }
-          try {
-            const s2 = window.getSelection();
-            if (s2) s2.removeAllRanges();
-          } catch (_) {}
-          hideMarkFloatBtn();
-          renderActiveRound();
-        } else {
-          hideMarkFloatBtn();
-        }
+        addMarksFromSelection();
       });
       document.body.appendChild(markFloatBtnEl);
     }
@@ -3011,10 +3061,10 @@
     markFloatBtnEl.hidden = false;
     const btnRect = markFloatBtnEl.getBoundingClientRect();
     const margin = 8;
-    let left = rect.left + rect.width / 2 - btnRect.width / 2;
+    let left = anchorRect.left + anchorRect.width / 2 - btnRect.width / 2;
     left = Math.max(margin, Math.min(window.innerWidth - btnRect.width - margin, left));
-    let top = rect.top - btnRect.height - 8;
-    if (top < margin) top = rect.bottom + 8;
+    let top = anchorRect.top - btnRect.height - 8;
+    if (top < margin) top = anchorRect.bottom + 8;
     top = Math.max(margin, Math.min(window.innerHeight - btnRect.height - margin, top));
     markFloatBtnEl.style.left = `${Math.round(left)}px`;
     markFloatBtnEl.style.top = `${Math.round(top)}px`;
@@ -3498,8 +3548,68 @@
       html += '</div>';
     }
 
-    if (typeof result.rejected_hits === 'number' && result.rejected_hits > 0) {
-      html += `<p class="rejected-hits-note muted small">${esc(t('trans.rejectedHitsNote', { n: fmtNum(result.rejected_hits) }))}</p>`;
+    const rawRejectedReport = Array.isArray(result.rejected_report) ? result.rejected_report : [];
+    const rejectedReport = rawRejectedReport
+      .map(entry => {
+        if (!entry || typeof entry !== 'object') return null;
+        const li = Number(entry.i);
+        if (!Number.isInteger(li) || li < 0) return null;
+        const hits = Array.isArray(entry.hits)
+          ? entry.hits.map(h => MARKS.normalizeMarkText(h)).filter(Boolean)
+          : [];
+        const kind = entry.kind === 'similar' ? 'similar' : 'exact';
+        return { i: li, hits, kind };
+      })
+      .filter(Boolean);
+
+    const leftoverByLine = new Map();
+    for (const entry of rejectedReport) {
+      if (entry.kind !== 'exact' || !entry.hits.length) continue;
+      if (!leftoverByLine.has(entry.i)) leftoverByLine.set(entry.i, []);
+      const arr = leftoverByLine.get(entry.i);
+      for (const h of entry.hits) {
+        if (!arr.includes(h)) arr.push(h);
+      }
+    }
+
+    const rejectedHitsCount = typeof result.rejected_hits === 'number' && result.rejected_hits > 0
+      ? result.rejected_hits
+      : 0;
+    const similarHitsCount = typeof result.similar_hits === 'number' && result.similar_hits > 0
+      ? result.similar_hits
+      : 0;
+
+    if (rejectedReport.length > 0 || rejectedHitsCount > 0 || similarHitsCount > 0) {
+      const reportLineCount = rejectedReport.length > 0
+        ? new Set(rejectedReport.map(e => e.i)).size
+        : 0;
+      const hasExactReport = rejectedReport.some(e => e.kind === 'exact');
+      const hasSimilarReport = rejectedReport.some(e => e.kind === 'similar');
+      html += '<div class="rejected-hits-note muted small" role="status">';
+      if (rejectedReport.length > 0) {
+        const headingKey = (!hasExactReport && hasSimilarReport && rejectedHitsCount === 0)
+          ? 'trans.similarHitsNote'
+          : 'trans.rejectedHitsNote';
+        html += `<p class="rejected-hits-summary">${esc(t(headingKey, { n: fmtNum(reportLineCount) }))}</p>`;
+        html += '<ul class="rejected-report-list">';
+        for (const entry of rejectedReport) {
+          const lineLabel = t('trans.markLineLabel', { n: fmtNum(entry.i + 1) });
+          const hitsStr = entry.hits
+            .map(h => (isEnglish() ? `"${h}"` : `「${h}」`))
+            .join(isEnglish() ? ', ' : '、');
+          const simNote = entry.kind === 'similar' ? t('trans.rejectedSimilarTag') : '';
+          html += `<li>${esc(t('trans.rejectedReportItem', { line: lineLabel, hits: hitsStr, note: simNote }))}</li>`;
+        }
+        html += '</ul>';
+      } else {
+        if (rejectedHitsCount > 0) {
+          html += `<p class="rejected-hits-summary">${esc(t('trans.rejectedHitsNote', { n: fmtNum(rejectedHitsCount) }))}</p>`;
+        }
+        if (similarHitsCount > 0) {
+          html += `<p class="rejected-hits-summary">${esc(t('trans.similarHitsNote', { n: fmtNum(similarHitsCount) }))}</p>`;
+        }
+      }
+      html += '</div>';
     }
 
     html += `<p class="draft-disclaimer">${esc(t('trans.disclaimer'))}</p>`;
@@ -3549,18 +3659,47 @@
     const loggedIn = Boolean(ACC && ACC.isLoggedIn());
     const isPublic = Boolean(transSession.project && transSession.project.is_public);
 
+    const retransBtnLabel = (isLatestRound && marks.length > 0)
+      ? t('trans.retranslateWithMarksBtn', { n: fmtNum(marks.length) })
+      : t('trans.retranslateBtn');
+
     html += '<div class="retrans-panel" id="retrans-panel">';
     html += '<div class="retrans-controls">';
     html += `<button type="button" class="btn btn-secondary${effectiveEditMode ? ' active' : ''}" id="toggle-edit-mode" aria-pressed="${effectiveEditMode ? 'true' : 'false'}"${isLatestRound ? '' : ' disabled'}>${esc(effectiveEditMode ? t('trans.editDoneBtn') : t('trans.editBtn'))}</button>`;
     html += `<button type="button" class="btn btn-secondary" id="save-edits-btn"${isLatestRound ? '' : ' disabled'}>${esc(t('trans.saveEditsBtn'))}</button>`;
     html += `<button type="button" class="btn btn-secondary${effectiveMarkMode ? ' active' : ''}" id="toggle-mark-mode" aria-pressed="${effectiveMarkMode ? 'true' : 'false'}"${isLatestRound ? '' : ' disabled'}>${esc(t('trans.markBtn'))}</button>`;
-    html += `<button type="button" class="btn btn-primary" id="retranslate-btn"${isLatestRound ? '' : ' disabled'}>${esc(t('trans.retranslateBtn'))}</button>`;
+    html += `<button type="button" class="btn btn-primary" id="retranslate-btn"${isLatestRound ? '' : ' disabled'}>${esc(retransBtnLabel)}</button>`;
     html += `<div class="rounds-bar" id="rounds-bar" role="group" aria-label="${esc(t('trans.roundsAria'))}">`;
     for (let r = 0; r < totalRounds; r++) {
       html += `<button type="button" class="round-pill${r === roundIndex ? ' active' : ''}" data-round-idx="${r}" aria-pressed="${r === roundIndex ? 'true' : 'false'}">${esc(t('trans.roundBadge', { n: r + 1 }))}</button>`;
     }
     html += '</div>';
     html += '</div>';
+    if (isLatestRound && (marks.length > 0 || effectiveMarkMode)) {
+      html += '<div class="mark-summary" id="mark-summary">';
+      if (effectiveMarkMode) {
+        html += '<div class="mark-selection-bar">';
+        html += `<button type="button" class="btn btn-secondary btn-sm" id="mark-selection-btn" disabled>${esc(t('trans.markSelectionBtn'))}</button>`;
+        html += `<span class="mark-selection-hint muted small" id="mark-selection-hint">${esc(t('trans.markSelectionHint'))}</span>`;
+        html += '</div>';
+      }
+      if (marks.length > 0) {
+        html += '<div class="mark-summary-head">';
+        html += `<span class="mark-summary-count">${esc(t('trans.markSummaryCount', { n: fmtNum(marks.length) }))}</span>`;
+        html += `<button type="button" class="btn btn-secondary btn-sm" id="clear-all-marks-btn">${esc(t('trans.markClearAll'))}</button>`;
+        html += '</div>';
+        html += '<div class="mark-chip-list" role="list">';
+        marks.forEach((m, mIdx) => {
+          const lineLabel = t('trans.markLineLabel', { n: fmtNum(Number(m.i) + 1) });
+          const aria = t('trans.markRemoveChipAria', { line: lineLabel, text: m.text });
+          html += `<span class="mark-chip" role="listitem"><span class="mark-chip-label"><span class="mark-chip-line">${esc(lineLabel)}</span><span class="mark-chip-text">${esc(m.text)}</span></span><button type="button" class="mark-chip-remove" data-mark-idx="${mIdx}" aria-label="${esc(aria)}">×</button></span>`;
+        });
+        html += '</div>';
+      } else {
+        html += `<p class="mark-summary-empty muted small">${esc(t('trans.markSummaryEmpty'))}</p>`;
+      }
+      html += '</div>';
+    }
     html += `<div class="public-toggle-wrap" style="margin-top:0.55rem">`;
     html += `<label class="public-toggle-label${loggedIn ? '' : ' disabled'}"><input type="checkbox" id="result-public-toggle"${isPublic ? ' checked' : ''}${loggedIn ? '' : ' disabled'}> ${esc(t('trans.publicToggle'))}</label>`;
     if (!loggedIn) html += `<span class="muted small">（${esc(t('trans.publicLoginHint'))}）</span>`;
@@ -3573,6 +3712,9 @@
     html += '</div>';
     if (effectiveEditMode) {
       html += `<p class="retrans-hint">${esc(t('trans.editHint'))}</p>`;
+    }
+    if (effectiveMarkMode) {
+      html += `<p class="retrans-hint">${esc(t('trans.markHint'))}</p>`;
     }
     html += `<p class="retrans-hint">${esc(t('trans.retransHint'))}</p>`;
     html += '</div>';
@@ -3678,6 +3820,7 @@
           readOnlyMarks: !isLatestRound,
           userEditSpans: ls.editSpans,
           noBasis: effectiveEditMode,
+          leftoverHits: leftoverByLine.get(ls.lineIdx) || [],
           onRemoveMark: (lIdx, txt) => {
             const cur = transSession.rounds[transSession.activeIdx];
             if (!cur || !Array.isArray(cur.marks)) return;
@@ -3827,6 +3970,49 @@
         renderActiveRound();
       });
     }
+
+    const markSelBtn = document.getElementById('mark-selection-btn');
+    if (markSelBtn) {
+      markSelBtn.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      markSelBtn.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      markSelBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        addMarksFromSelection();
+      });
+      syncMarkSelectionBtn();
+    }
+
+    const clearAllMarksBtn = document.getElementById('clear-all-marks-btn');
+    if (clearAllMarksBtn) {
+      clearAllMarksBtn.addEventListener('click', () => {
+        if (!isLatestRound) return;
+        const cur = transSession.rounds[transSession.activeIdx];
+        if (!cur) return;
+        cur.marks = [];
+        saveRoundsSession();
+        renderActiveRound();
+      });
+    }
+
+    box.querySelectorAll('.mark-chip-remove[data-mark-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!isLatestRound) return;
+        const idxToRemove = Number(btn.dataset.markIdx);
+        const cur = transSession.rounds[transSession.activeIdx];
+        if (!cur || !Array.isArray(cur.marks) || !Number.isInteger(idxToRemove)) return;
+        if (idxToRemove < 0 || idxToRemove >= cur.marks.length) return;
+        cur.marks.splice(idxToRemove, 1);
+        saveRoundsSession();
+        renderActiveRound();
+      });
+    });
 
     const publicToggle = document.getElementById('result-public-toggle');
     if (publicToggle && loggedIn) {
@@ -4559,6 +4745,19 @@
         countsInput.focus();
         return;
       }
+      if (isRetranslate && transSession.rounds.length) {
+        const prevRound = transSession.rounds[transSession.activeIdx] || transSession.rounds[transSession.rounds.length - 1];
+        const prevLineCount = (prevRound && prevRound.result && Array.isArray(prevRound.result.lines))
+          ? prevRound.result.lines.length
+          : 0;
+        if (prevLineCount > 0 && content.length !== prevLineCount) {
+          const msg = t('home.errRetransLineMismatch', { current: content.length, prev: prevLineCount });
+          status.textContent = msg;
+          showBriefToast(msg);
+          ta.focus();
+          return;
+        }
+      }
       if (guardWrongDirection(text)) return;
 
       if (!isRetranslate) {
@@ -4640,6 +4839,7 @@
             ? curRound.marks.map(m => ({ i: m.i, text: m.text }))
             : [];
           const rejected = collectRejectedTexts(transSession.rounds);
+          const rejectedMarks = collectRejectedMarks(transSession.rounds);
           const editsMap = buildRoundEditsMap(curRound, curDir, true);
           const editedList = Object.keys(editsMap).map(k => ({
             i: Number(k),
@@ -4650,7 +4850,8 @@
             round: transSession.rounds.length + 1,
             previous: prevLines,
             marked,
-            rejected
+            rejected,
+            rejected_marks: rejectedMarks
           };
           if (editedList.length) payload.retranslate.edited = editedList;
         }

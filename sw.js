@@ -1,4 +1,4 @@
-const VERSION = '2.19.7';
+const VERSION = '2.19.8';
 const SHELL_CACHE = `hymn-v${VERSION}-navigation-fix`;
 const DATA_CACHE = `hymn-data-v${VERSION}`;
 
@@ -14,6 +14,7 @@ const PRECACHE_URLS = [
   'section-nav.js',
   'model-picker.js',
   'install.js',
+  'marks-util.js',
   'app.js',
   'config.js',
   'md.js',
