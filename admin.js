@@ -378,9 +378,11 @@
               <h3>${esc(p.label)}</h3>
               <p class="muted small">${k.set ? esc(t('admin.aiKeySet', { last4: k.last4 || '', time: fmtTime(k.updated_at) })) : esc(t('admin.aiKeyNotSet'))}</p>
               <input type="password" class="admin-ai-key" autocomplete="off" placeholder="${esc(t('admin.aiKeyPlaceholder'))}">
+              <span class="muted small" data-auto-out></span>
             </div>
             <div class="admin-item-actions">
               <button type="button" class="btn btn-primary" data-save-key>${esc(t('admin.aiSaveKey'))}</button>
+              <button type="button" class="btn btn-secondary" data-auto-detect>${esc(t('admin.aiAutoDetect'))}</button>
               ${k.set ? `<button type="button" class="btn btn-danger" data-del-key>${esc(t('admin.delete'))}</button>` : ''}
             </div>
           </article>`;
@@ -418,8 +420,7 @@
           saveBtn.disabled = false;
         }
       });
-      const delBtn = card.querySelector('[data-del-key]');
-      if (delBtn) delBtn.addEventListener('click', async () => {
+      const wireDelete = (delBtn) => delBtn.addEventListener('click', async () => {
         if (!window.confirm(t('admin.aiConfirmDeleteKey'))) return;
         delBtn.disabled = true;
         try {
@@ -428,6 +429,64 @@
         } catch (err) {
           alert(errMsg(err));
           delBtn.disabled = false;
+        }
+      });
+      const delBtn = card.querySelector('[data-del-key]');
+      if (delBtn) wireDelete(delBtn);
+
+      const autoBtn = card.querySelector('[data-auto-detect]');
+      const autoOut = card.querySelector('[data-auto-out]');
+      let keySet = Boolean((keys[provider] || {}).set);
+      autoBtn.addEventListener('click', async () => {
+        const newKey = input.value.trim();
+        if (!newKey && !keySet) { autoOut.textContent = t('admin.aiAutoNeedKey'); input.focus(); return; }
+        autoBtn.disabled = true;
+        try {
+          if (newKey) {
+            // 先存新金鑰；輸入框空白時沿用已存金鑰，絕不以空值覆蓋
+            let saved;
+            try {
+              saved = await api()('/llm/keys/' + encodeURIComponent(provider), { method: 'PUT', body: { key: newKey } });
+            } catch (err) {
+              autoOut.textContent = t('admin.aiAutoDetectFail', { msg: errMsg(err) });
+              return;
+            }
+            input.value = '';
+            keySet = true;
+            // 只更新這張卡片的狀態文字，不重繪，以免清掉偵測結果與已填入的模型欄
+            const status = card.querySelector('.admin-item-main > p');
+            if (status) status.textContent = t('admin.aiKeySet', { last4: (saved && saved.last4) || '', time: fmtTime(saved && saved.updated_at) });
+            if (!card.querySelector('[data-del-key]')) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'btn btn-danger';
+              btn.setAttribute('data-del-key', '');
+              btn.textContent = t('admin.delete');
+              card.querySelector('.admin-item-actions').appendChild(btn);
+              wireDelete(btn);
+            }
+          }
+          autoOut.textContent = t('admin.aiAutoDetecting');
+          const res = await api()('/llm/auto-detect', { method: 'POST', body: { provider } });
+          if (res.ok && res.model) {
+            const box = panel.querySelector(`.admin-ai-route[data-provider="${provider}"]`);
+            if (box) box.querySelector('[data-field="model"]').value = res.model;
+            const dl = document.getElementById('ai-models-' + provider);
+            if (dl && !Array.from(dl.options).some((o) => o.value === res.model)) {
+              const opt = document.createElement('option');
+              opt.value = res.model;
+              dl.appendChild(opt);
+            }
+            autoOut.textContent = t('admin.aiAutoDetectOk', { model: res.model, ms: res.elapsed_ms || 0 });
+          } else {
+            const tried = (res.tried || []).map((x) => x.model).filter(Boolean);
+            autoOut.textContent = t('admin.aiAutoDetectFail', { msg: res.error || '' })
+              + (tried.length ? t('admin.aiAutoTried', { list: tried.join(', ') }) : '');
+          }
+        } catch (err) {
+          autoOut.textContent = t('admin.aiAutoDetectFail', { msg: errMsg(err) });
+        } finally {
+          autoBtn.disabled = false;
         }
       });
     });
