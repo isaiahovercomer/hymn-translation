@@ -1,13 +1,19 @@
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://baby-naming-master.pages.dev https://accounts.google.com https://apis.google.com https://static.line-scdn.net; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://hymn-translation-api.isaiah-overcomer.workers.dev https://baby-naming-master.pages.dev https://accounts.google.com https://www.googleapis.com https://api.line.me https://liff.line.me; frame-src 'self' https://hymn-translation-api.isaiah-overcomer.workers.dev https://accounts.google.com https://liff.line.me; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com; frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
 /
-  Cache-Control: no-cache
+  Cache-Control: no-cache, must-revalidate
 /*.html
-  Cache-Control: no-cache
+  Cache-Control: no-cache, must-revalidate
 /sw.js
-  Cache-Control: no-cache
+  Cache-Control: no-cache, must-revalidate
 /*.js
-  Cache-Control: no-cache
+  Cache-Control: no-cache, must-revalidate
 /style.css
-  Cache-Control: no-cache
+  Cache-Control: no-cache, must-revalidate
 /assets/*
   Cache-Control: public, max-age=86400
 /icons/*
