@@ -5504,3 +5504,43 @@ html.has-install-banner body { padding-bottom: 5rem; }
   .tool-actions { flex-direction: column; }
   .tool-actions .btn { width: 100%; }
 }
+
+/* Keep touch targets tall without increasing the width of compact controls. */
+.nav-toggle,
+.account-signin-btn,
+.lang-btn,
+.theme-btn,
+.studio-tab,
+.guide-intro-link,
+.footer-line a,
+.footer-meta a {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+.studio-tab,
+.guide-intro-link,
+.footer-line a,
+.footer-meta a {
+  display: inline-flex;
+  align-items: center;
+}
+
+.studio-tab {
+  justify-content: center;
+}
+
+/* Touch targets: keep compact controls at least 44px in both directions. */
+.lang-btn,
+.theme-btn {
+  min-width: 44px;
+  justify-content: center;
+}
+.site-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+#trans-direction {
+  min-height: 44px;
+}

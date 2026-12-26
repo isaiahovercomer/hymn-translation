@@ -34,9 +34,15 @@
   };
   let corpusStatsSeq = 0;
 
+  function fetchStatic(path) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    return fetch(path, { signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
+
   async function fetchJson(path) {
     if (cache.json.has(path)) return cache.json.get(path);
-    const p = fetch(path).then(res => {
+    const p = fetchStatic(path).then(res => {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     });
@@ -51,7 +57,7 @@
 
   async function fetchText(path) {
     if (cache.text.has(path)) return cache.text.get(path);
-    const p = fetch(path).then(res => {
+    const p = fetchStatic(path).then(res => {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.text();
     });
@@ -9746,28 +9752,36 @@
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {
       const hadController = Boolean(navigator.serviceWorker.controller);
-      navigator.serviceWorker.register('sw.js', { scope: './' })
-        .then((reg) => {
-          if (reg.waiting && hadController) {
-            showUpdateToast(reg.waiting);
-          }
-          reg.addEventListener('updatefound', () => {
-            const worker = reg.installing;
-            if (!worker) return;
-            worker.addEventListener('statechange', () => {
-              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-                showUpdateToast(worker);
-              }
+      const registerWorker = () => {
+        navigator.serviceWorker.register('sw.js', { scope: './' })
+          .then((reg) => {
+            if (reg.waiting && hadController) {
+              showUpdateToast(reg.waiting);
+            }
+            reg.addEventListener('updatefound', () => {
+              const worker = reg.installing;
+              if (!worker) return;
+              worker.addEventListener('statechange', () => {
+                if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                  showUpdateToast(worker);
+                }
+              });
             });
-          });
-        })
-        .catch(() => {});
+          })
+          .catch(() => {});
+      };
 
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (hadController) {
           showUpdateToast(null);
         }
       });
+
+      if ('requestIdleCallback' in window) {
+        window.requestIdleCallback(registerWorker, { timeout: 1200 });
+      } else {
+        setTimeout(registerWorker, 1200);
+      }
     });
   }
 
