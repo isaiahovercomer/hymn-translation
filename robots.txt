@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hymn-translation.pages.dev/sitemap.xml
